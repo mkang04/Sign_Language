@@ -3,6 +3,7 @@ data/
 output/
 _excluded/
 *.pdf
+preview/*_overlay.mp4
 
 # Python
 .venv/
