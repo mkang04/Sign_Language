@@ -8,10 +8,11 @@ mediapipe==0.10.21
 
 # video I/O. mediapipe already depends on opencv-contrib-python;
 # do NOT also install opencv-python (both provide cv2 and conflict)
-opencv-contrib-python>=4.8,<4.12
+# versions pinned exactly so every team member extracts identical keypoints
+opencv-contrib-python==4.11.0.86
 
 # mediapipe 0.10.21 requires numpy < 2
-numpy>=1.26,<2
+numpy==1.26.4
 
 # Korean text labels in rendered preview videos
 pillow>=10
