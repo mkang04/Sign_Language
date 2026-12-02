@@ -1,0 +1,9 @@
+CLAUDE.md
+data/
+output/
+_excluded/
+*.pdf
+
+# Python
+.venv/
+__pycache__/

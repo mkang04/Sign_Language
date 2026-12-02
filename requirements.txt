@@ -1,0 +1,17 @@
+# Python 3.12 required (MediaPipe does not support 3.13+)
+#   py -3.12 -m venv .venv
+#   .venv\Scripts\activate
+#   pip install -r requirements.txt
+
+# keypoint extraction (Holistic: mp.solutions API)
+mediapipe==0.10.21
+
+# video I/O. mediapipe already depends on opencv-contrib-python;
+# do NOT also install opencv-python (both provide cv2 and conflict)
+opencv-contrib-python>=4.8,<4.12
+
+# mediapipe 0.10.21 requires numpy < 2
+numpy>=1.26,<2
+
+# Korean text labels in rendered preview videos
+pillow>=10
