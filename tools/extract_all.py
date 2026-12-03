@@ -1,8 +1,8 @@
-"""Extract MediaPipe Holistic keypoints from the English (ASL Citizen) videos in data/video, and make check videos.
+"""Batch-extract keypoints from the English videos in data/video, and make check videos.
 
-Everyone on the team must get identical keypoints, so:
-  - install exactly the versions in requirements.txt (Python 3.12, mediapipe 0.10.21)
-  - do not change the Holistic settings in extract() (model_complexity=2, refine_face_landmarks=False)
+The extraction itself is tools/keypoints.py (shared with the inference code and the follow-along evaluation).
+Everyone on the team must get identical keypoints, so install exactly the versions in requirements.txt
+(Python 3.12, mediapipe 0.10.21) and do not change keypoints.HOLISTIC_SETTINGS.
 
 setup (once):
     py -3.12 -m venv .venv
@@ -39,23 +39,16 @@ import cv2
 import mediapipe as mp
 import numpy as np
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from keypoints import PARTS, extract_keypoints, save_json  # noqa: E402  (shared extraction)
+
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 VIDEO_ROOT = "data/video"
 KP_ROOT = "data/keypoint"
-PARTS = ("pose", "left_hand", "right_hand", "face")
 
 mp_h = mp.solutions.holistic
 mp_draw = mp.solutions.drawing_utils
 mp_style = mp.solutions.drawing_styles
-
-
-def to_list(landmarks, w, h):
-    """MediaPipe 0~1 normalized coords -> [[x_px, y_px, z, visibility], ...] or None if not detected."""
-    if landmarks is None:
-        return None
-    return [[round(lm.x * w, 2), round(lm.y * h, 2), round(lm.z, 4),
-             round(lm.visibility, 3) if lm.HasField("visibility") else 1.0]
-            for lm in landmarks.landmark]
 
 
 def draw_all(img, r):
@@ -86,6 +79,7 @@ def extract(path, make_video=True, verbose=True):
     cap = cv2.VideoCapture(path)
     fps = cap.get(cv2.CAP_PROP_FPS) or 30
     w, h = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH)), int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT))
+    cap.release()
     out_video = None
     vw = None
     if make_video:
@@ -96,39 +90,22 @@ def extract(path, make_video=True, verbose=True):
             if vw.isOpened():
                 break
 
-    frames = []
-    with mp_h.Holistic(model_complexity=2, refine_face_landmarks=False) as holistic:
-        i = 0
-        while True:
-            ok, img = cap.read()
-            if not ok:
-                break
-            r = holistic.process(cv2.cvtColor(img, cv2.COLOR_BGR2RGB))
-            frames.append({
-                "frame": i,
-                "pose": to_list(r.pose_landmarks, w, h),             # 33
-                "left_hand": to_list(r.left_hand_landmarks, w, h),   # 21
-                "right_hand": to_list(r.right_hand_landmarks, w, h), # 21
-                "face": to_list(r.face_landmarks, w, h),             # 468
-            })
-            if vw is not None:
-                left, right = img.copy(), np.zeros_like(img)
-                draw_all(left, r)
-                draw_all(right, r)
-                cv2.putText(right, f"frame {i + 1}", (10, 25), cv2.FONT_HERSHEY_SIMPLEX, 0.7, (255, 255, 255), 2)
-                vw.write(np.hstack([left, right]))
-            i += 1
+    def draw(i, img, r):
+        left, right = img.copy(), np.zeros_like(img)
+        draw_all(left, r)
+        draw_all(right, r)
+        cv2.putText(right, f"frame {i + 1}", (10, 25), cv2.FONT_HERSHEY_SIMPLEX, 0.7, (255, 255, 255), 2)
+        vw.write(np.hstack([left, right]))
+
+    kp = extract_keypoints(path, on_frame=draw if vw is not None else None)
     if vw is not None:
         vw.release()
 
+    frames, dominant = kp["frames"], kp["dominant_hand"]
     n = len(frames)
     hits = {k: sum(f[k] is not None for f in frames) for k in PARTS}
-    # dominant hand = the hand MediaPipe detected in more frames (person-relative; videos are not mirrored)
-    dominant = "right" if hits["right_hand"] >= hits["left_hand"] else "left"
-
     out_json = f"{KP_ROOT}/{word}/{name}.json"
-    json.dump({"video": path, "width": w, "height": h, "fps": fps, "dominant_hand": dominant, "frames": frames},
-              open(out_json, "w", encoding="utf-8"))
+    save_json(kp, out_json)
 
     if verbose:
         print(f"video : {path}  ({w}x{h}, {fps:.0f}fps, {n} frames)")
