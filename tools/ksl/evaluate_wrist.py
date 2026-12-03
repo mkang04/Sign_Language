@@ -1,16 +1,26 @@
-"""Compare frontal wrist motion in converted KSL and MediaPipe keypoint JSON."""
+"""Compare frontal wrist motion and finger shape in KSL and MediaPipe keypoint JSON."""
 
 import argparse
 from copy import deepcopy
 import json
 import math
+import os
 from pathlib import Path
 from statistics import mean, median
+import sys
 
 
 ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_REFERENCE = ROOT / "output/keypoints/kr_what/NIA_SL_SEN0336_REAL01_F.json"
+SIGN_PROFILES = {"what": (DEFAULT_REFERENCE, "right")}
 WRISTS = {"left": 15, "right": 16}
+UPPER_BODY = {0: 0, 11: 12, 12: 11, 13: 14, 14: 13, 15: 16, 16: 15}
+UPPER_BODY_EDGES = ((0, 11), (0, 12), (11, 12), (11, 13), (13, 15), (12, 14), (14, 16))
+HAND_EDGES = ((0, 1), (0, 5), (5, 9), (9, 13), (13, 17), (0, 17)) + tuple(
+    (joint, joint + 1) for base in (1, 5, 9, 13, 17) for joint in range(base, base + 3)
+)
+FINGER_JOINTS = tuple((base + offset, base + offset + 1, base + offset + 2)
+                      for base in (1, 5, 9, 13, 17) for offset in (0, 1))
 SAMPLES = 30
 MIN_COVERAGE = 0.75
 HEIGHT_THRESHOLD = 0.15  # Shoulder widths; provisional demo setting.
@@ -27,25 +37,39 @@ def pose_point(frame, index):
     return point[:2]
 
 
-def trajectory(record, wrist, bounds):
+def frames_in_range(record, bounds):
     ordered = sorted(record["frames"], key=lambda frame: frame["frame"])
     start, end = bounds if bounds else (ordered[0]["frame"], ordered[-1]["frame"])
     if start >= end or start < ordered[0]["frame"] or end > ordered[-1]["frame"]:
         raise ValueError(f"Invalid inclusive frame range: {start} to {end}")
+    return start, end, (frame for frame in ordered if start <= frame["frame"] <= end)
+
+
+def trajectory(record, joint, bounds, *, hand=None):
+    start, end, frames = frames_in_range(record, bounds)
     points = {}
-    for frame in ordered:
-        index = frame["frame"]
-        if not start <= index <= end:
-            continue
-        left, right, hand = (pose_point(frame, i) for i in (11, 12, wrist))
-        if left is None or right is None or hand is None:
+    for frame in frames:
+        left, right = (pose_point(frame, i) for i in (11, 12))
+        if hand is None:
+            point = pose_point(frame, joint)
+        else:
+            landmarks = frame.get(f"{hand}_hand") or []
+            point = landmarks[joint] if joint < len(landmarks) else None
+            if point is not None:
+                point = point[:2]
+                if len(point) != 2 or not all(map(math.isfinite, point)):
+                    point = None
+        if left is None or right is None or point is None:
             continue
         scale = math.dist(left, right)
         if scale < 1:
             continue
         center = [(a + b) / 2 for a, b in zip(left, right)]
-        points[index] = tuple((value - origin) / scale for value, origin in zip(hand, center))
+        points[frame["frame"]] = tuple((value - origin) / scale for value, origin in zip(point, center))
+    return resample(points, start, end)
 
+
+def resample(points, start, end):
     samples = []
     for step in range(SAMPLES):
         position = start + (end - start) * step / (SAMPLES - 1)
@@ -58,12 +82,40 @@ def trajectory(record, wrist, bounds):
     return samples
 
 
-def compare(reference, attempt, hands, reference_range=None, attempt_range=None):
+def finger_angles(record, hand, bounds):
+    start, end, frames = frames_in_range(record, bounds)
+    angles = {}
+    for frame in frames:
+        points = frame.get(f"{hand}_hand")
+        if not points or len(points) < 21:
+            continue
+        joints = []
+        for a, b, c in FINGER_JOINTS:
+            triplet = (points[a], points[b], points[c])
+            if any(p is None or len(p) < 2 or not all(map(math.isfinite, p[:2])) for p in triplet):
+                break
+            first, center, last = triplet
+            ux, uy = first[0] - center[0], first[1] - center[1]
+            vx, vy = last[0] - center[0], last[1] - center[1]
+            if not math.hypot(ux, uy) or not math.hypot(vx, vy):
+                break
+            joints.append(math.degrees(math.atan2(abs(ux * vy - uy * vx), ux * vx + uy * vy)))
+        if len(joints) == len(FINGER_JOINTS):
+            angles[frame["frame"]] = joints
+    return resample(angles, start, end)
+
+
+def compare(reference, attempt, hands, reference_range=None, attempt_range=None, *,
+            mirror_attempt=False):
     results = {}
     for hand in hands:
-        wrist = WRISTS[hand]
-        expected = trajectory(reference, wrist, reference_range)
-        actual = trajectory(attempt, wrist, attempt_range)
+        attempt_hand = hand
+        if mirror_attempt:
+            attempt_hand = "left" if hand == "right" else "right"
+        expected = trajectory(reference, WRISTS[hand], reference_range)
+        actual = trajectory(attempt, WRISTS[attempt_hand], attempt_range)
+        if mirror_attempt:
+            actual = [(-point[0], point[1]) if point is not None else None for point in actual]
         pairs = list(zip(expected, actual))
         visible = [(a, b) for a, b in pairs if a is not None and b is not None]
         movement_errors = [
@@ -74,9 +126,20 @@ def compare(reference, attempt, hands, reference_range=None, attempt_range=None)
         coverage = len(visible) / SAMPLES
         movement_coverage = len(movement_errors) / (SAMPLES - 1)
         result = {"position_coverage": coverage, "movement_coverage": movement_coverage}
+        # Unsigned joint angles are invariant under reflection.
+        shape_pairs = [
+            (a, b) for a, b in zip(finger_angles(reference, hand, reference_range),
+                                   finger_angles(attempt, attempt_hand, attempt_range))
+            if a is not None and b is not None
+        ]
+        shape_coverage = len(shape_pairs) / SAMPLES
+        result["shape_coverage"] = shape_coverage
+        if shape_coverage >= MIN_COVERAGE:
+            result["shape_error"] = mean(abs(a - b) for first, second in shape_pairs
+                                         for a, b in zip(first, second))
         if min(coverage, movement_coverage) < MIN_COVERAGE:
             result.update(status="insufficient_data", feedback="어깨와 손목이 화면에 보이도록 다시 촬영해 주세요.")
-            results[hand] = result
+            results[attempt_hand] = result
             continue
 
         vertical_offsets = [b[1] - a[1] for a, b in visible]
@@ -94,7 +157,7 @@ def compare(reference, attempt, hands, reference_range=None, attempt_range=None)
             vertical_offset=offset,
             feedback=feedback,
         )
-        results[hand] = result
+        results[attempt_hand] = result
     return results
 
 
@@ -109,6 +172,83 @@ def show_results(title, results):
                   f'시점 간 평균 이동 오차 {result["movement_error"]:.3f} · '
                   f'높이 차이 중앙값 {result["vertical_offset"]:+.3f} (어깨 너비 단위)')
         print(f'    {result["feedback"]}')
+        shape = f'    수형 비교 가능 {result["shape_coverage"]:.0%}'
+        if "shape_error" in result:
+            print(f'{shape} · 평균 손가락 관절 각도 차이 {result["shape_error"]:.1f}°')
+        else:
+            print(f"{shape} · 손가락 검출 부족으로 평가 불가")
+
+
+def overlay_tracks(record, bounds, mirror=False):
+    tracks = {
+        joint: trajectory(record, opposite if mirror else joint, bounds)
+        for joint, opposite in UPPER_BODY.items()
+    }
+    for hand, opposite in (("left", "right"), ("right", "left")):
+        for joint in range(21):
+            tracks[hand, joint] = trajectory(record, joint, bounds, hand=opposite if mirror else hand)
+    if mirror:
+        return {joint: [(-p[0], p[1]) if p is not None else None for p in samples]
+                for joint, samples in tracks.items()}
+    return tracks
+
+
+def write_overlay(path, reference, attempt, reference_range, attempt_range, mirror_attempt):
+    import cv2
+    import numpy as np
+
+    expected = overlay_tracks(reference, reference_range)
+    actual = overlay_tracks(attempt, attempt_range, mirror_attempt)
+    hand_edges = [((hand, a), (hand, b)) for hand in WRISTS for a, b in HAND_EDGES]
+
+    extent = max(
+        (max(map(abs, point))
+         for skeleton in (expected, actual) for samples in skeleton.values()
+         for point in samples if point is not None),
+        default=1,
+    )
+    scale = 240 / max(extent, 1)
+    width, height = 800, 600
+    reference_color, attempt_color = (255, 190, 65), (75, 175, 255)
+    attempt_label = "Attempt (mirrored)" if mirror_attempt else "Attempt"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    for codec in ("avc1", "mp4v"):
+        writer = cv2.VideoWriter(str(path), cv2.VideoWriter_fourcc(*codec), 10, (width, height))
+        if writer.isOpened():
+            break
+        writer.release()
+    else:
+        raise OSError(f"Cannot write overlay video: {path}")
+
+    try:
+        for step in range(SAMPLES):
+            image = np.full((height, width, 3), 24, dtype=np.uint8)
+            for skeleton, color, thickness in ((expected, reference_color, 7),
+                                               (actual, attempt_color, 3)):
+                pixels = {}
+                for joint, samples in skeleton.items():
+                    if samples[step] is not None:
+                        x, y = samples[step]
+                        pixels[joint] = (round(400 + x * scale), round(320 + y * scale))
+                for start, end in UPPER_BODY_EDGES:
+                    if start in pixels and end in pixels:
+                        cv2.line(image, pixels[start], pixels[end], color, thickness, cv2.LINE_AA)
+                for start, end in hand_edges:
+                    if start in pixels and end in pixels:
+                        cv2.line(image, pixels[start], pixels[end], color, thickness // 2 + 1, cv2.LINE_AA)
+                for joint, pixel in pixels.items():
+                    radius = thickness + 1 if joint in UPPER_BODY else thickness // 2 + 1
+                    cv2.circle(image, pixel, radius, color, -1, cv2.LINE_AA)
+
+            for label, origin, color in (
+                ("Reference", (24, 36), reference_color),
+                (attempt_label, (220, 36), attempt_color),
+                (f"Aligned motion  {step + 1}/{SAMPLES}", (24, 576), (220, 220, 220)),
+            ):
+                cv2.putText(image, label, origin, cv2.FONT_HERSHEY_SIMPLEX, 0.7, color, 2, cv2.LINE_AA)
+            writer.write(image)
+    finally:
+        writer.release()
 
 
 def read_record(path):
@@ -118,27 +258,90 @@ def read_record(path):
     return record
 
 
+def annotated_reference_range(reference):
+    source = Path(reference.get("source", ""))
+    if source.parts[:2] != ("data", "keypoint"):
+        return None
+    annotation = ROOT / "data/morpheme" / Path(*source.parts[2:]).with_name(
+        f"{source.name}_morpheme.json"
+    )
+    if not annotation.is_file():
+        return None
+
+    label = json.loads(annotation.read_text(encoding="utf-8-sig"))
+    if len(label["data"]) != 1:
+        raise ValueError(f"Expected one motion interval in {annotation}; use --reference-range.")
+    interval = label["data"][0]
+    start, end = interval["start"], interval["end"]
+    duration = label["metaData"]["duration"]
+    if not 0 <= start < end <= duration or not math.isfinite(duration):
+        raise ValueError(f"Invalid motion interval in {annotation}")
+    last_frame = max(frame["frame"] for frame in reference["frames"])
+    # Converted KSL records have no FPS. Estimate it from the zero-based
+    # frame span and the full video duration in the matching annotation.
+    fps = reference.get("fps") or (last_frame + 1) / duration
+    return math.ceil(start * fps), min(last_frame, math.floor(end * fps))
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--reference", type=Path, default=DEFAULT_REFERENCE)
+    parser.add_argument("--sign", choices=SIGN_PROFILES,
+                        help="Select the reference and hand defaults for a KSL sign")
+    parser.add_argument("--reference", type=Path,
+                        help="Override the reference keypoint JSON")
     parser.add_argument("--attempt", type=Path, help="MediaPipe or converted KSL keypoint JSON")
-    parser.add_argument("--hand", choices=("left", "right", "both"), default="both")
+    parser.add_argument("--overlay", type=Path, metavar="MP4",
+                        help="Override the overlay MP4 path (default: output/check)")
+    parser.add_argument("--mirror-attempt", action="store_true",
+                        help="Mirror the attempt for opposite-handed signing")
+    parser.add_argument("--hand", choices=("left", "right", "both"),
+                        help="Override the reference hand (default without --sign: both)")
     parser.add_argument("--reference-range", nargs=2, type=int, metavar=("START", "END"),
-                        help="Inclusive original frame indices")
+                        help="Override the annotated reference interval with inclusive frame indices")
     parser.add_argument("--attempt-range", nargs=2, type=int, metavar=("START", "END"),
                         help="Inclusive attempt frame indices")
     args = parser.parse_args()
-    hands = tuple(WRISTS) if args.hand == "both" else (args.hand,)
+    if args.overlay is not None:
+        if args.attempt is None:
+            parser.error("--overlay requires --attempt.")
+        if args.overlay.suffix.lower() != ".mp4":
+            parser.error("--overlay requires an .mp4 output path.")
+    reference_path, hand = SIGN_PROFILES.get(args.sign, (DEFAULT_REFERENCE, "both"))
+    hand = args.hand or hand
+    hands = tuple(WRISTS) if hand == "both" else (hand,)
     try:
-        reference = read_record(args.reference)
+        reference_path = args.reference or reference_path
+        reference = read_record(reference_path)
+        reference_range = args.reference_range
+        if reference_range is None:
+            reference_range = annotated_reference_range(reference)
+            if reference_range is not None:
+                print(f"기준 동작 구간: {reference_range[0]}~{reference_range[1]} 프레임")
         if args.attempt is not None:
             attempt = read_record(args.attempt)
             show_results("기준과 따라 하기 비교", compare(
-                reference, attempt, hands, args.reference_range, args.attempt_range
+                reference, attempt, hands, reference_range, args.attempt_range,
+                mirror_attempt=args.mirror_attempt,
             ))
+            reference_name = reference_path.stem
+            if args.sign and args.reference is None:
+                reference_name = args.sign
+            overlay = args.overlay or (
+                ROOT / "output/check" / f"{reference_name}_{args.attempt.stem}_overlay.mp4"
+            )
+            write_overlay(overlay, reference, attempt, reference_range,
+                          args.attempt_range, args.mirror_attempt)
+            print(f"Overlay: {overlay}")
+            if os.name == "nt":
+                try:
+                    os.startfile(overlay.resolve())
+                except OSError as exc:
+                    print(f"Could not open overlay player: {exc}", file=sys.stderr)
             return
         if args.attempt_range is not None:
             parser.error("--attempt-range requires --attempt.")
+        if args.mirror_attempt:
+            parser.error("--mirror-attempt requires --attempt.")
 
         lowered = deepcopy(reference)
         for frame in lowered["frames"]:
@@ -150,10 +353,10 @@ def main():
                 if pose_point(frame, wrist) is not None:
                     frame["pose"][wrist][1] += math.dist(left, right) * 0.30
         show_results("기준 JSON을 자기 자신과 비교", compare(
-            reference, reference, hands, args.reference_range, args.reference_range
+            reference, reference, hands, reference_range, reference_range
         ))
         show_results("예제 · 손목을 어깨 너비의 30%만큼 낮춘 좌표", compare(
-            reference, lowered, hands, args.reference_range, args.reference_range
+            reference, lowered, hands, reference_range, reference_range
         ))
     except (OSError, ValueError, KeyError) as exc:
         parser.error(str(exc))
