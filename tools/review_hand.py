@@ -11,6 +11,10 @@ usage (from anywhere; paths are resolved from the project root):
     .venv\\Scripts\\python.exe tools\\review_hand.py            # videos auto-labeled left, not yet reviewed
     .venv\\Scripts\\python.exe tools\\review_hand.py --all      # every video, not yet reviewed
     .venv\\Scripts\\python.exe tools\\review_hand.py --redo     # include already reviewed ones (with --all too)
+    .venv\\Scripts\\python.exe tools\\review_hand.py --conflicts
+        # videos whose hand disagrees with the same signer's other videos + left videos not yet reviewed
+    .venv\\Scripts\\python.exe tools\\review_hand.py 5082858473744953 wlasl_27180
+        # just these videos (part of the name is enough), even if already reviewed: re-answer to change it
 
 keys:
     b  blue (MediaPipe left) signs        r  red (MediaPipe right) signs
@@ -24,6 +28,7 @@ import csv
 import json
 import os
 import sys
+from collections import Counter, defaultdict
 
 import cv2
 import numpy as np
@@ -113,7 +118,8 @@ def play(item, idx, total, prev_answer):
              f"  frame {cur + 1}/{len(frames)}{'  PAUSED' if paused else ''}", (255, 255, 255)),
             (f"auto: {item['auto_dominant']}   detected L {item['left_hand_detected']} / R {item['right_hand_detected']}"
              f"   wrist motion L {item['motion_left']} / R {item['motion_right']}"
-             f"{'   previous answer: ' + prev_answer if prev_answer else ''}", (200, 200, 200)),
+             f"{'   previous answer: ' + prev_answer if prev_answer else ''}"
+             f"{'   this signer: ' + item['signer_hands'] if item.get('signer_hands') else ''}", (200, 200, 200)),
             ("b = BLUE (MP left) signs", COL_LEFT),
             ("r = RED (MP right) signs     t both   u unclear   space pause   a back   d skip   q quit", (60, 60, 255)),
         ]
@@ -131,17 +137,66 @@ def play(item, idx, total, prev_answer):
             return "quit"
 
 
+def hand_of(r, reviews):
+    """Signing hand of a video: the manual review if there is one, else the automatic guess.
+    Returns (label, reviewed?); label is left / right / both / unclear."""
+    rv = reviews.get((r["word"], r["video"]), {}).get("review")
+    return (rv, True) if rv else (r["dominant_hand"], False)
+
+
+def signer_hands(rows, reviews):
+    """{signer: Counter(left/right)} over that signer's one-hand videos (both / unclear not counted)."""
+    out = defaultdict(Counter)
+    for r in rows:
+        h, _ = hand_of(r, reviews)
+        if h in ("left", "right"):
+            out[r["signer"]][h] += 1
+    return out
+
+
+def conflicts(rows, reviews):
+    """Videos whose hand disagrees with the rest of the same signer (the minority hand; on a tie, all of them),
+    plus left-labeled videos never reviewed."""
+    hands = signer_hands(rows, reviews)
+    picked = []
+    for r in rows:
+        h, reviewed = hand_of(r, reviews)
+        c = hands[r["signer"]]
+        other = "right" if h == "left" else "left"
+        if h in ("left", "right") and c[other] and c[h] <= c[other]:
+            picked.append(r)
+        elif h == "left" and not reviewed:
+            picked.append(r)
+    return picked
+
+
 def main(args):
     rows = list(csv.DictReader(open(SUMMARY, encoding="utf-8-sig")))
     reviews = load_reviews()
-    todo = [r for r in rows
-            if ("--all" in args or r["dominant_hand"] == "left")
-            and ("--redo" in args or (r["word"], r["video"]) not in reviews)]
+    names = [a for a in args if not a.startswith("--")]
+    if names:                                   # given videos (part of the name is enough), reviewed or not
+        todo = [r for r in rows if any(n in r["video"] for n in names)]
+        missing = [n for n in names if not any(n in r["video"] for r in rows)]
+        if missing:
+            print(f"not found in {SUMMARY}: {missing}")
+    elif "--conflicts" in args:
+        todo = conflicts(rows, reviews)
+    else:
+        todo = [r for r in rows
+                if ("--all" in args or r["dominant_hand"] == "left")
+                and ("--redo" in args or (r["word"], r["video"]) not in reviews)]
+    hands = signer_hands(rows, reviews)
     for r in todo:
         r["auto_dominant"] = r["dominant_hand"]
         r["path"] = f"{VIDEO_ROOT}/{r['word']}/{r['video']}.mp4"
         r["json"] = f"{KP_ROOT}/{r['word']}/{r['video']}.json"
+        c = hands[r["signer"]]
+        r["signer_hands"] = f"L {c['left']} / R {c['right']}"
     print(f"{len(todo)} videos to review  (already reviewed: {len(reviews)})")
+    for r in todo:
+        h, reviewed = hand_of(r, reviews)
+        print(f"  {r['word']:9s} {r['video']:32s} {r['signer']:5s} now {h} ({'review' if reviewed else 'auto'})"
+              f"   signer's videos {r['signer_hands']}")
 
     i = 0
     while 0 <= i < len(todo):
