@@ -169,6 +169,12 @@ def load_splits():
         if os.path.exists(p):
             for r in csv.DictReader(open(p, encoding="utf-8-sig")):
                 m[r["Video file"]] = (split, r["Participant ID"])
+    # WLASL clips: signer-independent split made by tools/split_wlasl.py (not WLASL's own per-video split)
+    p = "data/wlasl_meta.csv"
+    if os.path.exists(p):
+        for r in csv.DictReader(open(p, encoding="utf-8-sig")):
+            if r["status"] != "excluded" and r.get("split"):
+                m[r["video"] + ".mp4"] = (r["split"], "W" + r["signer_id"])
     return m
 
 
