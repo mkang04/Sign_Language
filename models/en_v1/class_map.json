@@ -1,0 +1,31 @@
+{
+ "provisional": true,
+ "note": "임시 매핑: 팀이 표현 ID를 확정하면 교체",
+ "classes": [
+  {
+   "id": 0,
+   "label": "hello",
+   "asl": "HELLO"
+  },
+  {
+   "id": 1,
+   "label": "no",
+   "asl": "NO"
+  },
+  {
+   "id": 2,
+   "label": "what",
+   "asl": "WHAT"
+  },
+  {
+   "id": 3,
+   "label": "yes",
+   "asl": "YES"
+  },
+  {
+   "id": 4,
+   "label": "you",
+   "asl": "YOU"
+  }
+ ]
+}

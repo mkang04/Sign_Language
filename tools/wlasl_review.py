@@ -289,7 +289,7 @@ PAGE = r"""<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name
 <style>
 :root{--bg:#f4f4f2;--fg:#1a1a1a;--mute:#6b6b6b;--card:#fff;--line:#deded9;--ok:#15803d;--rev:#b45309;--ex:#b91c1c;--acc:#1d4ed8;--sel:#e6edfb;--track:#e4e4e0;--keep:#bcd0f7}
 @media(prefers-color-scheme:dark){:root{--bg:#121212;--fg:#ececec;--mute:#9a9a9a;--card:#1d1d1d;--line:#333;--ok:#4ade80;--rev:#fbbf24;--ex:#f87171;--acc:#93b4ff;--sel:#1d2840;--track:#2a2a2a;--keep:#2d4373}}
-*{box-sizing:border-box}html,body{height:100%;margin:0}
+*{box-sizing:border-box}html,body{height:100%;margin:0}[hidden]{display:none!important}
 body{font:14px/1.45 system-ui,"Malgun Gothic",sans-serif;background:var(--bg);color:var(--fg);display:grid;grid-template-rows:auto 1fr}
 button,input{font:inherit;color:inherit}
 button{background:var(--card);border:1px solid var(--line);border-radius:6px;padding:4px 10px;cursor:pointer;white-space:nowrap}
