@@ -40,12 +40,19 @@ def pts(flat):
     return a
 
 
+def valid(a):
+    """Detected points. Some takes (kr_yes REAL03-05) store undetected knees / ankles / feet / ears as (0, 0) with
+    confidence 1.0, so a point at exactly (0, 0) counts as missing whatever its confidence."""
+    return (a[:, 2] > 0) & ~((a[:, 0] == 0) & (a[:, 1] == 0))
+
+
 def draw_skel(img, a, pairs, col, thick):
+    ok = valid(a)
     for i, j in pairs:
-        if a[i, 2] > 0 and a[j, 2] > 0:
+        if ok[i] and ok[j]:
             cv2.line(img, (int(a[i, 0]), int(a[i, 1])), (int(a[j, 0]), int(a[j, 1])), col, thick, cv2.LINE_AA)
-    for x, y, c in a:
-        if c > 0:
+    for (x, y, _), k in zip(a, ok):
+        if k:
             cv2.circle(img, (int(x), int(y)), 2, col, -1, cv2.LINE_AA)
 
 
