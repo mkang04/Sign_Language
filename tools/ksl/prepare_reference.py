@@ -6,12 +6,15 @@ Points are [x, y] in source pixels. A null point means unavailable.
 """
 
 import json
-import math
 from pathlib import Path
+import sys
 from tempfile import NamedTemporaryFile
 
 
 ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "tools"))
+from openpose import read_points  # noqa: E402
+
 INPUT_ROOT = ROOT / "data" / "keypoint"
 OUTPUT_ROOT = ROOT / "output" / "keypoints"
 
@@ -26,18 +29,6 @@ POSE_MAP = {
     6: 13,   # left elbow
     7: 15,   # left wrist
 }
-
-
-def read_points(person, key, count):
-    values = person.get(key)
-    if not values:
-        return [None] * count
-    if len(values) != count * 3:
-        raise ValueError(f"{key}: expected {count * 3} values, got {len(values)}")
-    return [
-        [x, y] if confidence > 0 and all(map(math.isfinite, (x, y, confidence))) else None
-        for x, y, confidence in zip(values[::3], values[1::3], values[2::3])
-    ]
 
 
 def convert_frame(path, index):
