@@ -13,7 +13,7 @@ usage:
     .venv\\Scripts\\python.exe tools\\train.py
 outputs: models/en_v1/
     model.pt          weights of every seed + architecture, class map, preprocessing config (everything inference needs)
-    class_map.json    PROVISIONAL id <-> label (alphabetical) until the team agrees on expression ids
+    class_map.json    expression id <-> label (confirmed 2026-12-04: 0-4 in alphabetical order)
     metrics.json      CV results of every candidate + test results
     confusion_test.png
     (console log: output/train_en_v1.log when run with | tee)
@@ -38,7 +38,7 @@ from nets import ARCHS
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DATA = "data/processed/en_T32"
 OUT = "models/en_v1"
-LABELS = ["hello", "no", "what", "yes", "you"]          # provisional class ids = list index
+LABELS = ["hello", "no", "what", "yes", "you"]          # expression ids = list index (confirmed, do not reorder)
 ASL = {"hello": "HELLO", "no": "NO", "what": "WHAT", "yes": "YES", "you": "YOU"}
 N_FOLDS, SEED, N_SEEDS = 5, 0, 5
 EPOCHS, BATCH, LR, WD = 200, 16, 1e-3, 1e-3
@@ -219,7 +219,8 @@ def main():
                "settings": {"folds": N_FOLDS, "epochs_max": EPOCHS, "batch": BATCH, "lr": LR, "weight_decay": WD,
                             "ensemble_seeds": N_SEEDS, "data": DATA}},
               open(f"{OUT}/metrics.json", "w", encoding="utf-8"), ensure_ascii=False, indent=1)
-    json.dump({"provisional": True, "note": "임시 매핑: 팀이 표현 ID를 확정하면 교체",
+    json.dump({"provisional": False, "confirmed": "2026-12-04",
+               "note": "표현 ID 확정 (0~4, 알파벳 순서). 한국어 모델도 같은 ID를 사용",
                "classes": [{"id": i, "label": w, "asl": ASL[w]} for i, w in enumerate(LABELS)]},
               open(f"{OUT}/class_map.json", "w", encoding="utf-8"), ensure_ascii=False, indent=1)
     save_confusion(cm, f"{OUT}/confusion_test.png", f"{best} · test acc {k}/{n} = {k / n:.1%}")
