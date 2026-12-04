@@ -15,6 +15,7 @@ import sys
 
 import cv2
 import numpy as np
+from openpose import read_points, valid_edges
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 KP_ROOT = "data/keypoint"
@@ -34,16 +35,18 @@ COL_LEFT, COL_RIGHT = (255, 140, 60), (60, 60, 255)   # signer's left = blue, ri
 
 def pts(flat):
     """[x, y, c, x, y, c, ...] -> (N, 3) array scaled to the panel."""
-    a = np.array(flat, dtype=float).reshape(-1, 3)
+    points = read_points({"points": flat}, "points", len(flat) // 3)
+    a = np.array([[*point, 1] if point is not None else [0, 0, 0]
+                  for point in points], dtype=float).reshape(-1, 3)
     a[:, 0] *= PANEL_W / SRC_W
     a[:, 1] *= PANEL_H / SRC_H
     return a
 
 
 def draw_skel(img, a, pairs, col, thick):
-    for i, j in pairs:
-        if a[i, 2] > 0 and a[j, 2] > 0:
-            cv2.line(img, (int(a[i, 0]), int(a[i, 1])), (int(a[j, 0]), int(a[j, 1])), col, thick, cv2.LINE_AA)
+    points = [point[:2] if point[2] > 0 else None for point in a]
+    for first, second in valid_edges(points, pairs):
+        cv2.line(img, tuple(map(int, first)), tuple(map(int, second)), col, thick, cv2.LINE_AA)
     for x, y, c in a:
         if c > 0:
             cv2.circle(img, (int(x), int(y)), 2, col, -1, cv2.LINE_AA)

@@ -105,8 +105,27 @@ def finger_angles(record, hand, bounds):
     return resample(angles, start, end)
 
 
+def dtw_error(expected, actual):
+    """Mean wrist distance along the minimum cumulative-distance DTW path."""
+    expected = [point for point in expected if point is not None]
+    actual = [point for point in actual if point is not None]
+    if not expected or not actual:
+        raise ValueError("DTW requires visible points in both trajectories.")
+    previous = [(math.inf, 0)] * (len(actual) + 1)
+    previous[0] = (0.0, 0)
+    for first in expected:
+        current = [(math.inf, 0)]
+        for j, second in enumerate(actual, 1):
+            cost, length = min((previous[j - 1], previous[j], current[j - 1]),
+                               key=lambda item: item[0])
+            current.append((cost + math.dist(first, second), length + 1))
+        previous = current
+    cost, length = previous[-1]
+    return cost / length
+
+
 def compare(reference, attempt, hands, reference_range=None, attempt_range=None, *,
-            mirror_attempt=False):
+            mirror_attempt=False, dtw=False):
     results = {}
     for hand in hands:
         attempt_hand = hand
@@ -157,6 +176,9 @@ def compare(reference, attempt, hands, reference_range=None, attempt_range=None,
             vertical_offset=offset,
             feedback=feedback,
         )
+        if dtw:
+            # shortcut: missing samples are omitted after coverage checks; use gap-aware DTW for sparse tracks.
+            result["dtw_error"] = dtw_error(expected, actual)
         results[attempt_hand] = result
     return results
 
@@ -172,6 +194,8 @@ def show_results(title, results):
                   f'시점 간 평균 이동 오차 {result["movement_error"]:.3f} · '
                   f'높이 차이 중앙값 {result["vertical_offset"]:+.3f} (어깨 너비 단위)')
         print(f'    {result["feedback"]}')
+        if "dtw_error" in result:
+            print(f'    DTW 평균 손목 위치 오차 {result["dtw_error"]:.3f} (어깨 너비 단위)')
         shape = f'    수형 비교 가능 {result["shape_coverage"]:.0%}'
         if "shape_error" in result:
             print(f'{shape} · 평균 손가락 관절 각도 차이 {result["shape_error"]:.1f}°')
@@ -294,6 +318,8 @@ def main():
                         help="Override the overlay MP4 path (default: output/check)")
     parser.add_argument("--mirror-attempt", action="store_true",
                         help="Mirror the attempt for opposite-handed signing")
+    parser.add_argument("--dtw", action="store_true",
+                        help="Also report DTW wrist distance (speed-aligned; overlay unchanged)")
     parser.add_argument("--hand", choices=("left", "right", "both"),
                         help="Override the reference hand (default without --sign: both)")
     parser.add_argument("--reference-range", nargs=2, type=int, metavar=("START", "END"),
@@ -321,7 +347,7 @@ def main():
             attempt = read_record(args.attempt)
             show_results("기준과 따라 하기 비교", compare(
                 reference, attempt, hands, reference_range, args.attempt_range,
-                mirror_attempt=args.mirror_attempt,
+                mirror_attempt=args.mirror_attempt, dtw=args.dtw,
             ))
             reference_name = reference_path.stem
             if args.sign and args.reference is None:
@@ -353,10 +379,10 @@ def main():
                 if pose_point(frame, wrist) is not None:
                     frame["pose"][wrist][1] += math.dist(left, right) * 0.30
         show_results("기준 JSON을 자기 자신과 비교", compare(
-            reference, reference, hands, reference_range, reference_range
+            reference, reference, hands, reference_range, reference_range, dtw=args.dtw
         ))
         show_results("예제 · 손목을 어깨 너비의 30%만큼 낮춘 좌표", compare(
-            reference, lowered, hands, reference_range, reference_range
+            reference, lowered, hands, reference_range, reference_range, dtw=args.dtw
         ))
     except (OSError, ValueError, KeyError) as exc:
         parser.error(str(exc))
