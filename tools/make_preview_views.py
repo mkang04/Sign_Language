@@ -2,39 +2,41 @@
 Drawing and layout come from tools/make_preview.py, so both previews always look the same.
 
 usage (from anywhere; paths are resolved from the project root):
-    .venv\\Scripts\\python.exe tools\\make_preview_views.py            # kr_yes
-    .venv\\Scripts\\python.exe tools\\make_preview_views.py kr_hello
+    .venv\\Scripts\\python.exe tools\\make_preview_views.py            # every kr_* word
+    .venv\\Scripts\\python.exe tools\\make_preview_views.py kr_yes kr_no
 
 output:
     preview/<word>_<WORDID>_REAL01-05_allviews.mp4    5 x 5 grid (F, L, R, U, D left to right)
-                                                      joints off the image / on a shared spot are drawn as missing
+                                                      pose joints with a broken 3D point are drawn as missing
                                                       the views of one take are frame-synchronised
 """
 import glob
 import os
 import sys
 
-import numpy as np
-
 import make_preview as mp_
+from openpose import bad_pose_joints
 
 VIEWS = ["F", "L", "R", "U", "D"]
 
-# Outside the front view, undetected joints (knees, ankles, feet, ears) are not stored at (0, 0) but all at one
-# shared point with confidence 1.0, often off the image: (-267.6, 15.4) in kr_yes REAL03_U, (404.4, 150.7) in
-# REAL04_R. make_preview.valid() only drops exact (0, 0), so here a point also counts as missing when it is
-# outside the image or sits on exactly the same spot as another joint of the same frame.
-_valid = mp_.valid
+# Pose joints with a broken 3D point (openpose.bad_pose_joints: made-up or failed-triangulation joints, which land
+# on a shared spot or jump far away in the L / R / U / D views) are set to the (0, 0) sentinel before drawing,
+# so read_points() treats them as missing. The source JSON is not changed.
+_render = mp_.render
 
 
-def valid_in_frame(a):
-    _, inv, cnt = np.unique(a[:, :2], axis=0, return_inverse=True, return_counts=True)
-    shared = cnt[inv.ravel()] > 1
-    inside = (a[:, 0] >= 0) & (a[:, 1] >= 0) & (a[:, 0] <= mp_.PANEL_W) & (a[:, 1] <= mp_.PANEL_H)
-    return _valid(a) & inside & ~shared
+def render_checked(p, *args):
+    if p:
+        bad = bad_pose_joints(p)
+        if bad:
+            pose = list(p["pose_keypoints_2d"])
+            for i in bad:
+                pose[3 * i:3 * i + 2] = [0, 0]
+            p = {**p, "pose_keypoints_2d": pose}
+    return _render(p, *args)
 
 
-mp_.valid = valid_in_frame
+mp_.render = render_checked
 
 
 def main(word):
@@ -58,4 +60,6 @@ def main(word):
 
 if __name__ == "__main__":
     os.chdir(mp_.ROOT)
-    main(sys.argv[1] if len(sys.argv) > 1 else "kr_yes")
+    words = sys.argv[1:] or sorted(os.path.basename(p) for p in glob.glob(os.path.join(mp_.KP_ROOT, "kr_*")))
+    for w in words:
+        main(w)
