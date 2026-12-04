@@ -217,13 +217,37 @@ def list_cameras():
         cap.release()
 
 
+# ---------------------------------------------------------------- UI (dark, 8px grid, one accent per meaning)
+# colour tokens, RGB (PIL). Slate dark palette; text colours keep >= 4.5:1 contrast on CARD.
+C = {
+    "bg": (15, 23, 42),          # #0F172A  window / panel background
+    "card": (27, 35, 54),        # #1B2336  section surface
+    "track": (39, 47, 66),       # #272F42  empty bar, keycap
+    "line": (51, 65, 85),        # #334155  dividers, borders
+    "fg": (248, 250, 252),       # #F8FAFC  primary text (15:1)
+    "muted": (148, 163, 184),    # #94A3B8  secondary text (6.4:1)
+    "ok": (34, 197, 94),         # #22C55E  recognised
+    "warn": (245, 158, 11),      # #F59E0B  인식 불가 / start line
+    "rec": (239, 68, 68),        # #EF4444  recording
+}
+bgr = lambda name: C[name][::-1]  # noqa: E731  OpenCV wants BGR
+
+S = 8                     # spacing unit: every gap is a multiple of it
+PAD = 3 * S               # panel padding (24)
+CARD_PAD = 2 * S          # inside a card (16)
+GAP = 2 * S               # between cards (16)
+RADIUS = 10
+FS = {"caption": 13, "body": 15, "title": 17, "result": 44}   # type scale (Malgun Gothic, Korean legible >= 13)
+PANEL_W = 400
+MIN_H = 760               # the panel needs this height; smaller camera images are padded below
+
+
 class Text:
-    """Korean text with PIL (cv2.putText has no Hangul)."""
+    """PIL canvas for the panel (cv2.putText has no Hangul). Coordinates are the top-left of each text box."""
 
     def __init__(self):
         from PIL import ImageFont
-        self.fonts = {}
-        self.ImageFont = ImageFont
+        self.ImageFont, self.fonts = ImageFont, {}
 
     def font(self, size, bold=False):
         key = (size, bold)
@@ -233,19 +257,44 @@ class Text:
                                else self.ImageFont.load_default())
         return self.fonts[key]
 
-    def draw(self, img, items):
-        """items: [(x, y, text, size, (b, g, r), bold)] -> drawn onto the BGR image in place."""
+    def canvas(self, w, h):
         from PIL import Image, ImageDraw
-        pil = Image.fromarray(cv2.cvtColor(img, cv2.COLOR_BGR2RGB))
-        d = ImageDraw.Draw(pil)
-        for x, y, s, size, (b, g, r), bold in items:
-            d.text((x, y), s, font=self.font(size, bold), fill=(r, g, b))
-        img[:] = cv2.cvtColor(np.asarray(pil), cv2.COLOR_RGB2BGR)
+        self.img = Image.new("RGB", (w, h), C["bg"])
+        self.d = ImageDraw.Draw(self.img)
+        return self
+
+    def text(self, x, y, s, size="body", col="fg", bold=False, anchor="la"):
+        f = self.font(FS[size] if isinstance(size, str) else size, bold)
+        self.d.text((x, y), s, font=f, fill=C[col], anchor=anchor)
+
+    def height(self, size="body", bold=False):
+        f = self.font(FS[size] if isinstance(size, str) else size, bold)
+        a, d = f.getmetrics()
+        return a + d
+
+    def box(self, x0, y0, x1, y1, fill="card", outline=None, r=RADIUS):
+        self.d.rounded_rectangle((x0, y0, x1, y1), r, fill=C[fill] if fill else None,
+                                 outline=C[outline] if outline else None)
+
+    def bgr(self):
+        return cv2.cvtColor(np.asarray(self.img), cv2.COLOR_RGB2BGR)
 
 
-PANEL_W = 380
-MIN_H = 620               # panel needs this height; smaller camera images are padded below
-WHITE, GREY, GREEN, ORANGE, RED, YELLOW = (240, 240, 240), (150, 150, 150), (90, 210, 90), (60, 160, 255), (60, 60, 230), (0, 220, 255)
+def dashed(img, y, col, dash=12, gap=8):
+    for x in range(0, img.shape[1], dash + gap):
+        cv2.line(img, (x, y), (min(x + dash, img.shape[1]), y), col, 2, cv2.LINE_AA)
+
+
+def pill(img, x, y, label, col):
+    """Small status pill (dot + label) on the camera image."""
+    (tw, th), _ = cv2.getTextSize(label, cv2.FONT_HERSHEY_SIMPLEX, 0.55, 1)
+    w, h = tw + 3 * S + 10, 4 * S
+    over = img.copy()
+    cv2.rectangle(over, (x, y), (x + w, y + h), bgr("bg"), -1)
+    cv2.addWeighted(over, 0.75, img, 0.25, 0, img)
+    cv2.circle(img, (x + S + 5, y + h // 2), 5, col, -1, cv2.LINE_AA)
+    cv2.putText(img, label, (x + 2 * S + 10, y + h // 2 + th // 2), cv2.FONT_HERSHEY_SIMPLEX, 0.55,
+                bgr("fg"), 1, cv2.LINE_AA)
 
 
 def draw_view(img, kp, seg, mirror, recording, manual):
@@ -255,62 +304,121 @@ def draw_view(img, kp, seg, mirror, recording, manual):
     draw_part(view, kp["left_hand"], HAND_PAIRS, COL_LEFT, 1, 0, 0, thick=2)
     draw_part(view, kp["right_hand"], HAND_PAIRS, COL_RIGHT, 1, 0, 0, thick=2)
     ly = seg.line_y()
-    if ly is not None:
-        cv2.line(view, (0, int(ly)), (view.shape[1], int(ly)), YELLOW, 1, cv2.LINE_AA)
+    if ly is not None and 0 < ly < view.shape[0]:
+        dashed(view, int(ly), bgr("warn"))
     if mirror:
         view = cv2.flip(view, 1)
     w = view.shape[1]
     for part, name, col in (("left_hand", "L", COL_LEFT), ("right_hand", "R", COL_RIGHT)):
-        if kp[part]:
+        if kp[part]:                                   # badge under the wrist: white letter on the hand colour
             x, y = kp[part][0][:2]
-            x = w - x if mirror else x
-            cv2.putText(view, name, (int(x) - 10, int(y) + 34), cv2.FONT_HERSHEY_SIMPLEX, 1.0, col, 3, cv2.LINE_AA)
+            cx, cy = int(w - x if mirror else x), int(y) + 3 * S
+            cv2.circle(view, (cx, cy), 14, col, -1, cv2.LINE_AA)
+            cv2.putText(view, name, (cx - 7, cy + 7), cv2.FONT_HERSHEY_SIMPLEX, 0.6, (255, 255, 255), 2, cv2.LINE_AA)
     if recording:
-        cv2.rectangle(view, (0, 0), (w - 1, view.shape[0] - 1), RED if not manual else ORANGE, 6)
+        cv2.rectangle(view, (0, 0), (w - 1, view.shape[0] - 1), bgr("rec"), 4)
+        pill(view, 2 * S, 2 * S, "MANUAL REC" if manual else "REC", bgr("rec"))
     return view
 
 
 def draw_panel(h, text, st):
-    p = np.full((h, PANEL_W, 3), 30, np.uint8)
-    items = []
-    state = ("● 수동 녹화 중 (space로 끝)" if st["manual"] else "● 인식 중…" if st["recording"]
-             else "대기: 손을 노란 선 위로 올려 시작")
-    items.append((16, 12, state, 18, RED if st["recording"] or st["manual"] else GREY, True))
+    t = text.canvas(PANEL_W, h)
+    x0, x1 = PAD, PANEL_W - PAD                         # card edges
+    ix0, ix1 = x0 + CARD_PAD, x1 - CARD_PAD             # content edges inside cards
+    y = PAD
+
+    # status: dot + state, fps right-aligned, hint below
+    busy = st["recording"] or st["manual"]
+    state = "수동 녹화 중" if st["manual"] else "인식 중" if st["recording"] else "대기 중"
+    hint = ("Space를 다시 누르면 끝" if st["manual"] else "손을 내리면 결과가 나와요" if st["recording"]
+            else "손을 점선 위로 올리면 시작")
+    lh = t.height("title", True)
+    t.d.ellipse((x0, y + lh // 2 - 5, x0 + 10, y + lh // 2 + 5), fill=C["rec" if busy else "muted"])
+    t.text(x0 + 2 * S, y, state, "title", "fg", True)
+    t.text(x1, y + 2, f"{st['fps']:.0f} fps", "caption", "muted", anchor="ra")
+    y += lh + S // 2
+    t.text(x0 + 2 * S, y, hint, "caption", "muted")
+    y += t.height("caption") + GAP
+
+    # result card
     r = st["last"]
-    y = 60
+    top = y
+    y += CARD_PAD
+    rows = r["probs"] if r and r["label"] else {}
+    card_h = (CARD_PAD * 2 + t.height("caption") + S + t.height("result", True) + S + t.height("body")
+              + (GAP + len(rows) * 3 * S - S if rows else 0) + (2 * S + t.height("caption") if st["truth"] else 0))
+    t.box(x0, top, x1, top + card_h)
+    t.text(ix0, y, "결과", "caption", "muted")
+    t.text(ix1, y, f"기준 {st['threshold']:.2f}", "caption", "muted", anchor="ra")
+    y += t.height("caption") + S
     if r is None:
-        items.append((16, y, "결과 없음", 30, GREY, True))
+        big, col, sub = "—", "muted", "아직 인식한 동작이 없어요"
     elif r["label"] is None:
-        items.append((16, y, "인식 불가", 40, ORANGE, True))
-        items.append((16, y + 56, r.get("reason", ""), 15, GREY, False))
+        big, col, sub = "인식 불가", "warn", "손이나 어깨가 보이지 않았어요"
+    elif r["recognized"]:
+        big, col, sub = r["asl"], "ok", f"신뢰도 {r['confidence']:.2f}"
     else:
-        big = r["asl"] if r["recognized"] else "인식 불가"
-        items.append((16, y, big, 44, GREEN if r["recognized"] else ORANGE, True))
-        sub = f"신뢰도 {r['confidence']:.2f}  (기준 {st['threshold']:.2f})"
-        if not r["recognized"]:
-            sub += f"  최고 {r['asl']}"
-        items.append((16, y + 58, sub, 16, WHITE, False))
-        yb = y + 92
-        for k, (w, v) in enumerate(r["probs"].items()):
-            yy = yb + k * 28
-            cv2.rectangle(p, (110, yy + 6), (110 + int(v * (PANEL_W - 140)), yy + 22),
-                          (90, 160, 90) if w == r["label"] else (90, 90, 90), -1)
-            items.append((16, yy + 2, f"{k + 1} {w.upper()}", 15, WHITE, False))
-            items.append((PANEL_W - 60, yy + 2, f"{v:.2f}", 14, GREY, False))
-        if st["truth"] is not None:
-            items.append((16, yb + 146, f"정답 기록: {st['truth']}", 15, YELLOW, False))
-    y = 330
-    items.append((16, y, "최근 결과", 15, GREY, True))
-    for k, s in enumerate(st["history"][-6:][::-1]):
-        items.append((16, y + 24 + k * 22, s, 14, WHITE if k == 0 else GREY, False))
-    y = h - 120
-    for k, s in enumerate([f"fps {st['fps']:.1f}   보기 {'거울' if st['mirror'] else '원본'} (f)",
-                           "1~5 방금 결과의 정답  0 수어 아님",
-                           "space 수동 녹화   - / = 기준값   q 종료",
-                           "오른손을 들면 빨간 R이 그 손에 떠야 정상"]):
-        items.append((16, y + k * 24, s, 14, GREY, False))
-    text.draw(p, items)
-    return p
+        big, col, sub = "인식 불가", "warn", f"신뢰도 {r['confidence']:.2f} · 가장 가까운 단어 {r['asl']}"
+    t.text(ix0, y, big, "result", col, True)
+    y += t.height("result", True) + S
+    t.text(ix0, y, sub, "body", "fg")
+    y += t.height("body")
+    if rows:                                            # grid: [key + word 88px] [bar] [value 40px right-aligned]
+        y += GAP
+        bx0, bx1 = ix0 + 88, ix1 - 48
+        for k, (w, v) in enumerate(rows.items()):
+            mid = y + S
+            best = w == r["label"]
+            t.text(ix0, mid, f"{k + 1}", "caption", "muted", anchor="lm")
+            t.text(ix0 + 2 * S, mid, w.upper(), "caption", "fg" if best else "muted", best, anchor="lm")
+            t.box(bx0, mid - 3, bx1, mid + 3, "track", r=3)
+            if v > 0.005:
+                t.box(bx0, mid - 3, bx0 + max(6, int(v * (bx1 - bx0))), mid + 3, col if best else "muted", r=3)
+            t.text(ix1, mid, f"{v:.2f}", "caption", "fg" if best else "muted", anchor="rm")
+            y += 3 * S
+        y -= S
+    if st["truth"]:
+        y += 2 * S
+        t.text(ix0, y, f"정답 기록됨 · {st['truth'].upper() if st['truth'] != 'not_sign' else '수어 아님'}",
+               "caption", "ok")
+        y += t.height("caption")
+    y = top + card_h + GAP
+
+    # history card: as many recent rows as fit above the shortcuts
+    row_h = 3 * S
+    top = y
+    foot = h - PAD - 3 * 4 * S - S - t.height("caption") - GAP        # top of the shortcut divider
+    fit = (foot - GAP - top - CARD_PAD * 2 - t.height("caption")) // row_h
+    hist = st["history"][::-1][:max(1, min(5, fit))]
+    card_h = CARD_PAD * 2 + t.height("caption") + S + max(1, len(hist)) * row_h - S
+    t.box(x0, top, x1, top + card_h)
+    y += CARD_PAD
+    t.text(ix0, y, "최근 결과", "caption", "muted")
+    y += t.height("caption") + S
+    if not hist:
+        t.text(ix0, y + S, "없음", "caption", "muted", anchor="lm")
+    for k, e in enumerate(hist):
+        mid = y + S
+        t.text(ix0, mid, e["time"], "caption", "muted", anchor="lm")
+        t.text(ix0 + 80, mid, e["label"], "caption", e["col"] if k == 0 else "fg", k == 0, anchor="lm")
+        t.text(ix1, mid, f"{e['conf']:.2f}", "caption", "muted", anchor="rm")
+        y += row_h
+
+    # shortcuts: keycap + description, 2 columns, pinned to the bottom
+    keys = [("1–5", "정답 기록"), ("0", "수어 아님"), ("Space", "수동 녹화"), ("- / =", "기준값"),
+            ("F", "거울 보기" + (" 켬" if st["mirror"] else " 끔")), ("Q", "종료")]
+    row_h = 4 * S
+    y = foot + GAP
+    t.d.line((x0, y - GAP, x1, y - GAP), fill=C["line"], width=1)
+    col_w = (x1 - x0) // 2
+    for k, (key, desc) in enumerate(keys):
+        cx, cy = x0 + (k % 2) * col_w, y + (k // 2) * row_h
+        kw = int(t.font(FS["caption"], True).getlength(key)) + 2 * S
+        t.box(cx, cy, cx + kw, cy + 3 * S, "track", "line", r=6)
+        t.text(cx + kw // 2, cy + 3 * S // 2, key, "caption", "fg", True, anchor="mm")
+        t.text(cx + kw + S, cy + 3 * S // 2, desc, "caption", "muted", anchor="lm")
+    t.text(x0, y + 3 * row_h + S, "카메라 확인: 오른손을 들면 빨간 R이 그 손에 떠야 해요", "caption", "muted")
+    return t.bgr()
 
 
 class Log:
@@ -362,7 +470,9 @@ def live(src):
         r = rec.predict_keypoints(kp, trimmed=True)
         st["last"], st["truth"] = r, None
         shown = (r["asl"] if r["recognized"] else f"인식 불가({r['asl']})") if r["label"] else "인식 불가"
-        st["history"].append(f"{time.strftime('%H:%M:%S')}  {shown}  {r['confidence']:.2f}  {s['seconds']:.1f}s")
+        st["history"].append({"time": time.strftime("%H:%M:%S"), "conf": r["confidence"],
+                              "label": r["asl"] if r["recognized"] else "인식 불가",
+                              "col": "ok" if r["recognized"] else "warn"})
         log.add(r, s, kp, mode, st["threshold"])
         print(f"{shown:16s} conf {r['confidence']:.3f}  {len(s['frames'])} frames {s['seconds']:.2f}s "
               f"{s['fps']:.1f} fps  [{mode}]")
@@ -381,7 +491,7 @@ def live(src):
             st["recording"] = seg.recording()
             view = draw_view(img, kp, seg, st["mirror"], st["recording"] or st["manual"], st["manual"])
             if view.shape[0] < MIN_H:
-                view = cv2.copyMakeBorder(view, 0, MIN_H - view.shape[0], 0, 0, cv2.BORDER_CONSTANT, value=(0, 0, 0))
+                view = cv2.copyMakeBorder(view, 0, MIN_H - view.shape[0], 0, 0, cv2.BORDER_CONSTANT, value=bgr("bg"))
             panel = draw_panel(view.shape[0], text, st)
             cv2.imshow(win, np.hstack([view, panel]))
             k = cv2.waitKey(1) & 0xFF
