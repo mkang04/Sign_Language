@@ -1,6 +1,7 @@
 {
- "provisional": true,
- "note": "임시 매핑: 팀이 표현 ID를 확정하면 교체",
+ "provisional": false,
+ "confirmed": "2026-12-04",
+ "note": "표현 ID 확정 (0~4, 알파벳 순서). 한국어 모델도 같은 ID를 사용",
  "classes": [
   {
    "id": 0,
