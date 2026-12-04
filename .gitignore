@@ -4,6 +4,7 @@ output/
 _excluded/
 *.pdf
 preview/*_overlay.mp4
+preview/*_allviews.mp4
 
 # Python
 .venv/
