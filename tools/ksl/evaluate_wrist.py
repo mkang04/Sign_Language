@@ -12,7 +12,13 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_REFERENCE = ROOT / "output/keypoints/kr_what/NIA_SL_SEN0336_REAL01_F.json"
-SIGN_PROFILES = {"what": (DEFAULT_REFERENCE, "right")}
+SIGN_PROFILES = {
+    "what": (DEFAULT_REFERENCE, "right"),
+    "hello": (ROOT / "output/keypoints/kr_hello/NIA_SL_SEN0354_REAL01_F.json", "both"),
+    "yes": (ROOT / "output/keypoints/kr_yes/NIA_SL_WORD1174_REAL01_F.json", "right"),
+    "you": (ROOT / "output/keypoints/kr_you/NIA_SL_SEN0021_REAL01_F.json", "right"),
+    "no": (ROOT / "output/keypoints/kr_no/NIA_SL_SEN1045_REAL01_F.json", "both"),
+}
 WRISTS = {"left": 15, "right": 16}
 UPPER_BODY = {0: 0, 11: 12, 12: 11, 13: 14, 14: 13, 15: 16, 16: 15}
 UPPER_BODY_EDGES = ((0, 11), (0, 12), (11, 12), (11, 13), (13, 15), (12, 14), (14, 16))
