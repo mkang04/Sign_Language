@@ -1,27 +1,27 @@
-"""Manually check which hand actually signs, for the English videos auto-classified as left-handed.
+"""왼손잡이로 자동 분류된 영어 영상에서, 실제로 어느 손이 수어를 하는지 직접 확인한다.
 
-extract_all.py labels dominant_hand by "which hand MediaPipe detected in more frames", which can be wrong.
-This plays each video with its saved keypoints and records which MediaPipe hand label really does the sign.
+extract_all.py는 dominant_hand를 "MediaPipe가 더 많은 프레임에서 감지한 손"으로 정하기 때문에 틀릴 수 있다.
+이 도구는 저장된 키포인트와 함께 영상을 재생하고, 실제로 수어를 하는 손의 MediaPipe 라벨을 기록한다.
 
-    BLUE = MediaPipe "left_hand"     RED = MediaPipe "right_hand"
-    The answer is recorded as the MediaPipe label (left/right) of the signing hand, so it can be used directly
-    to decide which videos to mirror, whatever the screen orientation.
+    파랑 = MediaPipe "left_hand"     빨강 = MediaPipe "right_hand"
+    답은 수어하는 손의 MediaPipe 라벨(left/right)로 기록되므로, 화면 방향과 상관없이
+    어떤 영상을 좌우 반전할지 바로 결정하는 데 쓸 수 있다.
 
-usage (from anywhere; paths are resolved from the project root):
-    .venv\\Scripts\\python.exe tools\\review_hand.py            # videos auto-labeled left, not yet reviewed
-    .venv\\Scripts\\python.exe tools\\review_hand.py --all      # every video, not yet reviewed
-    .venv\\Scripts\\python.exe tools\\review_hand.py --redo     # include already reviewed ones (with --all too)
-    .venv\\Scripts\\python.exe tools\\review_hand.py --conflicts
-        # videos whose hand disagrees with the same signer's other videos + left videos not yet reviewed
-    .venv\\Scripts\\python.exe tools\\review_hand.py 5082858473744953 wlasl_27180
-        # just these videos (part of the name is enough), even if already reviewed: re-answer to change it
+사용법 (어디서 실행해도 됨; 경로는 프로젝트 루트 기준):
+    .venv\\Scripts\\python.exe tools\\asl\\review_hand.py            # 자동으로 left로 분류됐고 아직 검토 안 한 영상
+    .venv\\Scripts\\python.exe tools\\asl\\review_hand.py --all      # 아직 검토 안 한 모든 영상
+    .venv\\Scripts\\python.exe tools\\asl\\review_hand.py --redo     # 이미 검토한 영상도 포함 (--all과 함께도 가능)
+    .venv\\Scripts\\python.exe tools\\asl\\review_hand.py --conflicts
+        # 같은 수어자의 다른 영상과 손이 다른 영상 + 아직 검토 안 한 left 영상
+    .venv\\Scripts\\python.exe tools\\asl\\review_hand.py 5082858473744953 wlasl_27180
+        # 지정한 영상만 (이름 일부만 써도 됨), 이미 검토했어도 표시: 다시 답하면 변경됨
 
-keys:
-    b  blue (MediaPipe left) signs        r  red (MediaPipe right) signs
-    t  two hands, both sign equally       u  unclear / bad video
-    space  pause / play    a  previous video    d  skip (no answer)    q / Esc  quit (progress is saved)
+키:
+    b  파랑(MediaPipe left)이 수어함        r  빨강(MediaPipe right)이 수어함
+    t  두 손이 똑같이 수어함                u  불분명 / 불량 영상
+    space  일시정지 / 재생    a  이전 영상    d  건너뛰기 (답 없음)    q / Esc  종료 (진행 상황 저장됨)
 
-output:
+출력:
     output/hand_review.csv   word, video, signer, split, auto_dominant, motion_left, motion_right, review
 """
 import csv
@@ -33,6 +33,8 @@ from collections import Counter, defaultdict
 import cv2
 import numpy as np
 
+sys.path[:0] = [os.path.dirname(os.path.abspath(__file__)),
+                os.path.dirname(os.path.dirname(os.path.abspath(__file__)))]  # tools/asl, tools
 from extract_all import KP_ROOT, ROOT, VIDEO_ROOT
 from make_en_overlay import COL_FACE, COL_LEFT, COL_POSE, COL_RIGHT, FACE_PAIRS, HAND_PAIRS, POSE_PAIRS, draw_part
 

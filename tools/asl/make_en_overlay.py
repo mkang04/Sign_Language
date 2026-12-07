@@ -1,14 +1,14 @@
-"""Overlay the saved English keypoints (data/keypoint/en_*/*.json, made by extract_all.py) on the real videos.
+"""저장된 영어 키포인트(data/keypoint/en_*/*.json, extract_all.py가 만든 것)를 실제 영상 위에 겹쳐 그린다.
 
-One grid video per word: every video of that word, each panel = real frame + its saved keypoints.
-Draws from the saved JSON (MediaPipe is not re-run), so it shows exactly what was stored.
+단어마다 그리드 영상 하나: 그 단어의 모든 영상, 각 패널 = 실제 프레임 + 저장된 키포인트.
+저장된 JSON으로 그리므로 (MediaPipe를 다시 돌리지 않음) 저장된 그대로를 보여준다.
 
-usage (from anywhere; paths are resolved from the project root):
-    .venv\\Scripts\\python.exe tools\\make_en_overlay.py              # every en_* word
-    .venv\\Scripts\\python.exe tools\\make_en_overlay.py en_hello     # one word
+사용법 (어디서 실행해도 됨; 경로는 프로젝트 루트 기준):
+    .venv\\Scripts\\python.exe tools\\asl\\make_en_overlay.py              # 모든 en_* 단어
+    .venv\\Scripts\\python.exe tools\\asl\\make_en_overlay.py en_hello     # 단어 하나
 
-outputs:
-    preview/<word>_overlay.mp4     panel label: video id, signer, split, dominant hand
+출력:
+    preview/<word>_overlay.mp4     패널 라벨: 영상 id, 수어자, 분할, 주로 쓰는 손
 """
 import glob
 import json
@@ -19,6 +19,8 @@ import cv2
 import mediapipe as mp
 import numpy as np
 
+sys.path[:0] = [os.path.dirname(os.path.abspath(__file__)),
+                os.path.dirname(os.path.dirname(os.path.abspath(__file__)))]  # tools/asl, tools
 from extract_all import KP_ROOT, ROOT, VIDEO_ROOT, load_splits
 
 OUT = "preview"

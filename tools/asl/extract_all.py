@@ -1,32 +1,32 @@
-"""Batch-extract keypoints from the English videos in data/video, and make check videos.
+"""data/video의 영어 영상에서 키포인트를 일괄 추출하고, 확인용 영상을 만든다.
 
-The extraction itself is tools/keypoints.py (shared with the inference code and the follow-along evaluation).
-Everyone on the team must get identical keypoints, so install exactly the versions in requirements.txt
-(Python 3.12, mediapipe 0.10.21) and do not change keypoints.HOLISTIC_SETTINGS.
+추출 자체는 tools/keypoints.py가 한다 (추론 코드, 따라하기 평가와 같은 코드).
+팀원 모두가 똑같은 키포인트를 얻어야 하므로 requirements.txt의 버전을 정확히 설치하고
+(Python 3.12, mediapipe 0.10.21), keypoints.HOLISTIC_SETTINGS는 바꾸지 않는다.
 
-setup (once):
+설치 (최초 1회):
     py -3.12 -m venv .venv
     .venv\\Scripts\\python.exe -m pip install -r requirements.txt
 
-expected input:
-    data/video/en_<word>/<video>.mp4           e.g. data/video/en_hello/081380748015633-HELLO.mp4
-    data/{train,val,test}.csv                  ASL Citizen splits (optional; adds split/signer to summary.csv)
+입력:
+    data/video/en_<word>/<video>.mp4           예: data/video/en_hello/081380748015633-HELLO.mp4
+    data/{train,val,test}.csv                  ASL Citizen 분할 (선택; summary.csv에 split/signer가 추가됨)
 
-usage (from anywhere; paths are resolved from the project root):
-    .venv\\Scripts\\python.exe tools\\extract_all.py                     # every video in data/video
-    .venv\\Scripts\\python.exe tools\\extract_all.py data/video/en_hello/xxxx-HELLO.mp4   # one video (+ check video)
-    Already extracted videos are skipped, so an interrupted run can simply be restarted.
+사용법 (어디서 실행해도 됨; 경로는 프로젝트 루트 기준):
+    .venv\\Scripts\\python.exe tools\\asl\\extract_all.py                     # data/video의 모든 영상
+    .venv\\Scripts\\python.exe tools\\asl\\extract_all.py data/video/en_hello/xxxx-HELLO.mp4   # 영상 하나 (+ 확인용 영상)
+    이미 추출한 영상은 건너뛰므로, 중간에 끊겼으면 그냥 다시 실행하면 된다.
 
-outputs:
-    data/keypoint/<word>/<video>.json      per-frame keypoints for every video (next to the Korean kr_* keypoints)
+출력:
+    data/keypoint/<word>/<video>.json      영상별 프레임 단위 키포인트 (한국어 kr_* 키포인트와 같은 폴더)
                                            {"video", "width", "height", "fps", "dominant_hand",
                                             "frames": [{"frame", "pose"[33], "left_hand"[21], "right_hand"[21],
                                                         "face"[468]}]}
-                                           each point = [x_px, y_px, z, visibility]; a part is null if not detected
-    output/check/<word>_<video>.mp4         overlay video, left: original + keypoints, right: keypoints only
-                                            (all mode: one per word, first right-handed video, else first video)
-    output/summary.csv                      per-video split/signer (from data/{train,val,test}.csv), frame count,
-                                            detection counts, dominant hand (all mode)
+                                           각 점 = [x_px, y_px, z, visibility]; 감지되지 않은 부위는 null
+    output/check/<word>_<video>.mp4         오버레이 영상, 왼쪽: 원본 + 키포인트, 오른쪽: 키포인트만
+                                            (전체 모드: 단어당 1개, 첫 번째 오른손잡이 영상, 없으면 첫 영상)
+    output/summary.csv                      영상별 split/signer (data/{train,val,test}.csv 기준), 프레임 수,
+                                            부위별 감지 수, 주로 쓰는 손 (전체 모드)
 """
 import csv
 import glob
@@ -39,10 +39,11 @@ import cv2
 import mediapipe as mp
 import numpy as np
 
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+_HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path[:0] = [_HERE, os.path.dirname(_HERE)]   # tools/asl, tools (shared keypoints.py)
 from keypoints import PARTS, extract_keypoints, save_json  # noqa: E402  (shared extraction)
 
-ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 VIDEO_ROOT = "data/video"
 KP_ROOT = "data/keypoint"
 
@@ -146,7 +147,7 @@ def load_splits():
         if os.path.exists(p):
             for r in csv.DictReader(open(p, encoding="utf-8-sig")):
                 m[r["Video file"]] = (split, r["Participant ID"])
-    # WLASL clips: signer-independent split made by tools/split_wlasl.py (not WLASL's own per-video split)
+    # WLASL clips: signer-independent split made by tools/asl/split_wlasl.py (not WLASL's own per-video split)
     p = "data/wlasl_meta.csv"
     if os.path.exists(p):
         for r in csv.DictReader(open(p, encoding="utf-8-sig")):

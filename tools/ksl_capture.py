@@ -43,7 +43,7 @@ import cv2
 import numpy as np
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-sys.path.insert(0, os.path.join(ROOT, "tools"))
+sys.path[:0] = [os.path.join(ROOT, "tools"), os.path.join(ROOT, "tools", "asl")]   # live_demo / make_en_overlay UI
 from live_demo import C, CARD_PAD, FS, GAP, PAD, S, Text, bgr, list_cameras, pill  # noqa: E402
 
 OUT = "data/example"
@@ -362,6 +362,35 @@ def draw_panel(h, text, st):
     return t.bgr()
 
 
+def dpi_aware():
+    """Use real screen pixels on Windows (no blurry 125%/150% scaling); call before the window is made."""
+    try:
+        import ctypes
+        try:
+            ctypes.windll.shcore.SetProcessDpiAwareness(2)
+        except Exception:
+            ctypes.windll.user32.SetProcessDPIAware()
+    except Exception:
+        pass
+
+
+def fit_window(win, w, h):
+    """Shrink the window (same picture, scaled) so a w x h image fits the screen above the taskbar."""
+    try:
+        import ctypes
+        from ctypes import wintypes
+        u = ctypes.windll.user32
+        r = wintypes.RECT()
+        u.SystemParametersInfoW(0x30, 0, ctypes.byref(r), 0)       # SPI_GETWORKAREA
+        border = u.GetSystemMetrics(32) + u.GetSystemMetrics(92)    # SM_CXFRAME + SM_CXPADDEDBORDER
+        fw, fh = 2 * border, u.GetSystemMetrics(4) + 2 * border     # + SM_CYCAPTION
+        s = min(1.0, (r.right - r.left - fw) / w, (r.bottom - r.top - fh) / h)
+        cv2.resizeWindow(win, int(w * s), int(h * s))
+        cv2.moveWindow(win, r.left, r.top)
+    except Exception:
+        cv2.resizeWindow(win, w, h)
+
+
 def main(args):
     if "--list" in args:
         return list_cameras()
@@ -390,7 +419,9 @@ def main(args):
           "page": 0, "review": None, "confirm": None, "hits": [], "view_w": 0}
     times, n, events = deque(maxlen=30), -1, []
     win = "KSL capture (q: quit)"
-    cv2.namedWindow(win, cv2.WINDOW_AUTOSIZE)
+    dpi_aware()
+    cv2.namedWindow(win, cv2.WINDOW_NORMAL | cv2.WINDOW_KEEPRATIO)   # resizable, so it can fit the screen
+    shown = None                                                     # composite size the window was fitted to
     cv2.setMouseCallback(win, lambda ev, x, y, flags, _: events.append((ev, x, y, flags))
                          if ev in (cv2.EVENT_LBUTTONDOWN, cv2.EVENT_MOUSEWHEEL) else None)
     print(f"saving to {os.path.abspath(OUT)}")
@@ -462,7 +493,11 @@ def main(args):
             if view.shape[0] < MIN_H:
                 view = cv2.copyMakeBorder(view, 0, MIN_H - view.shape[0], 0, 0, cv2.BORDER_CONSTANT, value=bgr("bg"))
             st["view_w"] = view.shape[1]
-            cv2.imshow(win, np.hstack([view, draw_panel(view.shape[0], text, st)]))
+            frame = np.hstack([view, draw_panel(view.shape[0], text, st)])
+            if frame.shape[:2] != shown:                 # first frame, or the camera size changed
+                shown = frame.shape[:2]
+                fit_window(win, shown[1], shown[0])
+            cv2.imshow(win, frame)
 
             k = cv2.waitKeyEx(1)
             while events:

@@ -1,27 +1,27 @@
-"""Inference: video file (or keypoint JSON) -> {expression id, ASL label, confidence}.
+"""추론: 영상 파일 (또는 키포인트 JSON) -> {표현 id, ASL 라벨, 신뢰도}.
 
-Same pipeline as training, by importing the same code:
-    keypoints.extract_keypoints  (MediaPipe Holistic, fixed settings)
-    -> segment()                 cut the sign out of a raw video (skipped with trimmed=True)
-    -> preprocess.preprocess     (T=32, F=104, shoulder normalisation)
-    -> ensemble of the nets in models/en_v1/model.pt (mean softmax)
+학습과 같은 코드를 import해서 같은 파이프라인을 쓴다:
+    keypoints.extract_keypoints  (MediaPipe Holistic, 고정 설정)
+    -> segment()                 원본 영상에서 수어 구간만 잘라냄 (trimmed=True면 건너뜀)
+    -> preprocess.preprocess     (T=32, F=104, 어깨 기준 정규화)
+    -> models/en_v1/model.pt의 신경망 앙상블 (softmax 평균)
 
     from infer import Recognizer
     rec = Recognizer()                                  # models/en_v1
-    rec.predict_video("clip.mp4")                       # raw video: the sign is cut out automatically
-    rec.predict_video("clip_trimmed.mp4", trimmed=True) # already cut to the sign
-    rec.predict_keypoints(kp)                           # dict from keypoints.extract_keypoints / a keypoint JSON
+    rec.predict_video("clip.mp4")                       # 원본 영상: 수어 구간을 자동으로 잘라냄
+    rec.predict_video("clip_trimmed.mp4", trimmed=True) # 이미 수어 구간만 잘린 영상
+    rec.predict_keypoints(kp)                           # keypoints.extract_keypoints 결과 / 키포인트 JSON의 dict
     -> {"id": 4, "label": "you", "asl": "YOU", "confidence": 0.71, "recognized": True,
-        "probs": {"hello": .., ...}, "segment": [start, end] (0-based, inclusive, frames of the input)}
+        "probs": {"hello": .., ...}, "segment": [start, end] (입력 프레임 기준, 0부터, 끝 포함)}
 
-    id / asl come from models/en_v1/class_map.json, so when the team fixes the expression ids only that file changes.
-    recognized = confidence >= threshold; below it the answer should be shown as "인식 불가".
-    THRESHOLD is PROVISIONAL (see below): tune it with real webcam tests.
+    id / asl은 models/en_v1/class_map.json에서 읽으므로, 팀에서 표현 id를 바꾸면 그 파일만 고치면 된다.
+    recognized = confidence >= threshold; 기준 미만이면 답을 "인식 불가"로 보여줘야 한다.
+    THRESHOLD는 임시값이다 (아래 참고): 실제 웹캠 테스트로 조정할 것.
 
-usage:
-    .venv\\Scripts\\python.exe tools\\infer.py video.mp4 [more.mp4 | keypoint.json ...] [--trimmed] [--out result.json]
-    .venv\\Scripts\\python.exe tools\\infer.py --check
-        # self-test on the held-out test split: hand-trimmed clips (must match train.py) and raw videos + segment()
+사용법:
+    .venv\\Scripts\\python.exe tools\\asl\\infer.py video.mp4 [more.mp4 | keypoint.json ...] [--trimmed] [--out result.json]
+    .venv\\Scripts\\python.exe tools\\asl\\infer.py --check
+        # 따로 떼어둔 test 분할로 자체 점검: 수동으로 자른 클립 (train.py 결과와 같아야 함)과 원본 영상 + segment()
 """
 import json
 import os
@@ -30,8 +30,8 @@ import sys
 import numpy as np
 import torch
 
-ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-sys.path.insert(0, os.path.join(ROOT, "tools"))
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+sys.path[:0] = [os.path.join(ROOT, "tools", "asl"), os.path.join(ROOT, "tools")]
 
 from nets import ARCHS                      # noqa: E402
 from preprocess import preprocess           # noqa: E402
