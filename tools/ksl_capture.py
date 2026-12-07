@@ -13,15 +13,19 @@ Folders (made at start for every word):
         amplitude_small  이동 범위 축소  동작을 소심하게 함
     data/example/capture_log.csv    one row per take: file, word, class, frames, seconds, real fps, ...
 
-The saved video is the camera image as is (NOT mirrored, as keypoints.py expects: the person's right hand stays
-the MediaPipe "right_hand"). Only the window shows a mirror view (f toggles it). Every camera frame is written,
-independent of the slower MediaPipe display.
+The saved video must be UNMIRRORED, as keypoints.py expects (the person's right hand = MediaPipe "right_hand").
+Many webcams (this team's included) already deliver a mirrored image, so by default every camera frame is flipped
+back right after it is read: the saved video, the live keypoints and the review all use the unmirrored frame.
+For a camera that does not mirror, run with --no-unmirror. Check: raise your RIGHT hand -> the red "R" label must
+be on it. Only the window shows a mirror view (f toggles it). Every camera frame is written, independent of the
+slower MediaPipe display.
 
 usage:
     .venv\\Scripts\\python.exe tools\\ksl_capture.py                       # words hello no what yes you, camera 0
     .venv\\Scripts\\python.exe tools\\ksl_capture.py --cam 1               # another camera (see --list)
     .venv\\Scripts\\python.exe tools\\ksl_capture.py --words you thanks    # your own word list
     .venv\\Scripts\\python.exe tools\\ksl_capture.py --list
+    .venv\\Scripts\\python.exe tools\\ksl_capture.py --no-unmirror       # camera that does not mirror its image
     Words already in data/example are always listed too.
 
 mouse:
@@ -72,7 +76,7 @@ class Camera:
     """Reads the camera in a thread: keeps the newest frame for the display and, while recording, writes
     every frame to the video file."""
 
-    def __init__(self, src, width, height):
+    def __init__(self, src, width, height, unmirror=True):
         self.cap = cv2.VideoCapture(src, cv2.CAP_DSHOW) if isinstance(src, int) else cv2.VideoCapture(src)
         if not self.cap.isOpened():
             raise SystemExit(f"cannot open camera {src!r} (try --list)")
@@ -81,6 +85,7 @@ class Camera:
         self.frame, self.n, self.ok = None, 0, True
         self.times = deque(maxlen=60)                      # camera frame times -> measured fps
         self.writer, self.rec = None, None
+        self.unmirror = unmirror                           # flip the camera's mirrored image back (see top)
         self.lock = threading.Lock()
         threading.Thread(target=self._run, daemon=True).start()
 
@@ -90,6 +95,8 @@ class Camera:
             if not ok:
                 time.sleep(0.01)
                 continue
+            if self.unmirror:
+                f = cv2.flip(f, 1)
             t = time.time()
             with self.lock:
                 self.frame, self.n = f, self.n + 1
@@ -412,7 +419,7 @@ def main(args):
             os.makedirs(f"{OUT}/{w}/{c}", exist_ok=True)
 
     from keypoints import Extractor
-    cam = Camera(src, *size)
+    cam = Camera(src, *size, unmirror="--no-unmirror" not in args)
     text = Text()
     st = {"words": words, "wi": 0, "ci": 0, "mirror": True, "recording": False, "fps": 0.0, "cam_fps": 0.0,
           "counts": {w: {c: count_videos(w, c) for c in CLASSES} for w in words}, "log": read_log(),
