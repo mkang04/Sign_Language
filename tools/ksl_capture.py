@@ -35,9 +35,21 @@ mouse:
 keys:
     ← → (or A D)  word          ↑ ↓ (or W S) / 1-8  class          Space  start / stop recording
     f  mirror view on/off       Esc  close the review, else quit      q  quit
+
+The selected sign's reference skeleton is displayed at 70% opacity, fitted to its active upper-body motion.
+Resting arms outside that view may be cropped; the guide's placement stays fixed throughout playback.
+Match its first pose while idle. Space starts recording and the FULL guide together at 0.75x,
+including preparation and return to rest. The guide holds its last pose when finished.
+Press Space again to save. A .capture.json sidecar records the motion frame range for evaluation.
+The guide is display-only; the saved video includes preparation and return to rest.
 """
+from bisect import bisect_right
 import csv
+import json
+import math
 import os
+from pathlib import Path
+from statistics import median
 import sys
 import threading
 import time
@@ -49,6 +61,7 @@ import numpy as np
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path[:0] = [os.path.join(ROOT, "tools"), os.path.join(ROOT, "tools", "asl")]   # live_demo / make_en_overlay UI
 from live_demo import C, CARD_PAD, FS, GAP, PAD, S, Text, bgr, list_cameras, pill  # noqa: E402
+from ksl import evaluate_wrist as evaluation  # noqa: E402
 
 OUT = "data/example"
 LOG = f"{OUT}/capture_log.csv"
@@ -70,6 +83,94 @@ PAGE = 6                  # takes listed per page
 FS_BODY, FS_CAPTION = FS["body"], FS["caption"]
 KEY_LEFT, KEY_UP, KEY_RIGHT, KEY_DOWN = 2424832, 2490368, 2555904, 2621440   # cv2.waitKeyEx on Windows
 LOG_FIELDS = ["file", "word", "class", "frames", "seconds", "real_fps", "written_fps", "width", "height", "time"]
+
+
+class ReferenceGuide:
+    SPEED = 0.75
+    OPACITY = 0.70
+
+    def __init__(self, word):
+        path, hand = evaluation.SIGN_PROFILES[word]
+        record = evaluation.read_record(path)
+        bounds = evaluation.annotated_reference_range(record)
+        start, end, frames = evaluation.frames_in_range(record, None)
+        self.frames = list(frames)
+        self.indices = [frame["frame"] for frame in self.frames]
+        fps = record.get("fps")
+        if fps is None:
+            source = Path(record["source"])
+            annotation = Path(ROOT) / "data/morpheme" / Path(*source.parts[2:]).with_name(
+                f"{source.name}_morpheme.json")
+            duration = json.loads(annotation.read_text(encoding="utf-8-sig"))["metaData"]["duration"]
+            fps = (max(frame["frame"] for frame in record["frames"]) + 1) / duration
+        if not math.isfinite(fps) or fps <= 0:
+            raise ValueError(f"Invalid reference FPS: {path}")
+        self.fps = fps
+        self.start, self.end = start, end
+        self.duration = (end - start) / fps / self.SPEED
+        self.reference = path.relative_to(evaluation.ROOT).as_posix()
+        motion_start, motion_end = bounds or (start, end)
+        self.motion_range = (motion_start, motion_end)
+        self.motion_seconds = ((motion_start - start) / fps / self.SPEED,
+                               (motion_end - start) / fps / self.SPEED)
+        self.hands = tuple(evaluation.WRISTS) if hand == "both" else (hand,)
+        self.joints = {0, 11, 12} | {joint for h in self.hands for joint in
+                                    ((13, 15) if h == "left" else (14, 16))}
+        # Keep framing stable when evaluation ends change; playback still includes preparation and return.
+        display_start, display_end = evaluation.annotated_reference_range(record, use_overrides=False) or (start, end)
+        points = [point for frame in self.frames if display_start <= frame["frame"] <= display_end
+                  for joint, point in self.points(frame).items()
+                  if joint in self.joints or (isinstance(joint, tuple) and joint[0] in self.hands)]
+        if not points:
+            raise ValueError(f"No visible reference points: {path}")
+        self.low = tuple(min(p[axis] for p in points) for axis in (0, 1))
+        self.high = tuple(max(p[axis] for p in points) for axis in (0, 1))
+        if word == "you":
+            shoulders = [(evaluation.pose_point(f, 11), evaluation.pose_point(f, 12))
+                         for f in self.frames if display_start <= f["frame"] <= display_end]
+            bottoms = [(a[1] + b[1]) / 2 + 1.2 * math.dist(a, b)
+                       for a, b in shoulders if a is not None and b is not None]
+            if bottoms:
+                # Display crop only: keep the recorded coordinates and evaluation interval intact.
+                self.high = (self.high[0], min(self.high[1], median(bottoms)))
+
+    def points(self, frame):
+        points = {}
+        for joint in evaluation.UPPER_BODY:
+            point = evaluation.pose_point(frame, joint)
+            if point is not None:
+                points[joint] = point
+        for hand in evaluation.WRISTS:
+            for joint, point in enumerate(frame.get(f"{hand}_hand") or []):
+                if point is not None and len(point) >= 2 and all(map(math.isfinite, point[:2])):
+                    points[hand, joint] = point[:2]
+        return points
+
+    def frame_at(self, elapsed):
+        position = self.start + max(0, elapsed) * self.SPEED * self.fps
+        index = max(0, bisect_right(self.indices, position) - 1)
+        return self.frames[min(index, len(self.frames) - 1)]
+
+    def draw(self, view, elapsed):
+        h, w = view.shape[:2]
+        # Keep placement fixed for the whole reference; following live shoulders would hide position errors.
+        scale = min(w * 0.85 / max(self.high[0] - self.low[0], 1),
+                    h * 0.85 / max(self.high[1] - self.low[1], 1))
+        origin = ((w - scale * (self.low[0] + self.high[0])) / 2,
+                  (h - scale * (self.low[1] + self.high[1])) / 2)
+        pixels = {joint: (round(p[0] * scale + origin[0]), round(p[1] * scale + origin[1]))
+                  for joint, p in self.points(self.frame_at(elapsed)).items()}
+        layer = view.copy()
+        edges = list(evaluation.UPPER_BODY_EDGES) + [
+            ((hand, a), (hand, b)) for hand in evaluation.WRISTS for a, b in evaluation.HAND_EDGES]
+        for a, b in edges:
+            if a in pixels and b in pixels:
+                cv2.line(layer, pixels[a], pixels[b], (60, 255, 120), 3, cv2.LINE_AA)
+        for point in pixels.values():
+            cv2.circle(layer, point, 3, (60, 255, 120), -1, cv2.LINE_AA)
+        bottom = max(0, min(h, math.ceil(self.high[1] * scale + origin[1]) + 1))
+        layer[bottom:] = view[bottom:]
+        cv2.addWeighted(layer, self.OPACITY, view, 1 - self.OPACITY, 0, dst=view)
 
 
 class Camera:
@@ -102,6 +203,12 @@ class Camera:
                 self.frame, self.n = f, self.n + 1
                 self.times.append(t)
                 if self.writer is not None:
+                    guide = self.rec.get("guide")
+                    if guide and guide["motion_seconds"][0] <= t - self.rec["t0"] <= guide["motion_seconds"][1]:
+                        if not guide["attempt_range"]:
+                            guide["attempt_range"] = [self.rec["frames"], self.rec["frames"]]
+                        else:
+                            guide["attempt_range"][1] = self.rec["frames"]
                     self.writer.write(f)
                     self.rec["frames"] += 1
                     self.rec["t1"] = t
@@ -118,7 +225,7 @@ class Camera:
                     return self.frame, self.n
             time.sleep(0.002)
 
-    def start(self, path):
+    def start(self, path, guide=None):
         with self.lock:
             h, w = self.frame.shape[:2]
         fps = round(self.fps()) or 30
@@ -128,6 +235,10 @@ class Camera:
             raise RuntimeError(f"cannot write {path}")
         with self.lock:
             self.rec = {"path": path, "frames": 0, "t0": time.time(), "t1": time.time(), "fps": fps, "w": w, "h": h}
+            if guide is not None:
+                self.rec["guide"] = dict(reference=guide.reference, speed=guide.SPEED,
+                                         reference_range=guide.motion_range,
+                                         motion_seconds=guide.motion_seconds, attempt_range=[])
             self.writer = writer
 
     def stop(self):
@@ -173,6 +284,10 @@ def append_log(rec, word, cls):
     if rec["frames"] < 2:
         os.remove(rec["path"])
         return None
+    if rec.get("guide"):
+        metadata = dict(rec["guide"], complete=rec["t1"] - rec["t0"] >= rec["guide"]["motion_seconds"][1])
+        Path(rec["path"]).with_suffix(".capture.json").write_text(
+            json.dumps(metadata, ensure_ascii=False, indent=2), encoding="utf-8")
     secs = max(rec["t1"] - rec["t0"], 1e-6)
     row = {"file": rel(rec["path"]), "word": word, "class": cls,
            "frames": rec["frames"], "seconds": round(secs, 2), "real_fps": round(rec["frames"] / secs, 2),
@@ -189,6 +304,7 @@ def append_log(rec, word, cls):
 def delete_take(path):
     """Delete one video and its row in capture_log.csv."""
     os.remove(path)
+    Path(path).with_suffix(".capture.json").unlink(missing_ok=True)
     log = read_log()
     if log.pop(rel(path), None) is not None:
         with open(LOG, "w", newline="", encoding="utf-8-sig") as f:
@@ -228,12 +344,14 @@ class Review:
         self.ex.close()
 
 
-def draw_view(img, kp, mirror, recording, rec_secs, review=None):
+def draw_view(img, kp, mirror, recording, rec_secs, review=None, guide=None):
     from make_en_overlay import COL_LEFT, COL_POSE, COL_RIGHT, HAND_PAIRS, POSE_PAIRS, draw_part
     view = img.copy()
     draw_part(view, kp["pose"], POSE_PAIRS, COL_POSE, 1, 0, 0, thick=2, dots=False)
     draw_part(view, kp["left_hand"], HAND_PAIRS, COL_LEFT, 1, 0, 0, thick=2)
     draw_part(view, kp["right_hand"], HAND_PAIRS, COL_RIGHT, 1, 0, 0, thick=2)
+    if guide is not None and review is None:
+        guide.draw(view, rec_secs if recording else 0)
     if mirror:
         view = cv2.flip(view, 1)
     h, w = view.shape[:2]
@@ -249,6 +367,20 @@ def draw_view(img, kp, mirror, recording, rec_secs, review=None):
     elif review is not None:
         cv2.rectangle(view, (0, 0), (w - 1, h - 1), bgr("warn"), 6)
         pill(view, 3 * S, 3 * S, f"REVIEW {os.path.basename(review.path)[:-4]}  {review.i + 1}/{review.n}", bgr("warn"))
+    if review is None:
+        if guide is None:
+            label = "NO REFERENCE GUIDE"
+        elif not recording:
+            label = "GUIDE 0.75x / 70% - match first pose, Space to start"
+        elif rec_secs >= guide.duration:
+            label = "GUIDE DONE - Space to save"
+        elif rec_secs < guide.motion_seconds[0]:
+            label = f"GET READY - motion in {guide.motion_seconds[0] - rec_secs:.1f}s"
+        elif rec_secs > guide.motion_seconds[1]:
+            label = "MOTION DONE - return to rest, Space to save"
+        else:
+            label = f"GUIDE 0.75x / 70%  {rec_secs:.1f}/{guide.duration:.1f}s"
+        pill(view, 3 * S, h - 4 * S, label, bgr("track"))
     return view
 
 
@@ -418,6 +550,15 @@ def main(args):
         for c in CLASSES:
             os.makedirs(f"{OUT}/{w}/{c}", exist_ok=True)
 
+    guides = {}
+    for word in words:
+        if word not in evaluation.SIGN_PROFILES:
+            continue
+        try:
+            guides[word] = ReferenceGuide(word)
+        except (OSError, ValueError, KeyError) as exc:
+            print(f"No reference guide for {word}: {exc}")
+
     from keypoints import Extractor
     cam = Camera(src, *size, unmirror="--no-unmirror" not in args)
     text = Text()
@@ -496,7 +637,8 @@ def main(args):
             st["fps"] = (len(times) - 1) / (times[-1] - times[0]) if len(times) > 1 and times[-1] > times[0] else 0
             st["cam_fps"], st["recording"] = cam.fps(), cam.recording
             secs = time.time() - cam.rec["t0"] if cam.recording else 0
-            view = draw_view(img, kp, st["mirror"], st["recording"], secs, st["review"])
+            view = draw_view(img, kp, st["mirror"], st["recording"], secs, st["review"],
+                             guides.get(words[st["wi"]]))
             if view.shape[0] < MIN_H:
                 view = cv2.copyMakeBorder(view, 0, MIN_H - view.shape[0], 0, 0, cv2.BORDER_CONSTANT, value=bgr("bg"))
             st["view_w"] = view.shape[1]
@@ -520,7 +662,8 @@ def main(args):
                 if not cam.recording:
                     close_review()
                     n = -1                               # back to the live image right away
-                    cam.start(f"{OUT}/{word}/{cls}/{word}_{cls}_{time.strftime('%Y%m%d_%H%M%S')}.mp4")
+                    cam.start(f"{OUT}/{word}/{cls}/{word}_{cls}_{time.strftime('%Y%m%d_%H%M%S')}.mp4",
+                              guides.get(word))
                     print(f"REC  {word}/{cls}")
                 else:
                     r = append_log(cam.stop(), word, cls)
