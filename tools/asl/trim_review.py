@@ -1,36 +1,35 @@
-"""Review every English clip in the browser and keep only the sign (+ a few frames of margin). Originals stay untouched.
+"""브라우저에서 영어 클립을 하나씩 검토해서 수어 구간(+ 여유 프레임 몇 개)만 남긴다. 원본은 건드리지 않는다.
 
-For each clip: play it frame by frame with the keypoints drawn, set the start / end frame, and press 완료.
-The cut clip and its keypoints are written right away to separate folders:
+클립마다: 키포인트를 그린 채로 프레임 단위로 재생하고, 시작 / 끝 프레임을 정한 뒤 완료를 누른다.
+잘라낸 클립과 키포인트는 바로 별도 폴더에 저장된다:
 
-    original (read only)                       trimmed copy (written by this tool)
+    원본 (읽기만 함)                           잘라낸 사본 (이 도구가 씀)
     data/video/en_<word>/<video>.mp4      ->   data/video_trim/en_<word>/<video>.mp4
     data/keypoint/en_<word>/<video>.json  ->   data/keypoint_trim/en_<word>/<video>.json
 
-The trimmed keypoints are the original JSON's frames start..end (not re-extracted), so the values are exactly the
-team's extraction; "frame" is renumbered from 0 and "trim" records the source and range.
+잘라낸 키포인트는 원본 JSON의 start..end 프레임을 그대로 가져온 것이라 (다시 추출하지 않음) 값이 팀 추출 결과와
+정확히 같다; "frame"은 0부터 다시 번호를 매기고, "trim"에 원본과 범위를 기록한다.
 
-Cut rule: start = MARGIN (5) frames before the motion starts; end = exactly where the sign ends, before the hands
-drop (lowering the hands is the same for every word, so it is left out). The "motion" range is first .. last frame
-where MediaPipe found a hand; the page shows the start margin against it, A sets start = motion start - MARGIN,
-and E sets the end at the playhead.
-Hands resting in view also count as detected, so check the motion markers by eye.
+자르기 규칙: 시작 = 동작 시작 MARGIN (5) 프레임 전; 끝 = 손을 내리기 전, 수어가 끝나는 정확한 지점
+(손을 내리는 동작은 모든 단어가 같아서 제외한다). "동작" 범위는 MediaPipe가 손을 찾은 첫 프레임 .. 마지막
+프레임이다; 페이지에 그 기준으로 시작 여유분을 보여주고, A는 시작 = 동작 시작 - MARGIN, E는 끝 = 현재 재생 위치로 정한다.
+화면 안에 손을 그냥 두고 있어도 감지된 것으로 치므로, 동작 표시는 눈으로 확인할 것.
 
-usage (from anywhere; paths are resolved from the project root):
-    .venv\\Scripts\\python.exe tools\\trim_review.py                    # opens http://127.0.0.1:8766
-    .venv\\Scripts\\python.exe tools\\trim_review.py --port 8800 --no-browser
-    Stop with Ctrl+C. Keep data/trim_meta.csv closed in Excel while the tool runs (it rewrites the file).
+사용법 (어디서 실행해도 됨; 경로는 프로젝트 루트 기준):
+    .venv\\Scripts\\python.exe tools\\asl\\trim_review.py                    # http://127.0.0.1:8766 열림
+    .venv\\Scripts\\python.exe tools\\asl\\trim_review.py --port 8800 --no-browser
+    Ctrl+C로 종료. 실행 중에는 data/trim_meta.csv를 Excel에서 닫아둘 것 (도구가 파일을 다시 씀).
 
-data/trim_meta.csv (one row per clip, saved as you go):
-    word, video, n, motion_start, motion_end, trim_start, trim_end (1-based, inclusive),
-    status   todo (미검토) / done (완료: trimmed copy written) / hold (보류) / excluded (제외: no copy, old copy removed)
-    note, saved ("done|start|end" last written to the trim folders)
-    hand_gaps   frames inside the kept range where a hand drops out between two detections of that same hand,
-                e.g. "R 33-35, 40 | L 51" (original 1-based frames). Only hands seen in >= GAP_MIN_SHARE of the kept
-                frames are checked, so a resting hand flickering in and out does not count. Updated on every change.
-    gap_frames, max_gap   total / longest dropout in frames
-    gap_mark    "" = follow the automatic check, "yes" / "no" = set by the reviewer (G key)
-    A clip "has hand gaps" when gap_mark is yes, or gap_mark is empty and gap_frames > 0.
+data/trim_meta.csv (클립당 한 줄, 작업하는 대로 저장):
+    word, video, n, motion_start, motion_end, trim_start, trim_end (1부터, 끝 포함),
+    status   todo (미검토) / done (완료: 잘라낸 사본 저장됨) / hold (보류) / excluded (제외: 사본 없음, 기존 사본 삭제)
+    note, saved (trim 폴더에 마지막으로 저장된 "done|start|end")
+    hand_gaps   남긴 구간 안에서 같은 손의 두 감지 사이에 손이 사라진 프레임,
+                예: "R 33-35, 40 | L 51" (원본 기준 1부터). 남긴 프레임의 GAP_MIN_SHARE 이상에서 보인 손만
+                검사하므로, 쉬고 있는 손이 깜빡이는 것은 세지 않는다. 변경할 때마다 갱신된다.
+    gap_frames, max_gap   끊긴 프레임 합계 / 가장 긴 끊김
+    gap_mark    "" = 자동 검사 결과를 따름, "yes" / "no" = 검토자가 직접 지정 (G 키)
+    gap_mark가 yes이거나, gap_mark가 비어 있고 gap_frames > 0이면 "손 끊김 있음"으로 본다.
 """
 import argparse
 import csv
@@ -46,8 +45,8 @@ from urllib.parse import unquote
 
 import cv2
 
-ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-sys.path.insert(0, os.path.join(ROOT, "tools"))
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+sys.path[:0] = [os.path.join(ROOT, "tools", "asl"), os.path.join(ROOT, "tools")]
 from extract_all import load_splits  # noqa: E402
 from keypoints import dominant_hand  # noqa: E402
 

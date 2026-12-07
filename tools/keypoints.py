@@ -96,7 +96,7 @@ class Extractor:
 
 def dominant_hand(frames):
     """The hand detected in more frames ("right" on a tie). A first guess only: check it by eye
-    (tools/review_hand.py), it is wrong for two-handed signs and for some videos."""
+    (tools/asl/review_hand.py), it is wrong for two-handed signs and for some videos."""
     left = sum(f["left_hand"] is not None for f in frames)
     right = sum(f["right_hand"] is not None for f in frames)
     return "right" if right >= left else "left"

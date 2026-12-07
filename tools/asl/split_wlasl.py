@@ -1,23 +1,23 @@
-"""Re-split the kept WLASL clips by signer (WLASL's own split is per video, so signers leak across splits).
+"""남긴 WLASL 클립을 수어자 기준으로 다시 분할한다 (WLASL 자체 분할은 영상 단위라 수어자가 분할 사이에 섞인다).
 
-Rules
-  - every clip of a signer goes to one split (signer-independent, like ASL Citizen)
-  - SAME_PERSON groups signer ids that are probably one person (WLASL ids are per source site, not per person)
-  - target share of clips per word: TARGET (train / val / test); every word gets >= 1 clip in val and test
-  - deterministic: a seeded random search picks the assignment closest to the target
+규칙
+  - 한 수어자의 모든 클립은 하나의 분할에만 들어간다 (ASL Citizen처럼 수어자 독립)
+  - SAME_PERSON은 같은 사람일 가능성이 높은 signer id를 묶는다 (WLASL id는 사람 단위가 아니라 출처 사이트 단위)
+  - 단어별 클립 비율 목표: TARGET (train / val / test); 모든 단어는 val과 test에 최소 1개씩 들어간다
+  - 결정적: 시드를 고정한 무작위 탐색으로 목표에 가장 가까운 배정을 고른다
 
-Writes column `split` to data/wlasl_meta.csv (the original `wlasl_split` is kept untouched).
-extract_all.py reads it into output/summary.csv (signer = "W" + signer_id, to stay apart from ASL Citizen P*).
+data/wlasl_meta.csv에 `split` 열을 쓴다 (원래 `wlasl_split` 열은 그대로 둔다).
+extract_all.py가 이것을 output/summary.csv로 읽어간다 (signer = "W" + signer_id, ASL Citizen의 P*와 구분하기 위함).
 
-usage (from anywhere; paths are resolved from the project root):
-    .venv\\Scripts\\python.exe tools\\split_wlasl.py
+사용법 (어디서 실행해도 됨; 경로는 프로젝트 루트 기준):
+    .venv\\Scripts\\python.exe tools\\asl\\split_wlasl.py
 """
 import csv
 import os
 import random
 from collections import Counter, defaultdict
 
-ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 META = "data/wlasl_meta.csv"
 SPLITS = ("train", "val", "test")
 TARGET = {"train": 0.60, "val": 0.15, "test": 0.25}

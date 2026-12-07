@@ -1,14 +1,14 @@
-"""English counterpart of make_preview.py's compare video: one signer, all 5 words, skeleton only, side by side.
+"""make_preview.py 비교 영상의 영어 버전: 수어자 한 명, 5개 단어 전부, 스켈레톤만 나란히 표시.
 
-Uses the trimmed keypoints (data/keypoint_trim = the sign only, what the model is trained on), drawn in the same
-layout as preview/compare_5words_REAL01_F.mp4 (480x270 panels, 3 columns, black background) so the KR and EN
-videos can be put next to each other. Each clip is letterboxed into its panel keeping its aspect ratio.
+잘라낸 키포인트(data/keypoint_trim = 수어 구간만, 모델 학습에 쓰는 데이터)를 사용하고,
+preview/compare_5words_REAL01_F.mp4와 같은 레이아웃(480x270 패널, 3열, 검은 배경)으로 그려서
+KR 영상과 EN 영상을 나란히 놓고 볼 수 있다. 각 클립은 비율을 유지한 채 패널 안에 레터박스로 들어간다.
 
-usage (from anywhere; paths are resolved from the project root):
-    .venv\\Scripts\\python.exe tools\\make_en_compare.py           # signer P50
-    .venv\\Scripts\\python.exe tools\\make_en_compare.py P35       # another signer (must have all 5 words)
+사용법 (어디서 실행해도 됨; 경로는 프로젝트 루트 기준):
+    .venv\\Scripts\\python.exe tools\\asl\\make_en_compare.py           # 수어자 P50
+    .venv\\Scripts\\python.exe tools\\asl\\make_en_compare.py P35       # 다른 수어자 (5개 단어가 모두 있어야 함)
 
-output:
+출력:
     preview/en_compare_5words_<signer>.mp4
 """
 import csv
@@ -19,8 +19,8 @@ import sys
 import cv2
 import numpy as np
 
-ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-sys.path.insert(0, os.path.join(ROOT, "tools"))
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+sys.path[:0] = [os.path.join(ROOT, "tools", "asl"), os.path.join(ROOT, "tools")]
 
 from make_en_overlay import COL_FACE, COL_LEFT, COL_POSE, COL_RIGHT, FACE_PAIRS, HAND_PAIRS, POSE_PAIRS, draw_part  # noqa: E402
 from make_preview import FPS, HOLD, PANEL_H, PANEL_W  # noqa: E402

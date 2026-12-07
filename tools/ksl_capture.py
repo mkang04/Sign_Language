@@ -43,7 +43,7 @@ import cv2
 import numpy as np
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-sys.path.insert(0, os.path.join(ROOT, "tools"))
+sys.path[:0] = [os.path.join(ROOT, "tools"), os.path.join(ROOT, "tools", "asl")]   # live_demo / make_en_overlay UI
 from live_demo import C, CARD_PAD, FS, GAP, PAD, S, Text, bgr, list_cameras, pill  # noqa: E402
 
 OUT = "data/example"

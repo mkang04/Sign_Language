@@ -1,24 +1,24 @@
-"""Review the WLASL clips in the browser: play them frame by frame with the keypoints drawn on top, decide
-use / hold / exclude, and set the start and end frame (e.g. when the sign is repeated twice).
+"""브라우저에서 WLASL 클립을 검토한다: 키포인트를 겹쳐 그린 채 프레임 단위로 재생하고,
+사용 / 보류 / 제외를 정하고, 시작과 끝 프레임을 정한다 (예: 수어가 두 번 반복될 때).
 
-Decisions are saved to data/wlasl_meta.csv as you make them. The "적용" button then writes them to
-data/video and data/keypoint; a cut clip gets its keypoints extracted again with tools/extract_all.py
-(same MediaPipe settings as everyone else).
+결정은 하는 즉시 data/wlasl_meta.csv에 저장된다. 그다음 "적용" 버튼을 누르면
+data/video와 data/keypoint에 반영된다; 잘라낸 클립은 tools/asl/extract_all.py로 키포인트를 다시 추출한다
+(다른 팀원과 같은 MediaPipe 설정).
 
-usage (from anywhere; paths are resolved from the project root):
-    .venv\\Scripts\\python.exe tools\\wlasl_review.py                 # opens http://127.0.0.1:8765
-    .venv\\Scripts\\python.exe tools\\wlasl_review.py --port 8800 --no-browser
-    Stop with Ctrl+C. Keep data/wlasl_meta.csv closed in Excel while the tool runs (it rewrites the file).
+사용법 (어디서 실행해도 됨; 경로는 프로젝트 루트 기준):
+    .venv\\Scripts\\python.exe tools\\asl\\wlasl_review.py                 # http://127.0.0.1:8765 열림
+    .venv\\Scripts\\python.exe tools\\asl\\wlasl_review.py --port 8800 --no-browser
+    Ctrl+C로 종료. 실행 중에는 data/wlasl_meta.csv를 Excel에서 닫아둘 것 (도구가 파일을 다시 씀).
 
-files:
-    data/wlasl_meta.csv                           one row per clip; this tool owns these columns:
-        status                ok (사용) / review (보류: stays in data/video) / excluded (제외: removed from data/video)
-        note                  free text
-        trim_start, trim_end  1-based frames of the source clip to keep (inclusive)
-        applied               "status|start|end" last written to data/video; a row is pending while it differs
-    data/wlasl_source/en_<word>/<video>.mp4       the clip as first prepared, never modified (cuts start from here)
-    data/wlasl_source/kp/en_<word>/<video>.json   keypoints of the source clip (for the overlay)
-    data/video/en_<word>/<video>.mp4              what training uses (written by 적용)
+파일:
+    data/wlasl_meta.csv                           클립당 한 줄; 이 도구가 관리하는 열:
+        status                ok (사용) / review (보류: data/video에 남음) / excluded (제외: data/video에서 삭제)
+        note                  자유 메모
+        trim_start, trim_end  남길 원본 클립 프레임 (1부터, 끝 포함)
+        applied               data/video에 마지막으로 반영된 "status|start|end"; 이 값과 다르면 미적용 상태
+    data/wlasl_source/en_<word>/<video>.mp4       처음 준비한 클립 그대로, 절대 수정하지 않음 (자르기는 여기서 시작)
+    data/wlasl_source/kp/en_<word>/<video>.json   원본 클립의 키포인트 (오버레이용)
+    data/video/en_<word>/<video>.mp4              학습에 쓰는 영상 (적용 시 저장)
     data/keypoint/en_<word>/<video>.json
 """
 import argparse
@@ -35,8 +35,8 @@ from urllib.parse import unquote
 
 import cv2
 
-ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-sys.path.insert(0, os.path.join(ROOT, "tools"))
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+sys.path[:0] = [os.path.join(ROOT, "tools", "asl"), os.path.join(ROOT, "tools")]
 import extract_all as ea  # noqa: E402  (MediaPipe with the team's fixed Holistic settings)
 
 META = "data/wlasl_meta.csv"

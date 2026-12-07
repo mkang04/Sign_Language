@@ -1,22 +1,22 @@
-"""Train the English (ASL) 5-sign recognizer on data/processed/en_T32 and evaluate it once on the test split.
+"""data/processed/en_T32로 영어(ASL) 5단어 인식 모델을 학습하고, test 분할에서 한 번만 평가한다.
 
-Protocol (signer-independent throughout)
-  1. model selection: GroupKFold (groups = signer) on train + val, every candidate under the same folds and seeds.
-     Candidates: logistic regression on time statistics (baseline), bidirectional GRU, 1D-CNN.
-     For the neural nets the CV also picks the number of epochs (best mean fold accuracy).
-  2. final model: the best candidate retrained on all of train + val with that epoch count (several seeds averaged
-     = ensemble of N_SEEDS nets, which also makes the confidence better calibrated).
-  3. test: evaluated once. Accuracy (+ 95% CI), per-class precision / recall / F1, confusion matrix,
-     accuracy per dataset and per signing hand.
+절차 (전 과정 수어자 독립)
+  1. 모델 선택: train + val에서 GroupKFold (groups = signer), 모든 후보를 같은 fold와 시드로 비교.
+     후보: 시간 통계량 기반 로지스틱 회귀 (기준선), 양방향 GRU, 1D-CNN.
+     신경망은 CV로 에폭 수도 정한다 (fold 평균 정확도가 가장 높은 값).
+  2. 최종 모델: 가장 좋은 후보를 그 에폭 수로 train + val 전체에 다시 학습 (여러 시드 평균
+     = N_SEEDS개 신경망의 앙상블, 신뢰도 보정도 더 좋아진다).
+  3. test: 한 번만 평가. 정확도 (+ 95% 신뢰구간), 클래스별 precision / recall / F1, 혼동 행렬,
+     데이터셋별 / 수어하는 손별 정확도.
 
-usage:
-    .venv\\Scripts\\python.exe tools\\train.py
-outputs: models/en_v1/
-    model.pt          weights of every seed + architecture, class map, preprocessing config (everything inference needs)
-    class_map.json    expression id <-> label (confirmed 2026-12-04: 0-4 in alphabetical order)
-    metrics.json      CV results of every candidate + test results
+사용법:
+    .venv\\Scripts\\python.exe tools\\asl\\train.py
+출력: models/en_v1/
+    model.pt          모든 시드의 가중치 + 구조, 클래스 맵, 전처리 설정 (추론에 필요한 모든 것)
+    class_map.json    표현 id <-> 라벨 (2026-12-04 확정: 알파벳 순서로 0-4)
+    metrics.json      모든 후보의 CV 결과 + test 결과
     confusion_test.png
-    (console log: output/train_en_v1.log when run with | tee)
+    (콘솔 로그: | tee로 실행하면 output/train_en_v1.log)
 """
 import csv
 import json
@@ -33,9 +33,10 @@ from sklearn.model_selection import GroupKFold
 from sklearn.pipeline import make_pipeline
 from sklearn.preprocessing import StandardScaler
 
-from nets import ARCHS
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+sys.path[:0] = [os.path.join(ROOT, "tools", "asl"), os.path.join(ROOT, "tools")]
+from nets import ARCHS  # noqa: E402
 
-ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DATA = "data/processed/en_T32"
 OUT = "models/en_v1"
 LABELS = ["hello", "no", "what", "yes", "you"]          # expression ids = list index (confirmed, do not reorder)

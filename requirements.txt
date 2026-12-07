@@ -17,7 +17,7 @@ numpy==1.26.4
 # Korean text labels in rendered preview videos
 pillow>=10
 
-# model training / inference (tools/train.py, tools/infer.py). CPU build of torch:
+# model training / inference (tools/asl/train.py, tools/asl/infer.py). CPU build of torch:
 #   pip install torch==2.15.0 --index-url https://download.pytorch.org/whl/cpu
 torch==2.15.0
 scikit-learn==1.9.1

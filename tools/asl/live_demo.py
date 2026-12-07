@@ -1,39 +1,38 @@
-"""Real-time demo: webcam / phone camera -> sign recognition with the trained model (models/en_v1).
+"""실시간 데모: 웹캠 / 휴대폰 카메라 -> 학습된 모델(models/en_v1)로 수어 인식.
 
-Pipeline per frame: keypoints.Extractor (same MediaPipe settings as training) -> Segmenter (cuts each sign out of the
-stream) -> infer.Recognizer (same preprocess + model as infer.py). Nothing is re-implemented.
+프레임마다: keypoints.Extractor (학습과 같은 MediaPipe 설정) -> Segmenter (스트림에서 수어 하나씩 잘라냄)
+-> infer.Recognizer (infer.py와 같은 전처리 + 모델). 새로 구현한 부분은 없다.
 
-Segmenter (stream version of the manual trimming rule, in SECONDS because the live fps (~12 on CPU) is not the
-training fps (~30)):
-    a sign starts when a hand is RAISED above the yellow line (RAISE_LINE shoulder widths below the shoulders);
-    the clip start goes back over the frames where that hand was already visible (hand coming up, <= BACK_SEC),
-    plus PRE_SEC (= 5 frames at 30 fps, the trimming margin);
-    it ends at the last raised frame once no hand has been raised for END_SEC (the hands dropping is left out).
-    Too short (< MIN_SEC) is ignored, longer than MAX_SEC is cut.
-Hands resting low (desk, lap) do not trigger anything, so rest them below the line between signs.
+Segmenter (수동 자르기 규칙의 스트림 버전. 실시간 fps(CPU에서 ~12)가 학습 fps(~30)와 달라서 초 단위로 계산):
+    손이 노란 선 위로 올라가면 수어가 시작된다 (노란 선 = 어깨에서 어깨너비의 RAISE_LINE배 아래);
+    클립 시작은 그 손이 이미 보이던 프레임까지 거슬러 올라가고 (손이 올라오는 구간, BACK_SEC 이하),
+    여기에 PRE_SEC (= 30 fps 기준 5프레임, 자르기 여유분)를 더한다;
+    END_SEC 동안 올라간 손이 없으면, 마지막으로 손이 올라가 있던 프레임에서 끝난다 (손을 내리는 동작은 제외).
+    너무 짧으면 (< MIN_SEC) 무시하고, MAX_SEC보다 길면 잘라낸다.
+손을 낮게 내려두면 (책상, 무릎) 아무것도 시작되지 않으니, 수어 사이에는 손을 선 아래에 둔다.
 
-phone as a webcam (Windows):
-    Iriun Webcam  install "Iriun Webcam" on the phone and the Iriun Webcam client on the PC, same Wi-Fi (or USB).
-                  The phone then appears as a normal webcam: find its number with --list.
-    DroidCam      install DroidCam on the phone and the DroidCam Client on the PC, connect (Wi-Fi IP or USB),
-                  then use its webcam number (--list), or without the client:  --cam http://<phone IP>:4747/video
-    Turn OFF mirroring in the phone / PC app: the model needs the UNMIRRORED image (keypoints.py). Check: raise your
-    RIGHT hand -> the red "R" label must be on it. (The window itself shows a mirror view; press f to toggle.)
-    Put the phone at chest height, upper body + both raised hands in view, front light, plain background.
+휴대폰을 웹캠으로 쓰기 (Windows):
+    Iriun Webcam  휴대폰에 "Iriun Webcam", PC에 Iriun Webcam 클라이언트를 설치하고 같은 Wi-Fi (또는 USB)로 연결.
+                  그러면 휴대폰이 일반 웹캠으로 보인다: 번호는 --list로 확인.
+    DroidCam      휴대폰에 DroidCam, PC에 DroidCam Client를 설치하고 연결 (Wi-Fi IP 또는 USB),
+                  그 웹캠 번호를 쓰거나 (--list), 클라이언트 없이:  --cam http://<phone IP>:4747/video
+    휴대폰 / PC 앱의 좌우 반전(미러링)은 끈다: 모델은 반전되지 않은 영상이 필요하다 (keypoints.py). 확인 방법:
+    오른손을 들었을 때 빨간 "R" 라벨이 그 손에 붙어야 한다. (창 자체는 거울 모드로 보여준다; f로 전환.)
+    휴대폰은 가슴 높이에 두고, 상반신 + 들어 올린 두 손이 다 보이게, 정면 조명, 단순한 배경.
 
-usage:
-    .venv\\Scripts\\python.exe tools\\live_demo.py --list            # which camera numbers exist
-    .venv\\Scripts\\python.exe tools\\live_demo.py --cam 1           # default 0; a URL also works
-    .venv\\Scripts\\python.exe tools\\live_demo.py --simulate        # check the Segmenter offline on the test split
+사용법:
+    .venv\\Scripts\\python.exe tools\\asl\\live_demo.py --list            # 사용 가능한 카메라 번호 확인
+    .venv\\Scripts\\python.exe tools\\asl\\live_demo.py --cam 1           # 기본값 0; URL도 가능
+    .venv\\Scripts\\python.exe tools\\asl\\live_demo.py --simulate        # test 분할로 Segmenter를 오프라인 점검
 
-keys:
-    q / Esc  quit        f  mirror view on/off      space  manual recording start/stop (bypasses the auto cut)
-    1..5  the sign you really did for the LAST result (1 hello 2 no 3 what 4 yes 5 you)   0  it was not a sign
-    - / =  threshold -0.05 / +0.05
+키:
+    q / Esc  종료        f  거울 모드 켜기/끄기      space  수동 녹화 시작/종료 (자동 자르기 무시)
+    1..5  마지막 결과에서 실제로 한 수어 (1 hello 2 no 3 what 4 yes 5 you)   0  수어가 아니었음
+    - / =  기준값 -0.05 / +0.05
 
-output (to tune the "인식 불가" threshold later): output/live/<date_time>/
-    log.csv     one row per result: time, prediction, confidence, probs, frames, seconds, fps, mode, truth (keys 0-5)
-    seg_NNN.json  the keypoints of each cut sign (keypoints.py format), to re-run any later model on them
+출력 ("인식 불가" 기준값을 나중에 조정하기 위함): output/live/<date_time>/
+    log.csv     결과마다 한 줄: time, prediction, confidence, probs, frames, seconds, fps, mode, truth (키 0-5)
+    seg_NNN.json  잘라낸 수어 하나하나의 키포인트 (keypoints.py 형식), 나중에 다른 모델로 다시 돌려볼 수 있음
 """
 import csv
 import json
@@ -46,8 +45,8 @@ from collections import deque
 import cv2
 import numpy as np
 
-ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-sys.path.insert(0, os.path.join(ROOT, "tools"))
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+sys.path[:0] = [os.path.join(ROOT, "tools", "asl"), os.path.join(ROOT, "tools")]
 
 RAISE_LINE = 0.9          # shoulder widths below the shoulder centre (image y grows downwards)
 PRE_SEC = 5 / 30          # the trimming margin: 5 frames at 30 fps
