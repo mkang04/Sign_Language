@@ -36,7 +36,8 @@ keys:
     ← → (or A D)  word          ↑ ↓ (or W S) / 1-8  class          Space  start / stop recording
     f  mirror view on/off       Esc  close the review, else quit      q  quit
 
-The selected sign's reference skeleton is displayed at 70% opacity, fitted to the camera view.
+The selected sign's reference skeleton is displayed at 70% opacity, fitted to its active upper-body motion.
+Resting arms outside that view may be cropped; the guide's placement stays fixed throughout playback.
 Match its first pose while idle. Space starts recording and the FULL guide together at 0.75x,
 including preparation and return to rest. The guide holds its last pose when finished.
 Press Space again to save. A .capture.json sidecar records the motion frame range for evaluation.
@@ -48,6 +49,7 @@ import json
 import math
 import os
 from pathlib import Path
+from statistics import median
 import sys
 import threading
 import time
@@ -88,7 +90,7 @@ class ReferenceGuide:
     OPACITY = 0.70
 
     def __init__(self, word):
-        path, _ = evaluation.SIGN_PROFILES[word]
+        path, hand = evaluation.SIGN_PROFILES[word]
         record = evaluation.read_record(path)
         bounds = evaluation.annotated_reference_range(record)
         start, end, frames = evaluation.frames_in_range(record, None)
@@ -108,16 +110,31 @@ class ReferenceGuide:
         self.duration = (end - start) / fps / self.SPEED
         self.reference = path.relative_to(evaluation.ROOT).as_posix()
         motion_start, motion_end = bounds or (start, end)
+        self.motion_range = (motion_start, motion_end)
         self.motion_seconds = ((motion_start - start) / fps / self.SPEED,
                                (motion_end - start) / fps / self.SPEED)
-        points = [point for frame in self.frames for point in self.points(frame).values()]
+        self.hands = tuple(evaluation.WRISTS) if hand == "both" else (hand,)
+        self.joints = {0, 11, 12} | {joint for h in self.hands for joint in
+                                    ((13, 15) if h == "left" else (14, 16))}
+        # Keep framing stable when evaluation ends change; playback still includes preparation and return.
+        display_start, display_end = evaluation.annotated_reference_range(record, use_overrides=False) or (start, end)
+        points = [point for frame in self.frames if display_start <= frame["frame"] <= display_end
+                  for joint, point in self.points(frame).items()
+                  if joint in self.joints or (isinstance(joint, tuple) and joint[0] in self.hands)]
         if not points:
             raise ValueError(f"No visible reference points: {path}")
         self.low = tuple(min(p[axis] for p in points) for axis in (0, 1))
         self.high = tuple(max(p[axis] for p in points) for axis in (0, 1))
+        if word == "you":
+            shoulders = [(evaluation.pose_point(f, 11), evaluation.pose_point(f, 12))
+                         for f in self.frames if display_start <= f["frame"] <= display_end]
+            bottoms = [(a[1] + b[1]) / 2 + 1.2 * math.dist(a, b)
+                       for a, b in shoulders if a is not None and b is not None]
+            if bottoms:
+                # Display crop only: keep the recorded coordinates and evaluation interval intact.
+                self.high = (self.high[0], min(self.high[1], median(bottoms)))
 
-    @staticmethod
-    def points(frame):
+    def points(self, frame):
         points = {}
         for joint in evaluation.UPPER_BODY:
             point = evaluation.pose_point(frame, joint)
@@ -151,6 +168,8 @@ class ReferenceGuide:
                 cv2.line(layer, pixels[a], pixels[b], (60, 255, 120), 3, cv2.LINE_AA)
         for point in pixels.values():
             cv2.circle(layer, point, 3, (60, 255, 120), -1, cv2.LINE_AA)
+        bottom = max(0, min(h, math.ceil(self.high[1] * scale + origin[1]) + 1))
+        layer[bottom:] = view[bottom:]
         cv2.addWeighted(layer, self.OPACITY, view, 1 - self.OPACITY, 0, dst=view)
 
 
@@ -218,6 +237,7 @@ class Camera:
             self.rec = {"path": path, "frames": 0, "t0": time.time(), "t1": time.time(), "fps": fps, "w": w, "h": h}
             if guide is not None:
                 self.rec["guide"] = dict(reference=guide.reference, speed=guide.SPEED,
+                                         reference_range=guide.motion_range,
                                          motion_seconds=guide.motion_seconds, attempt_range=[])
             self.writer = writer
 

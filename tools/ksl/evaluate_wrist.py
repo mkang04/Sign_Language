@@ -1,4 +1,7 @@
-"""Compare frontal wrist motion and finger shape in KSL and MediaPipe keypoint JSON."""
+"""Compare frontal wrist motion and finger shape in KSL and MediaPipe keypoint JSON.
+
+evaluation_ranges.json overrides annotated end frames; --reference-range takes precedence.
+"""
 
 import argparse
 from copy import deepcopy
@@ -11,6 +14,7 @@ import sys
 
 
 ROOT = Path(__file__).resolve().parents[2]
+RANGE_SETTINGS = Path(__file__).with_name("evaluation_ranges.json")
 DEFAULT_REFERENCE = ROOT / "output/keypoints/kr_what/NIA_SL_SEN0336_REAL01_F.json"
 SIGN_PROFILES = {
     "what": (DEFAULT_REFERENCE, "right"),
@@ -309,6 +313,16 @@ def captured_attempt_range(attempt, reference_path, video_path=None):
         raise ValueError(f"Missing capture guide reference: {metadata_path}")
     if (ROOT / reference_name).resolve() != reference_path.resolve():
         raise ValueError(f"Capture guide reference differs; use an explicit attempt range: {metadata_path}")
+    reference = read_record(reference_path)
+    current_range = annotated_reference_range(reference)
+    recorded_range = metadata.get("reference_range")
+    if recorded_range is not None and (not isinstance(recorded_range, list) or len(recorded_range) != 2
+                                       or any(type(v) is not int for v in recorded_range)):
+        raise ValueError(f"Invalid captured reference range: {metadata_path}")
+    if recorded_range is None:
+        recorded_range = annotated_reference_range(reference, use_overrides=False)
+    if current_range is not None and tuple(recorded_range or ()) != current_range:
+        raise ValueError(f"Capture guide interval changed; set --attempt-range or record again: {metadata_path}")
     bounds = metadata.get("attempt_range")
     if not isinstance(bounds, list) or len(bounds) != 2 or any(type(v) is not int for v in bounds):
         raise ValueError(f"Invalid captured motion range: {metadata_path}")
@@ -316,7 +330,8 @@ def captured_attempt_range(attempt, reference_path, video_path=None):
     return tuple(bounds)
 
 
-def annotated_reference_range(reference):
+def annotated_reference_range(reference, *, use_overrides=True):
+    """Read source timing and optionally apply the project's reviewed inclusive end frame."""
     source = Path(reference.get("source", ""))
     if source.parts[:2] != ("data", "keypoint"):
         return None
@@ -338,7 +353,19 @@ def annotated_reference_range(reference):
     # Converted KSL records have no FPS. Estimate it from the zero-based
     # frame span and the full video duration in the matching annotation.
     fps = reference.get("fps") or (last_frame + 1) / duration
-    return math.ceil(start * fps), min(last_frame, math.floor(end * fps))
+    bounds = (math.ceil(start * fps), min(last_frame, math.floor(end * fps)))
+    if use_overrides and RANGE_SETTINGS.is_file():
+        settings = json.loads(RANGE_SETTINGS.read_text(encoding="utf-8-sig"))
+        if not isinstance(settings, dict):
+            raise ValueError(f"Expected a reference-to-range mapping in {RANGE_SETTINGS}")
+        if source.name in settings:
+            entry = settings[source.name]
+            end_frame = entry.get("end_frame") if isinstance(entry, dict) else None
+            if type(end_frame) is not int or not bounds[0] < end_frame <= bounds[1]:
+                raise ValueError(f"Invalid end_frame for {source.name} in {RANGE_SETTINGS}")
+            bounds = (bounds[0], end_frame)
+    frames_in_range(reference, bounds)
+    return bounds
 
 
 def main():

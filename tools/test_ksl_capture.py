@@ -13,16 +13,40 @@ from tools.ksl_capture import Camera, ReferenceGuide, draw_view
 
 
 class ReferenceGuideTests(unittest.TestCase):
-    def guide(self, fps=10):
+    def guide(self, fps=10, word='hello', end=8):
         frames = []
         for index in range(11):
             pose = [None] * 33
             pose[0], pose[11], pose[12] = [50, 10], [30, 30], [70, 30]
             pose[15], pose[16] = [20 + index, 70], [80 - index, 70]
+            if index < 2 or index > 8:
+                pose[15][1] = pose[16][1] = 700
+            if word == 'what':
+                pose[15][1] = 900
+            if word == 'you':
+                pose[16][1] = 700
             frames.append(dict(frame=index, pose=pose, left_hand=None, right_hand=None))
         with patch('tools.ksl_capture.evaluation.read_record', return_value=dict(fps=fps, frames=frames)), \
-                patch('tools.ksl_capture.evaluation.annotated_reference_range', return_value=(2, 8)):
-            return ReferenceGuide('hello')
+                patch('tools.ksl_capture.evaluation.annotated_reference_range',
+                      side_effect=lambda record, use_overrides=True: (2, end if use_overrides else 8)):
+            return ReferenceGuide(word)
+
+    def test_adjusted_endpoint_changes_timing_without_changing_playback_or_framing(self):
+        original = self.guide()
+        adjusted = self.guide(end=5)
+        self.assertEqual(adjusted.motion_range, (2, 5))
+        self.assertAlmostEqual(adjusted.motion_seconds[1], 0.5 / 0.75)
+        self.assertEqual(adjusted.duration, original.duration)
+        self.assertEqual((adjusted.low, adjusted.high), (original.low, original.high))
+        self.assertEqual(adjusted.frame_at(100)['frame'], 10)
+
+    def test_crop_ignores_preparation_and_unused_arm(self):
+        for word in ('hello', 'what'):
+            with self.subTest(word=word):
+                guide = self.guide(word=word)
+                self.assertEqual(guide.high[1], 70)
+                self.assertEqual(guide.low[1], 10)
+                self.assertGreater(guide.frame_at(0)['pose'][15][1], guide.high[1])
 
     def test_slow_playback_and_hold(self):
         guide = self.guide()
@@ -34,6 +58,26 @@ class ReferenceGuideTests(unittest.TestCase):
         self.assertAlmostEqual(guide.motion_seconds[1], 0.8 / 0.75)
         # Every new recording uses elapsed=0, independently of the preceding take.
         self.assertEqual(guide.frame_at(0)['frame'], 0)
+
+    def test_both_arms_are_available_for_display(self):
+        for word in ('what', 'hello'):
+            with self.subTest(word=word):
+                guide = self.guide(word=word)
+                frame = guide.frame_at(0.4)
+                frame['pose'][13], frame['pose'][14] = [20, 50], [80, 50]
+                frame['left_hand'] = frame['right_hand'] = [[50, 50]] * 21
+                points = guide.points(frame)
+                self.assertTrue({0, 11, 12, 14, 16, ('right', 20)} <= points.keys())
+                for joint in (13, 15, ('left', 0), ('left', 20)):
+                    self.assertIn(joint, points)
+
+    def test_you_crops_lower_arms_without_changing_coordinates(self):
+        guide = self.guide(word='you')
+        self.assertEqual(guide.high[1], 78)
+        self.assertEqual(guide.frame_at(0.4)['pose'][16][1], 700)
+        image = np.full((240, 320, 3), 100, dtype=np.uint8)
+        guide.draw(image, 0.4)
+        self.assertTrue(np.all(image[225:] == 100))
 
     def test_overlay_is_translucent_and_does_not_change_camera_frame(self):
         guide = self.guide()

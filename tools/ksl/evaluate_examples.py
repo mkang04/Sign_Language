@@ -92,9 +92,10 @@ def main():
                                 tuple(ew.WRISTS) if hand == "both" else (hand,))
         reference, ref_range, hands = references[word]
 
-        results = ew.compare(reference, attempt, hands, ref_range, None, dtw=args.dtw)
+        attempt_range = ew.captured_attempt_range(attempt, ew.SIGN_PROFILES[word][0], video)
+        results = ew.compare(reference, attempt, hands, ref_range, attempt_range, dtw=args.dtw)
         ew.write_overlay(OUT / word / cls / f"{video.stem}_overlay.mp4", reference, attempt,
-                         ref_range, None, False)
+                         ref_range, attempt_range, False)
         for hand, r in results.items():
             rows.append({"word": word, "class": cls, "video": video.name, "hand": hand,
                          **{k: (f"{v:.4f}" if isinstance(v, float) else v)

@@ -1,7 +1,60 @@
+import json
+from pathlib import Path
+from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
 
 from tools.ksl import evaluate_wrist as evaluation
+
+
+class ReferenceRangeTests(unittest.TestCase):
+    def setUp(self):
+        self.directory = TemporaryDirectory()
+        self.addCleanup(self.directory.cleanup)
+        self.root = Path(self.directory.name)
+        self.settings = self.root / 'evaluation_ranges.json'
+        self.reference = dict(source='data/keypoint/kr_you/REAL01/demo', fps=10,
+                              frames=[dict(frame=i) for i in range(100)])
+        annotation = self.root / 'data/morpheme/kr_you/REAL01/demo_morpheme.json'
+        annotation.parent.mkdir(parents=True)
+        annotation.write_text(json.dumps(dict(metaData=dict(duration=10), data=[dict(start=2, end=8)])),
+                              encoding='utf-8')
+        for name, value in [('ROOT', self.root), ('RANGE_SETTINGS', self.settings)]:
+            patcher = patch.object(evaluation, name, value)
+            patcher.start()
+            self.addCleanup(patcher.stop)
+
+    def test_override_and_original_fallback(self):
+        self.assertEqual(evaluation.annotated_reference_range(self.reference), (20, 80))
+        self.settings.write_text(json.dumps({'demo': {'end_frame': 50}}), encoding='utf-8')
+        self.assertEqual(evaluation.annotated_reference_range(self.reference), (20, 50))
+        self.assertEqual(evaluation.annotated_reference_range(self.reference, use_overrides=False), (20, 80))
+        self.settings.write_text(json.dumps({'another_sequence': {'end_frame': 50}}), encoding='utf-8')
+        self.assertEqual(evaluation.annotated_reference_range(self.reference), (20, 80))
+
+    def test_invalid_end_is_rejected(self):
+        for end in (20, 19, 81, True, 50.5, '50', None):
+            with self.subTest(end=end):
+                self.settings.write_text(json.dumps({'demo': {'end_frame': end}}), encoding='utf-8')
+                with self.assertRaises(ValueError):
+                    evaluation.annotated_reference_range(self.reference)
+
+    def test_old_capture_cannot_silently_use_a_different_reference_interval(self):
+        ref_path = self.root / 'reference.json'
+        ref_path.write_text(json.dumps(self.reference), encoding='utf-8')
+        self.settings.write_text(json.dumps({'demo': {'end_frame': 50}}), encoding='utf-8')
+        metadata = dict(complete=True, reference='reference.json', attempt_range=[2, 6], reference_range=[20, 80])
+        metadata_path = self.root / 'take.capture.json'
+        attempt = dict(video=str(self.root/'take.mp4'), frames=[dict(frame=i) for i in range(10)])
+        for recorded in ([20, 80], None):
+            with self.subTest(recorded=recorded):
+                metadata['reference_range'] = recorded
+                metadata_path.write_text(json.dumps(metadata), encoding='utf-8')
+                with self.assertRaisesRegex(ValueError, 'interval changed'):
+                    evaluation.captured_attempt_range(attempt, ref_path)
+        metadata['reference_range'] = [20, 50]
+        metadata_path.write_text(json.dumps(metadata), encoding='utf-8')
+        self.assertEqual(evaluation.captured_attempt_range(attempt, ref_path), (2, 6))
 
 
 class DtwTests(unittest.TestCase):
