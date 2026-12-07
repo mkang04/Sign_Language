@@ -17,7 +17,7 @@ SIGN_PROFILES = {
     "hello": (ROOT / "output/keypoints/kr_hello/NIA_SL_SEN0354_REAL01_F.json", "both"),
     "yes": (ROOT / "output/keypoints/kr_yes/NIA_SL_WORD1174_REAL01_F.json", "right"),
     "you": (ROOT / "output/keypoints/kr_you/NIA_SL_SEN0021_REAL01_F.json", "right"),
-    "no": (ROOT / "output/keypoints/kr_no/NIA_SL_SEN1045_REAL01_F.json", "both"),
+    "no": (ROOT / "output/keypoints/kr_no/NIA_SL_SEN1045_REAL01_F.json", "right"),
 }
 WRISTS = {"left": 15, "right": 16}
 UPPER_BODY = {0: 0, 11: 12, 12: 11, 13: 14, 14: 13, 15: 16, 16: 15}
@@ -288,6 +288,34 @@ def read_record(path):
     return record
 
 
+def captured_attempt_range(attempt, reference_path, video_path=None):
+    """Use frame indices recorded with the full-length capture guide, if available."""
+    video_path = video_path or attempt.get("video")
+    if not video_path:
+        return None
+    video_path = Path(video_path)
+    if not video_path.is_absolute():
+        video_path = ROOT / video_path
+    metadata_path = video_path.with_suffix(".capture.json")
+    if not metadata_path.is_file():
+        return None
+    metadata = json.loads(metadata_path.read_text(encoding="utf-8-sig"))
+    if not isinstance(metadata, dict):
+        raise ValueError(f"Invalid capture metadata: {metadata_path}")
+    if metadata.get("complete") is not True:
+        raise ValueError(f"Recording ended before the guide motion finished: {video_path}")
+    reference_name = metadata.get("reference")
+    if not isinstance(reference_name, str):
+        raise ValueError(f"Missing capture guide reference: {metadata_path}")
+    if (ROOT / reference_name).resolve() != reference_path.resolve():
+        raise ValueError(f"Capture guide reference differs; use an explicit attempt range: {metadata_path}")
+    bounds = metadata.get("attempt_range")
+    if not isinstance(bounds, list) or len(bounds) != 2 or any(type(v) is not int for v in bounds):
+        raise ValueError(f"Invalid captured motion range: {metadata_path}")
+    frames_in_range(attempt, bounds)
+    return tuple(bounds)
+
+
 def annotated_reference_range(reference):
     source = Path(reference.get("source", ""))
     if source.parts[:2] != ("data", "keypoint"):
@@ -351,8 +379,13 @@ def main():
                 print(f"기준 동작 구간: {reference_range[0]}~{reference_range[1]} 프레임")
         if args.attempt is not None:
             attempt = read_record(args.attempt)
+            attempt_range = args.attempt_range
+            if attempt_range is None:
+                attempt_range = captured_attempt_range(attempt, reference_path)
+            if attempt_range is not None:
+                print(f"촬영 동작 구간: {attempt_range[0]}~{attempt_range[1]} 프레임")
             show_results("기준과 따라 하기 비교", compare(
-                reference, attempt, hands, reference_range, args.attempt_range,
+                reference, attempt, hands, reference_range, attempt_range,
                 mirror_attempt=args.mirror_attempt, dtw=args.dtw,
             ))
             reference_name = reference_path.stem
@@ -362,7 +395,7 @@ def main():
                 ROOT / "output/check" / f"{reference_name}_{args.attempt.stem}_overlay.mp4"
             )
             write_overlay(overlay, reference, attempt, reference_range,
-                          args.attempt_range, args.mirror_attempt)
+                          attempt_range, args.mirror_attempt)
             print(f"Overlay: {overlay}")
             if os.name == "nt":
                 try:
