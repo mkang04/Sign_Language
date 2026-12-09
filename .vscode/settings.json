@@ -4,5 +4,6 @@
       "text": "커밋 메시지는 반드시 한국어로 작성한다. 두괄식: 첫 줄에 변경의 핵심을 한 문장(50자 이내, 마침표 없음)으로 쓴다. 변경이 여러 개일 때만 한 줄 띄우고 '- ' 불렛으로 세부 내용을 간결하게 나열한다(항목당 한 줄, 불필요한 수식어·중복 설명 금지). 파일명·함수명·명령어 같은 고유 명칭은 원문 그대로 쓴다."
     }
   ],
-  "python-envs.defaultEnvManager": "ms-python.python:system"
+  "python-envs.defaultEnvManager": "ms-python.python:venv",
+  "python.defaultInterpreterPath": "${workspaceFolder}/.venv/Scripts/python.exe"
 }
