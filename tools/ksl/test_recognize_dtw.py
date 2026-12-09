@@ -1,0 +1,129 @@
+"""recognize_dtw 단위 테스트 (정답 파일 없이 합성 키포인트로).
+
+Run: .venv/Scripts/python.exe -m unittest tools/ksl/test_recognize_dtw.py
+"""
+import json
+from pathlib import Path
+import sys
+import tempfile
+import unittest
+
+import numpy as np
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import recognize_dtw as R  # noqa: E402
+
+
+def frame(i, wrist, curl=0.0):
+    """Shoulders 100 px apart at y=300; right wrist at (x, y) in shoulder widths from the shoulder centre."""
+    pose = [None] * 33
+    pose[11], pose[12] = [350.0, 300.0], [250.0, 300.0]
+    pose[15] = [350.0, 500.0]                       # left hand resting low
+    x, y = 300 + 100 * wrist[0], 300 + 100 * wrist[1]
+    pose[16] = [x, y]
+    hand = [[x, y]]
+    for f in range(5):                              # five straight (curl=0) or bent fingers
+        bx = x - 20 + 10 * f
+        for k in range(1, 5):
+            hand.append([bx + curl * 8 * k * k, y - 10 * k])
+    return {"frame": i, "pose": pose, "left_hand": None, "right_hand": hand}
+
+
+def record(path, curl=0.0):
+    return {"frames": [frame(i, p, curl) for i, p in enumerate(path)]}
+
+
+def line(a, b, n):
+    return [(a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t) for t in np.linspace(0, 1, n)]
+
+
+class DTWTests(unittest.TestCase):
+    def test_identical_cost_is_zero(self):
+        self.assertEqual(R.dtw(np.zeros((R.L, R.L))), 0.0)
+
+    def test_dtw_absorbs_local_speed_change(self):
+        a = R.sequence(record(line((0, 0), (0, -1), 30)))
+        b = R.sequence(record(line((0, 0), (0, -0.5), 5) + line((0, -0.5), (0, -1), 25)))
+        warped = R.dtw(R.frame_costs(a, b))
+        rigid = float(np.mean(np.diag(R.frame_costs(a, b))))
+        self.assertLess(warped, rigid)
+
+    def test_resting_hand_matches_missing_hand(self):
+        seq = R.sequence(record(line((0, 0), (0, -1), 20)))
+        self.assertIsNone(seq["left"]["pos"])        # below REST_Y -> treated like an unseen hand
+        self.assertEqual(float(np.sum(R._part(None, None, None, 1.0))), 0.0)
+
+
+class RecognizerTests(unittest.TestCase):
+    def setUp(self):
+        templates = []
+        for word, path, curl in (("yes", line((0, 0.5), (0, -0.8), 30), 0.0),
+                                 ("you", line((-0.5, 0.5), (0.5, 0.5), 30), 1.0)):
+            for signer in range(2):
+                jitter = [(x + 0.02 * signer, y) for x, y in path]
+                templates.append({"word": word, "name": f"X_{word}_REAL0{signer + 1}_F",
+                                  "seq": R.sequence(record(jitter, curl))})
+        self.templates = templates
+        self.rec = R.DTWRecognizer(templates, weights_file=None)
+
+    def test_nearest_word_at_another_speed(self):
+        attempt = record(line((0, 0.5), (0, -0.8), 12))               # "yes", faster
+        result = self.rec.predict_keypoints(attempt, trimmed=True)
+        self.assertEqual(result["label"], "yes")
+        self.assertEqual(result["id"], R.WORDS.index("yes"))
+        self.assertGreater(result["margin"], 0.3)
+        self.assertTrue(result["recognized"])
+
+    def test_no_shoulders_is_not_recognized(self):
+        attempt = record(line((0, 0), (0, -1), 10))
+        for f in attempt["frames"]:
+            f["pose"][11] = f["pose"][12] = None
+        result = self.rec.predict_keypoints(attempt, trimmed=True)
+        self.assertIsNone(result["label"])
+        self.assertFalse(result["recognized"])
+
+
+class WeightTests(unittest.TestCase):
+    def setUp(self):
+        path = line((0, 0.5), (0, -0.8), 30)
+        self.templates = [{"word": "yes", "name": f"X_yes_REAL0{k + 1}_F",
+                           "seq": R.sequence(record([(x + 0.05 * k, y) for x, y in path], curl=0.3 * k))}
+                          for k in range(3)]
+
+    def test_missing_file_means_defaults(self):
+        with tempfile.TemporaryDirectory() as d:
+            weights = R.load_weights(Path(d) / "none.json")
+        self.assertEqual(weights["hello"], R.DEFAULT_WEIGHTS)
+
+    def test_set_weight_saves_and_recomputes_spread(self):
+        with tempfile.TemporaryDirectory() as d:
+            path = Path(d) / "w.json"
+            rec = R.DTWRecognizer(self.templates, weights_file=path)
+            before = rec.spread["yes"]
+            self.assertEqual(rec.set_weight("yes", "shape", 3.0), 3.0)
+            self.assertGreater(rec.spread["yes"], before)          # finger angles differ between the signers
+            saved = json.loads(path.read_text(encoding="utf-8"))
+            self.assertEqual(saved["yes"]["shape"], 3.0)
+            self.assertEqual(saved["hello"], R.DEFAULT_WEIGHTS)
+            self.assertEqual(R.DTWRecognizer(self.templates, weights_file=path).weights["yes"]["shape"], 3.0)
+            rec.reset_weights("yes")
+            self.assertEqual(rec.weights["yes"], R.DEFAULT_WEIGHTS)
+            self.assertAlmostEqual(rec.spread["yes"], before)
+
+    def test_clipped_and_never_all_zero(self):
+        rec = R.DTWRecognizer(self.templates, weights_file=None)
+        self.assertEqual(rec.set_weight("yes", "pos", 99), R.WEIGHT_RANGE[1])
+        for f in ("pos", "tip", "shape"):
+            rec.set_weight("yes", f, 0)
+        self.assertEqual(rec.set_weight("yes", "dir", 0), R.DEFAULT_WEIGHTS["dir"])   # refused: last non-zero
+
+    def test_bad_file_is_rejected(self):
+        with tempfile.TemporaryDirectory() as d:
+            path = Path(d) / "w.json"
+            path.write_text(json.dumps({"yes": {"pos": -1}}), encoding="utf-8")
+            with self.assertRaises(ValueError):
+                R.load_weights(path)
+
+
+if __name__ == "__main__":
+    unittest.main()
