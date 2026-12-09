@@ -1,0 +1,92 @@
+# GUI 연결용 공통 파이프라인
+
+카메라나 화면을 직접 열지 않습니다. 기존 ASL 학습 모델과 KSL DTW 인식기를 호출하며 다음 흐름을 관리합니다.
+
+**ASL → 한국수어 안내 → 3초 준비 → KSL → 같은 단어인지 확인**
+
+## 역할 분담
+
+- GUI: 카메라 하나 열기, 카메라 선택·좌우 보정, 미리보기, MP4 재생, 버튼, 화면 갱신.
+- 이 모듈: 키포인트 추출, 동작 구간 추출, 언어별 인식, 대상 단어 고정, 단계 전환.
+- `process_frame`에는 거울 미리보기가 아닌 **좌우 보정된 BGR 원본 프레임**을 전달합니다. 모듈이 추가 반전하지 않습니다.
+- GUI가 이미 키포인트를 추출한다면 `process_keypoints`만 사용합니다. 동일 프레임에 두 경로를 함께 호출하지 마세요.
+- 모델 초기 로딩·추출·추론은 시간이 걸립니다. 모든 모듈 호출을 **한 작업 스레드에서 순서대로** 처리하고 반환값을 큐/시그널로 GUI에 전달하세요. GUI에서 직접 동시 호출하거나 매 프레임 작업을 무한히 큐에 쌓지 마세요. 입력 프레임은 최신 것을 사용합니다.
+
+## 불러오기와 프레임 처리
+
+프로젝트 루트가 Python import 경로에 있어야 합니다. 프로젝트 루트에서 GUI를 모듈 방식으로 실행하거나 GUI의 진입점에서 프로젝트 루트 경로를 설정하세요.
+
+```python
+from tools.pipeline import SignPipeline
+
+pipeline = SignPipeline()
+
+# 아래 작업은 GUI 작업 스레드에서 실행합니다.
+result = pipeline.process_frame(corrected_bgr)
+# 이미 추출한 키포인트라면 위 호출 대신:
+# result = pipeline.process_keypoints(kp, width=1280, height=720)
+
+# result를 GUI 스레드로 전달해서 화면을 갱신합니다.
+# 필요하면 pipeline.last_keypoints로 골격을 그릴 수 있습니다.
+```
+
+`kp`는 기존 Extractor의 `pose`, `left_hand`, `right_hand`, 선택적 `face` 형식입니다. 좌표는 원본 픽셀 단위입니다. `now`는 생략하면 `time.monotonic()`을 사용합니다. 별도로 공급한다면 모든 호출에 동일한 단조 증가 초 단위 시계를 사용하세요.
+
+## 반환값
+
+| 필드 | 의미 |
+|---|---|
+| `state` | `asl`, `guide`, `preparing`, `ksl`, `success`, `closed` |
+| `event` | 이번 호출에서 발생한 이벤트. 변화 없으면 `None` |
+| `target` | 확정된 ASL 단어의 `id`, `label`, `korean`. 확정 전 `None` |
+| `prediction` | 마지막 인식기의 원본 결과 + `language`. 결과 없으면 `None` |
+| `matched` | KSL 인식 승인 후 대상과 일치하면 `True`, 다르면 `False`, 판단 전/인식 불가는 `None` |
+| `guide` | `path`, `available`. 대상 미확정 시 `None` |
+| `remaining_seconds` | 준비 단계의 남은 초 |
+| `message` | 기본 한국어 안내 문구 |
+
+ASL의 `prediction.confidence`는 모델 확률이고, KSL의 `prediction.ratio`는 거리 비율입니다. 서로 같은 점수가 아닙니다. `recognized=False`인 후보 단어는 정답처럼 표시하지 마세요. 성공은 단어 인식 일치이며 자세의 언어적 정확성 보장이 아닙니다.
+
+주요 이벤트는 `guide_requested`, `prepare_started`, `ksl_started`, `unrecognized`, `mismatched`, `matched`, `reset`, `closed`입니다. **매 프레임 state가 guide라는 이유로 영상을 다시 시작하지 말고**, `guide_requested` 이벤트에서 한 번만 시작하세요.
+
+## 안내 영상과 버튼
+
+`sign_guides.json`의 `video`에 프로젝트 루트 기준 MP4 상대 경로 또는 절대 경로를 입력하세요. 현재 모든 영상은 `null`입니다. `yes`의 원본 한국수어 단어명은 ‘맞다’입니다.
+
+```json
+"hello": {"id": 0, "korean": "안녕하세요", "video": "data/guides/hello.mp4"}
+```
+
+```python
+# GUI가 실제 MP4를 끝까지 재생했을 때 (재생 실패에는 호출하지 않음)
+result = pipeline.guide_finished()
+
+# MP4가 아직 없는 동안 ‘개발용 건너뛰기’ 버튼을 눌렀을 때
+result = pipeline.skip_guide()
+
+# 카메라가 잠깐 멈춰도 타이머만 갱신할 때
+result = pipeline.tick()
+
+# 처음으로 / 다음 단어 버튼
+result = pipeline.reset()
+
+# 창 종료 시 작업 스레드의 진행 중 호출이 끝난 뒤
+pipeline.close()
+# GUI가 소유한 VideoCapture도 GUI 쪽에서 release()하세요.
+```
+
+`guide_finished()`와 `skip_guide()`는 `guide` 상태에서만 호출합니다. 이후 3초간 입력 동작을 버리고 새 구간으로 KSL 인식을 시작합니다. 기본 준비 시간은 `SignPipeline(prepare_seconds=3.0)`으로 조절할 수 있습니다.
+
+영상 경로의 존재 여부만 모듈에서 확인합니다. 실제 디코딩·재생 완료는 GUI의 책임입니다. 경로는 있으나 재생에 실패하면 오류를 표시하고 `guide_finished()`를 호출하지 마세요. 영상 미등록을 자동 건너뛰지 않습니다. 현재는 스켈레톤 재생을 추가하지 않아도 전체 연결을 시험할 수 있습니다.
+
+KSL 인식 불가·다른 단어는 KSL 단계에서 재시도합니다. 기존 구간 추출 규칙에 따라 손을 내린 뒤 다음 동작을 시작하세요. 성공 후에는 `reset()` 전까지 추가 인식을 하지 않습니다. 단계 전환·reset 전에 대기 중이던 오래된 프레임과 영상 종료 이벤트는 GUI에서 폐기하세요.
+
+## 실행 환경과 테스트
+
+기존 `.venv`, `models/en_v1/`, 한국수어 `output/keypoints/kr_*`, `data/morpheme/`가 필요합니다. 인식기는 처음 사용할 때 로딩하며 파일 누락/모델 로딩 예외는 GUI에서 표시할 수 있도록 호출자에게 전달합니다. 다른 언어로 자동 대체하지 않습니다. 새 라이브러리 설치는 필요하지 않습니다.
+
+```powershell
+.\.venv\Scripts\python.exe -m unittest tools.pipeline.test_controller
+```
+
+이 폴더는 GUI에서 import하는 라이브러리입니다. 실행하면 화면이 뜨는 프로그램이 아닙니다. 기존 데모와 촬영 파일은 변경하지 않습니다.
