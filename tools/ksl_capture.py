@@ -38,7 +38,8 @@ keys:
 
 The selected sign's reference skeleton is displayed at 70% opacity, fitted to its active upper-body motion.
 Resting arms outside that view may be cropped; the guide's placement stays fixed throughout playback.
-Match its first pose while idle. Space starts recording and the FULL guide together at 0.75x,
+Match its first pose while idle. Space starts recording; after a 0.4 s preparation delay,
+the FULL guide starts at 0.5x,
 including preparation and return to rest. The guide holds its last pose when finished.
 Press Space again to save. A .capture.json sidecar records the motion frame range for evaluation.
 The guide is display-only; the saved video includes preparation and return to rest.
@@ -86,8 +87,9 @@ LOG_FIELDS = ["file", "word", "class", "frames", "seconds", "real_fps", "written
 
 
 class ReferenceGuide:
-    SPEED = 0.75
+    SPEED = 0.5
     OPACITY = 0.70
+    START_DELAY = 0.4
 
     def __init__(self, word):
         path, hand = evaluation.SIGN_PROFILES[word]
@@ -107,12 +109,12 @@ class ReferenceGuide:
             raise ValueError(f"Invalid reference FPS: {path}")
         self.fps = fps
         self.start, self.end = start, end
-        self.duration = (end - start) / fps / self.SPEED
+        self.duration = self.START_DELAY + (end - start) / fps / self.SPEED
         self.reference = path.relative_to(evaluation.ROOT).as_posix()
         motion_start, motion_end = bounds or (start, end)
         self.motion_range = (motion_start, motion_end)
-        self.motion_seconds = ((motion_start - start) / fps / self.SPEED,
-                               (motion_end - start) / fps / self.SPEED)
+        self.motion_seconds = (self.START_DELAY + (motion_start - start) / fps / self.SPEED,
+                               self.START_DELAY + (motion_end - start) / fps / self.SPEED)
         self.hands = tuple(evaluation.WRISTS) if hand == "both" else (hand,)
         self.joints = {0, 11, 12} | {joint for h in self.hands for joint in
                                     ((13, 15) if h == "left" else (14, 16))}
@@ -147,7 +149,7 @@ class ReferenceGuide:
         return points
 
     def frame_at(self, elapsed):
-        position = self.start + max(0, elapsed) * self.SPEED * self.fps
+        position = self.start + max(0, elapsed - self.START_DELAY) * self.SPEED * self.fps
         index = max(0, bisect_right(self.indices, position) - 1)
         return self.frames[min(index, len(self.frames) - 1)]
 
@@ -237,6 +239,7 @@ class Camera:
             self.rec = {"path": path, "frames": 0, "t0": time.time(), "t1": time.time(), "fps": fps, "w": w, "h": h}
             if guide is not None:
                 self.rec["guide"] = dict(reference=guide.reference, speed=guide.SPEED,
+                                         start_delay=guide.START_DELAY,
                                          reference_range=guide.motion_range,
                                          motion_seconds=guide.motion_seconds, attempt_range=[])
             self.writer = writer
@@ -371,7 +374,9 @@ def draw_view(img, kp, mirror, recording, rec_secs, review=None, guide=None):
         if guide is None:
             label = "NO REFERENCE GUIDE"
         elif not recording:
-            label = "GUIDE 0.75x / 70% - match first pose, Space to start"
+            label = f"GUIDE {guide.SPEED:g}x / 70% - match first pose, Space to start"
+        elif rec_secs < guide.START_DELAY:
+            label = f"GET READY - guide starts in {guide.START_DELAY - rec_secs:.1f}s"
         elif rec_secs >= guide.duration:
             label = "GUIDE DONE - Space to save"
         elif rec_secs < guide.motion_seconds[0]:
@@ -379,7 +384,7 @@ def draw_view(img, kp, mirror, recording, rec_secs, review=None, guide=None):
         elif rec_secs > guide.motion_seconds[1]:
             label = "MOTION DONE - return to rest, Space to save"
         else:
-            label = f"GUIDE 0.75x / 70%  {rec_secs:.1f}/{guide.duration:.1f}s"
+            label = f"GUIDE {guide.SPEED:g}x / 70%  {rec_secs:.1f}/{guide.duration:.1f}s"
         pill(view, 3 * S, h - 4 * S, label, bgr("track"))
     return view
 

@@ -35,7 +35,7 @@ class ReferenceGuideTests(unittest.TestCase):
         original = self.guide()
         adjusted = self.guide(end=5)
         self.assertEqual(adjusted.motion_range, (2, 5))
-        self.assertAlmostEqual(adjusted.motion_seconds[1], 0.5 / 0.75)
+        self.assertAlmostEqual(adjusted.motion_seconds[1], adjusted.START_DELAY + 0.5 / 0.5)
         self.assertEqual(adjusted.duration, original.duration)
         self.assertEqual((adjusted.low, adjusted.high), (original.low, original.high))
         self.assertEqual(adjusted.frame_at(100)['frame'], 10)
@@ -50,12 +50,14 @@ class ReferenceGuideTests(unittest.TestCase):
 
     def test_slow_playback_and_hold(self):
         guide = self.guide()
-        self.assertAlmostEqual(guide.duration, 4 / 3)
+        self.assertAlmostEqual(guide.duration, guide.START_DELAY + 2)
         self.assertEqual(guide.frame_at(-1)['frame'], 0)
-        self.assertEqual(guide.frame_at(0.4)['frame'], 3)
+        self.assertEqual(guide.frame_at(guide.START_DELAY / 2)['frame'], 0)
+        self.assertEqual(guide.frame_at(guide.START_DELAY)['frame'], 0)
+        self.assertEqual(guide.frame_at(guide.START_DELAY + 0.4)['frame'], 2)
         self.assertEqual(guide.frame_at(100)['frame'], 10)
-        self.assertAlmostEqual(guide.motion_seconds[0], 0.2 / 0.75)
-        self.assertAlmostEqual(guide.motion_seconds[1], 0.8 / 0.75)
+        self.assertAlmostEqual(guide.motion_seconds[0], guide.START_DELAY + 0.2 / 0.5)
+        self.assertAlmostEqual(guide.motion_seconds[1], guide.START_DELAY + 0.8 / 0.5)
         # Every new recording uses elapsed=0, independently of the preceding take.
         self.assertEqual(guide.frame_at(0)['frame'], 0)
 
@@ -63,7 +65,7 @@ class ReferenceGuideTests(unittest.TestCase):
         for word in ('what', 'hello'):
             with self.subTest(word=word):
                 guide = self.guide(word=word)
-                frame = guide.frame_at(0.4)
+                frame = guide.frame_at(guide.START_DELAY + 0.4)
                 frame['pose'][13], frame['pose'][14] = [20, 50], [80, 50]
                 frame['left_hand'] = frame['right_hand'] = [[50, 50]] * 21
                 points = guide.points(frame)
@@ -74,9 +76,9 @@ class ReferenceGuideTests(unittest.TestCase):
     def test_you_crops_lower_arms_without_changing_coordinates(self):
         guide = self.guide(word='you')
         self.assertEqual(guide.high[1], 78)
-        self.assertEqual(guide.frame_at(0.4)['pose'][16][1], 700)
+        self.assertEqual(guide.frame_at(guide.START_DELAY + 0.4)['pose'][16][1], 700)
         image = np.full((240, 320, 3), 100, dtype=np.uint8)
-        guide.draw(image, 0.4)
+        guide.draw(image, guide.START_DELAY + 0.4)
         self.assertTrue(np.all(image[225:] == 100))
 
     def test_overlay_is_translucent_and_does_not_change_camera_frame(self):
@@ -100,13 +102,15 @@ class ReferenceGuideTests(unittest.TestCase):
         guide = self.guide()
         with TemporaryDirectory() as directory:
             video = Path(directory) / 'take.mp4'
+            ref = Path(directory) / 'reference.json'
+            ref.write_text(json.dumps(dict(frames=[dict(frame=i) for i in range(5)])), encoding='utf-8')
             camera = Camera.__new__(Camera)
             camera.ok, camera.unmirror = True, False
             camera.n, camera.times, camera.lock = 0, deque(), threading.Lock()
             camera.writer, camera.cap = Mock(), Mock()
             camera.rec = dict(path=str(video), frames=0, t0=0, t1=0, fps=4, w=20, h=20,
-                              guide=dict(reference=guide.reference, speed=0.75,
-                                         motion_seconds=[0.2, 0.6], attempt_range=[]))
+                              guide=dict(reference=str(ref), speed=0.5, start_delay=guide.START_DELAY,
+                                         motion_seconds=[0.2 + guide.START_DELAY, 0.6 + guide.START_DELAY], attempt_range=[]))
             images = [np.zeros((20, 20, 3), dtype=np.uint8) for _ in range(5)]
 
             def read_frame():
@@ -118,12 +122,11 @@ class ReferenceGuideTests(unittest.TestCase):
             camera.cap.read.side_effect = read_frame
             with patch('tools.ksl_capture.time.time', side_effect=[0, 0.25, 0.5, 0.75, 1]):
                 camera._run()
-            self.assertEqual(camera.rec['guide']['attempt_range'], [1, 2])
+            self.assertEqual(camera.rec['guide']['attempt_range'], [3, 4])
             with patch.object(capture, 'OUT', directory), patch.object(capture, 'LOG', str(Path(directory)/'log.csv')):
                 capture.append_log(camera.rec, 'hello', 'normal')
             attempt = dict(video=str(video), frames=[dict(frame=i) for i in range(5)])
-            ref = capture.evaluation.SIGN_PROFILES['hello'][0]
-            self.assertEqual(capture.evaluation.captured_attempt_range(attempt, ref), (1, 2))
+            self.assertEqual(capture.evaluation.captured_attempt_range(attempt, ref), (3, 4))
             metadata_path = video.with_suffix('.capture.json')
             metadata = json.loads(metadata_path.read_text(encoding='utf-8'))
             metadata['complete'] = False
