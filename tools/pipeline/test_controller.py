@@ -1,0 +1,131 @@
+import json
+from pathlib import Path
+from tempfile import TemporaryDirectory
+import unittest
+from unittest.mock import Mock, patch
+
+from tools.pipeline import SignPipeline
+from tools.pipeline import controller as c
+
+
+KP = {"pose": [[50., 0.]] * 33, "left_hand": None, "right_hand": None}
+
+
+class PipelineTests(unittest.TestCase):
+    def setUp(self):
+        self.factory = patch.object(c, '_segmenter', side_effect=lambda: Mock(push=Mock(return_value=None)))
+        self.factory.start()
+        self.addCleanup(self.factory.stop)
+        self.pipeline = SignPipeline()
+        self.addCleanup(self.pipeline.close)
+        self.asl, self.ksl = Mock(), Mock()
+        self.pipeline._models.update(asl=self.asl, ksl=self.ksl)
+
+    def recognize(self, label='hello', accepted=True, now=0):
+        model = self.asl if self.pipeline.state == 'asl' else self.ksl
+        model.predict_keypoints.return_value = {'label': label, 'recognized': accepted,
+                                                **({'confidence': .8} if model is self.asl else {'ratio': 1.2, 'margin': .2})}
+        self.pipeline._seg.push.return_value = {'frames': [KP] * 4, 'fps': 10., 'seconds': .3}
+        return self.pipeline.process_keypoints(KP, now=now)
+
+    def test_full_flow_skip_countdown_success_and_reset(self):
+        result = self.recognize()
+        self.assertEqual(result['event'], 'guide_requested')
+        self.assertEqual(result['target']['label'], 'hello')
+        self.assertFalse(result['guide']['available'])
+        old = self.pipeline._seg
+        self.assertEqual(self.pipeline.skip_guide(now=1)['state'], 'preparing')
+        self.assertEqual(self.pipeline.tick(now=2)['remaining_seconds'], 2)
+        self.assertEqual(self.pipeline.process_keypoints(KP, now=3)['state'], 'preparing')
+        old.push.assert_not_called()
+        self.assertEqual(self.pipeline.tick(now=4)['event'], 'ksl_started')
+        result = self.recognize(now=5)
+        self.assertEqual(result['state'], 'success')
+        self.assertTrue(result['matched'])
+        self.assertEqual(result['prediction']['ratio'], 1.2)
+        self.assertNotIn('confidence', result['prediction'])
+        self.assertEqual(self.pipeline.process_keypoints(KP, now=6)['state'], 'success')
+        self.assertIsNone(self.pipeline.reset()['target'])
+        self.assertEqual(self.pipeline.state, 'asl')
+
+    def test_rejected_asl_does_not_set_target(self):
+        result = self.recognize(accepted=False)
+        self.assertEqual(result['event'], 'unrecognized')
+        self.assertIsNone(result['target'])
+        self.assertEqual(result['state'], 'asl')
+
+    def test_ksl_mismatch_and_rejection_keep_target(self):
+        self.recognize()
+        self.pipeline.skip_guide(now=1)
+        self.pipeline.tick(now=4)
+        result = self.recognize('no', now=5)
+        self.assertEqual(result['event'], 'mismatched')
+        self.assertFalse(result['matched'])
+        self.assertEqual(result['state'], 'ksl')
+        result = self.recognize('hello', False, now=6)
+        self.assertIsNone(result['matched'])
+        self.assertEqual(result['target']['label'], 'hello')
+        result['target']['label'] = 'changed'
+        self.assertEqual(self.pipeline.target['label'], 'hello')
+
+    def test_guide_requires_existing_video_and_valid_state(self):
+        with self.assertRaises(RuntimeError):
+            self.pipeline.skip_guide(now=0)
+        self.recognize(now=1)
+        with self.assertRaises(RuntimeError):
+            self.pipeline.guide_finished(now=2)
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / 'guide.mp4'
+            path.write_bytes(b'GUI is responsible for decoding and completion')
+            self.pipeline.guides['hello']['video'] = str(path)
+            self.assertEqual(self.pipeline.guide_finished(now=2)['state'], 'preparing')
+        with self.assertRaises(RuntimeError):
+            self.pipeline.guide_finished(now=3)
+
+    def test_missing_pose_does_not_crash_segmenter(self):
+        kp = dict(pose=[None] * 33, left_hand=[[1, 1]] * 21, right_hand=None)
+        self.pipeline.process_keypoints(kp, now=0)
+        passed = self.pipeline._seg.push.call_args.args[1]
+        self.assertIsNone(passed['pose'])
+        self.assertIsNone(passed['left_hand'])
+        self.assertIsNotNone(kp['left_hand'])
+
+    def test_close_releases_extractor_once_and_forbids_reuse(self):
+        extractor = self.pipeline._extractor = Mock()
+        self.pipeline.close()
+        self.pipeline.close()
+        extractor.close.assert_called_once()
+        for method in (self.pipeline.reset, self.pipeline.tick, self.pipeline.skip_guide):
+            with self.assertRaises(RuntimeError):
+                method()
+
+    def test_bad_config_and_timestamps(self):
+        self.pipeline.tick(now=5)
+        for value in (4, float('nan'), True):
+            with self.assertRaises(ValueError):
+                self.pipeline.tick(now=value)
+        for value in (-1, float('inf'), True):
+            with self.assertRaises(ValueError):
+                SignPipeline(prepare_seconds=value)
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / 'bad.json'
+            path.write_text(json.dumps({'hello': {}}), encoding='utf-8')
+            with self.assertRaises(ValueError):
+                SignPipeline(path)
+
+    def test_bgr_route_uses_one_extractor_and_skips_guide_frames(self):
+        import numpy as np
+        from tools import keypoints
+        with patch.object(keypoints, 'Extractor') as factory:
+            factory.return_value.process.return_value = KP
+            self.pipeline.process_frame(np.zeros((20, 30, 3), dtype=np.uint8), now=0)
+            self.pipeline.process_frame(np.zeros((20, 30, 3), dtype=np.uint8), now=1)
+            factory.assert_called_once()
+            self.assertEqual(factory.return_value.process.call_count, 2)
+            self.recognize(now=2)
+            self.pipeline.process_frame(None, now=3)
+            self.assertEqual(factory.return_value.process.call_count, 2)
+
+
+if __name__ == '__main__':
+    unittest.main()
