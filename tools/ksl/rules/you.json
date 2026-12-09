@@ -1,0 +1,10 @@
+{
+  "right": {
+    "shape_joint_error_max": 70,
+    "height_range": [
+      -0.15,
+      0.45
+    ],
+    "amplitude_error_max": 0.007
+  }
+}
