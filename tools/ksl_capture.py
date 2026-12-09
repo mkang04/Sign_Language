@@ -17,7 +17,7 @@ The saved video must be UNMIRRORED, as keypoints.py expects (the person's right 
 Most USB / laptop webcams send it like that; some cameras (e.g. a phone app) send a mirrored image instead.
 "좌우 보정" (m key, or click it in the 카메라 card) flips every frame of such a camera back right after it is read,
 so the saved video, the live keypoints and the review all use the unmirrored frame. It is remembered per camera
-name in data/example/camera_settings.json (default off). Check: raise your RIGHT hand -> the red "R" label must be
+name in data/camera_settings.json (default off). Check: raise your RIGHT hand -> the red "R" label must be
 on it; if it shows "L", press m. f only changes how the window shows the picture (mirror view or not): it does
 not change the saved video or the R / L labels. Every camera frame is written, independent of the slower
 MediaPipe display.
@@ -59,7 +59,6 @@ import math
 import os
 from pathlib import Path
 from statistics import median
-import subprocess
 import sys
 import threading
 import time
@@ -70,12 +69,14 @@ import numpy as np
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path[:0] = [os.path.join(ROOT, "tools"), os.path.join(ROOT, "tools", "asl")]   # live_demo / make_en_overlay UI
-from live_demo import C, CARD_PAD, FS, GAP, PAD, S, Text, bgr, pill  # noqa: E402
+from live_demo import (C, CARD_PAD, FS, GAP, PAD, S, Text, bgr, draw_camera_card,  # noqa: E402
+                       no_picture_warning, pill)
 from ksl import evaluate_wrist as evaluation  # noqa: E402
+from cameras import (camera_key, default_camera, find_cameras, load_cam_settings,  # noqa: E402
+                     print_cameras, save_cam_settings)
 
 OUT = "data/example"
 LOG = f"{OUT}/capture_log.csv"
-CAM_SETTINGS = f"{OUT}/camera_settings.json"   # {camera name: {"unmirror": bool}}, local to this PC
 WORDS = ["hello", "no", "what", "yes", "you"]          # models/en_v1/class_map.json order
 CLASS_INFO = {                    # folder: (short label for the list, what to perform)
     "normal": ("정답", "정답 동작"),
@@ -277,119 +278,6 @@ class Camera:
         self.cap.release()
 
 
-def camera_names():
-    """Windows camera names in device order (e.g. ["Iriun Webcam", "j5 WebCam JVCU100"]). Only used as labels,
-    and only when the count matches the cameras OpenCV opened; [] when unavailable."""
-    if os.name != "nt":
-        return []
-    try:
-        out = subprocess.run(["powershell", "-NoProfile", "-Command",
-                              "Get-PnpDevice -Class Camera,Image -PresentOnly | "
-                              "Select-Object -ExpandProperty FriendlyName"],
-                             capture_output=True, text=True, timeout=15).stdout
-        return [line.strip() for line in out.splitlines() if line.strip()]
-    except (OSError, subprocess.SubprocessError):
-        return []
-
-
-def probe_camera(index, width, height, wait=2.5):
-    """Opens camera `index` briefly -> None if it gives no image, else {"index", "w", "h", "live"}.
-    live = a changing, non-black picture. A virtual camera whose app is not connected (Iriun without the phone)
-    opens fine but sends a black or frozen image, so it is not live."""
-    cap = cv2.VideoCapture(index, cv2.CAP_DSHOW)
-    if not cap.isOpened():
-        cap.release()
-        return None
-    cap.set(cv2.CAP_PROP_FRAME_WIDTH, width)
-    cap.set(cv2.CAP_PROP_FRAME_HEIGHT, height)
-    t0, prev, shape, live = time.time(), None, None, False
-    while time.time() - t0 < wait and not live:
-        ok, f = cap.read()
-        if not ok:
-            if shape is None and time.time() - t0 > 1.0:
-                break                                    # opens but never delivers a frame
-            time.sleep(0.02)
-            continue
-        shape = f.shape
-        small = cv2.cvtColor(cv2.resize(f, (320, 180)), cv2.COLOR_BGR2GRAY).astype(np.int16)
-        live = (prev is not None and time.time() - t0 > 0.3 and small.mean() > 8
-                and np.abs(small - prev).mean() > 0.2)   # sensor noise alone is enough on a real camera
-        prev = small
-    cap.release()
-    return None if shape is None else {"index": index, "w": shape[1], "h": shape[0], "live": live}
-
-
-def find_cameras(width=1280, height=720, max_index=6, timeout=6.0):
-    """Cameras OpenCV can open (DirectShow index 0..max_index-1), probed in parallel.
-
-    A camera that Windows lists but OpenCV cannot open (in use by another program, USB problem) is kept with
-    "ok": False so the user sees it by name instead of it silently missing. Opening such a camera can block for
-    ~20 s, so each probe runs in a thread and is given up after `timeout` s.
-    Names: Windows device order, assumed to match the DirectShow index order (true for normal webcams; a virtual
-    camera that is not a Windows camera device can shift it)."""
-    names = camera_names()
-    results = {}
-
-    def run(i):
-        results[i] = probe_camera(i, width, height)
-
-    threads = {i: threading.Thread(target=run, args=(i,), daemon=True) for i in range(max(max_index, len(names)))}
-    for th in threads.values():
-        th.start()
-    end = time.time() + timeout
-    for th in threads.values():
-        th.join(max(0.0, end - time.time()))
-    cams = []
-    for i in sorted(threads):
-        c = results.get(i)
-        if c:
-            c["ok"] = True
-        elif i < len(names):                             # listed by Windows but did not open / answer in time
-            c = {"index": i, "w": 0, "h": 0, "live": False, "ok": False}
-        else:
-            continue
-        c["name"] = names[i] if i < len(names) else f"카메라 {i}"
-        cams.append(c)
-    return cams
-
-
-def camera_key(src, cams):
-    """Name the 좌우 보정 setting is stored under: the camera name (stable when indices change), else the source."""
-    return next((c["name"] for c in cams if c["index"] == src), str(src))
-
-
-def load_cam_settings():
-    try:
-        with open(CAM_SETTINGS, encoding="utf-8") as f:
-            data = json.load(f)
-        return data if isinstance(data, dict) else {}
-    except (OSError, ValueError):
-        return {}
-
-
-def save_cam_settings(settings):
-    os.makedirs(OUT, exist_ok=True)
-    with open(CAM_SETTINGS, "w", encoding="utf-8") as f:
-        json.dump(settings, f, ensure_ascii=False, indent=2)
-
-
-def default_camera(cams):
-    """First camera with a live picture, else the first one that opens, else None."""
-    ok = [c for c in cams if c["ok"]]
-    return next((c["index"] for c in ok if c["live"]), ok[0]["index"] if ok else None)
-
-
-def print_cameras(cams):
-    if not cams:
-        print("연결된 카메라가 없습니다.")
-    for c in cams:
-        if not c["ok"]:
-            print(f"camera {c['index']}: {c['name']}  열 수 없음 (다른 프로그램이 사용 중이거나 USB 연결 문제)")
-        else:
-            print(f"camera {c['index']}: {c['name']}  {c['w']}x{c['h']}  "
-                  + ("화면 있음" if c["live"] else "화면 없음 (검은/정지 화면)"))
-
-
 def list_takes(word, cls):
     """Videos of one word / class, newest first (the file name ends with the recording time)."""
     d = f"{OUT}/{word}/{cls}"
@@ -541,41 +429,8 @@ def draw_panel(h, text, st):
     t.text(ix0, y + CARD_PAD + t.height("title", True) + S // 2, hint, "caption", "muted")
     y += sh + GAP
 
-    # camera: one chip per camera found (+ rescan); a camera without a live picture is marked
-    font = t.font(FS_CAPTION)
-    chip_h = cap_h + S
-    chips = [(c["index"] if c["ok"] else "rescan",
-              c["name"] + ("" if c["live"] else " · 화면 없음" if c["ok"] else " · 사용 불가")) for c in st["cams"]]
-    chips += [("rescan", "다시 찾기")]
-    rows, row, rx = [], [], ix0
-    for value, label in chips:
-        cw = int(t.d.textlength(label, font=font)) + 2 * S
-        if row and rx + cw > ix1:
-            rows.append(row)
-            row, rx = [], ix0
-        row.append((value, label, rx, cw))
-        rx += cw + S // 2
-    rows.append(row)
-    camh = 2 * CARD_PAD + cap_h + S // 2 + (len(rows) + 1) * (chip_h + S // 2) - S // 2
-    t.box(x0, y, x1, y + camh)
-    t.text(ix0, y + CARD_PAD, "카메라  (클릭 또는 c)", "caption", "muted")
-    yy = y + CARD_PAD + cap_h + S // 2
-    for row in rows:
-        for value, label, cx, cw in row:
-            sel = value == st["cam_src"]
-            t.box(cx, yy, cx + cw, yy + chip_h, fill="track" if sel else None, outline=None if sel else "line",
-                  r=chip_h // 2)
-            t.text(cx + cw // 2, yy + chip_h // 2, label, "caption", "fg" if sel else "muted", bold=sel, anchor="mm")
-            hits.append((cx, yy, cx + cw, yy + chip_h, "camera", value))
-        yy += chip_h + S // 2
-    on = st["unmirror"]
-    label = f"좌우 보정 {'켜짐' if on else '꺼짐'}  (m)"
-    cw = int(t.d.textlength(label, font=font)) + 2 * S
-    t.box(ix0, yy, ix0 + cw, yy + chip_h, fill="warn" if on else None, outline=None if on else "line", r=chip_h // 2)
-    t.text(ix0 + cw // 2, yy + chip_h // 2, label, "caption", "bg" if on else "muted", bold=on, anchor="mm")
-    hits.append((ix0, yy, ix0 + cw, yy + chip_h, "unmirror", None))
-    t.text(ix0 + cw + S, yy + chip_h // 2, "오른손을 들면 R이 떠야 정상", "caption", "muted", anchor="lm")
-    y += camh + GAP
+    # camera: shared with live_demo.py (chips, 다시 찾기, 좌우 보정)
+    y = draw_camera_card(t, y, x0, x1, st, hits) + GAP
 
     # word: chips that wrap
     font = t.font(FS_BODY)
@@ -866,10 +721,7 @@ def main(args):
             secs = time.time() - cam.rec["t0"] if cam.recording else 0
             view = draw_view(img, kp, st["mirror"], st["recording"], secs, st["review"],
                              guides.get(words[st["wi"]]))
-            cur = next((c for c in st["cams"] if c["index"] == st["cam_src"]), None)
-            if cur is not None and not cur["live"] and not st["review"] and not cam.recording:
-                pill(view, 3 * S, 3 * S, "NO PICTURE from this camera - pick another one (c) or 'rescan' in the panel",
-                     bgr("warn"))
+            no_picture_warning(view, st, bool(st["review"]) or cam.recording)
             if view.shape[0] < MIN_H:
                 view = cv2.copyMakeBorder(view, 0, MIN_H - view.shape[0], 0, 0, cv2.BORDER_CONSTANT, value=bgr("bg"))
             st["view_w"] = view.shape[1]
