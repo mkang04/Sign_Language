@@ -39,6 +39,16 @@ class ReferenceRangeTests(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     evaluation.annotated_reference_range(self.reference)
 
+    def test_start_override_and_invalid_starts(self):
+        self.settings.write_text(json.dumps({'demo': {'start_frame': 30, 'end_frame': 50}}), encoding='utf-8')
+        self.assertEqual(evaluation.annotated_reference_range(self.reference), (30, 50))
+        self.assertEqual(evaluation.annotated_reference_range(self.reference, use_overrides=False), (20, 80))
+        for start in (19, 50, 51, True, 30.5, '30', None):
+            with self.subTest(start=start):
+                self.settings.write_text(json.dumps({'demo': {'start_frame': start, 'end_frame': 50}}), encoding='utf-8')
+                with self.assertRaises(ValueError):
+                    evaluation.annotated_reference_range(self.reference)
+
     def test_old_capture_cannot_silently_use_a_different_reference_interval(self):
         ref_path = self.root / 'reference.json'
         ref_path.write_text(json.dumps(self.reference), encoding='utf-8')

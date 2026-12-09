@@ -1,6 +1,6 @@
 """Compare frontal wrist motion and finger shape in KSL and MediaPipe keypoint JSON.
 
-evaluation_ranges.json overrides annotated end frames; --reference-range takes precedence.
+evaluation_ranges.json overrides annotated frame ranges; --reference-range takes precedence.
 """
 
 import argparse
@@ -331,7 +331,7 @@ def captured_attempt_range(attempt, reference_path, video_path=None):
 
 
 def annotated_reference_range(reference, *, use_overrides=True):
-    """Read source timing and optionally apply the project's reviewed inclusive end frame."""
+    """Read source timing and optionally apply the project's reviewed inclusive frame range."""
     source = Path(reference.get("source", ""))
     if source.parts[:2] != ("data", "keypoint"):
         return None
@@ -360,10 +360,12 @@ def annotated_reference_range(reference, *, use_overrides=True):
             raise ValueError(f"Expected a reference-to-range mapping in {RANGE_SETTINGS}")
         if source.name in settings:
             entry = settings[source.name]
+            start_frame = entry.get("start_frame", bounds[0]) if isinstance(entry, dict) else None
             end_frame = entry.get("end_frame") if isinstance(entry, dict) else None
-            if type(end_frame) is not int or not bounds[0] < end_frame <= bounds[1]:
-                raise ValueError(f"Invalid end_frame for {source.name} in {RANGE_SETTINGS}")
-            bounds = (bounds[0], end_frame)
+            if (type(start_frame) is not int or type(end_frame) is not int
+                    or not bounds[0] <= start_frame < end_frame <= bounds[1]):
+                raise ValueError(f"Invalid frame range for {source.name} in {RANGE_SETTINGS}")
+            bounds = (start_frame, end_frame)
     frames_in_range(reference, bounds)
     return bounds
 

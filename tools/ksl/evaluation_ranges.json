@@ -3,5 +3,21 @@
   "NIA_SL_SEN0021_REAL02_F": {"end_frame": 79},
   "NIA_SL_SEN0021_REAL03_F": {"end_frame": 42},
   "NIA_SL_SEN0021_REAL04_F": {"end_frame": 51},
-  "NIA_SL_SEN0021_REAL05_F": {"end_frame": 84}
+  "NIA_SL_SEN0021_REAL05_F": {"end_frame": 84},
+  "NIA_SL_SEN0336_REAL05_F": {"end_frame": 74},
+  "NIA_SL_SEN0354_REAL01_F": {"end_frame": 76},
+  "NIA_SL_SEN0354_REAL02_F": {"end_frame": 88},
+  "NIA_SL_SEN0354_REAL03_F": {"end_frame": 78},
+  "NIA_SL_SEN0354_REAL04_F": {"end_frame": 81},
+  "NIA_SL_SEN0354_REAL05_F": {"end_frame": 70},
+  "NIA_SL_SEN1045_REAL01_F": {"end_frame": 86},
+  "NIA_SL_SEN1045_REAL02_F": {"end_frame": 64},
+  "NIA_SL_SEN1045_REAL03_F": {"end_frame": 84},
+  "NIA_SL_SEN1045_REAL04_F": {"end_frame": 78},
+  "NIA_SL_SEN1045_REAL05_F": {"end_frame": 73},
+  "NIA_SL_WORD1174_REAL01_F": {"start_frame": 49, "end_frame": 76},
+  "NIA_SL_WORD1174_REAL02_F": {"start_frame": 50, "end_frame": 70},
+  "NIA_SL_WORD1174_REAL03_F": {"start_frame": 62, "end_frame": 78},
+  "NIA_SL_WORD1174_REAL04_F": {"start_frame": 74, "end_frame": 94},
+  "NIA_SL_WORD1174_REAL05_F": {"start_frame": 39, "end_frame": 56}
 }
