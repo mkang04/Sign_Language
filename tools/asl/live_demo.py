@@ -16,17 +16,31 @@ Segmenter (수동 자르기 규칙의 스트림 버전. 실시간 fps(CPU에서 
                   그러면 휴대폰이 일반 웹캠으로 보인다: 번호는 --list로 확인.
     DroidCam      휴대폰에 DroidCam, PC에 DroidCam Client를 설치하고 연결 (Wi-Fi IP 또는 USB),
                   그 웹캠 번호를 쓰거나 (--list), 클라이언트 없이:  --cam http://<phone IP>:4747/video
-    휴대폰 / PC 앱의 좌우 반전(미러링)은 끈다: 모델은 반전되지 않은 영상이 필요하다 (keypoints.py). 확인 방법:
-    오른손을 들었을 때 빨간 "R" 라벨이 그 손에 붙어야 한다. (창 자체는 거울 모드로 보여준다; f로 전환.)
     휴대폰은 가슴 높이에 두고, 상반신 + 들어 올린 두 손이 다 보이게, 정면 조명, 단순한 배경.
 
+카메라 선택 (tools/cameras.py, tools/ksl_capture.py와 같은 코드):
+    시작할 때 연결된 카메라를 모두 확인해서 (USB / 노트북 웹캠, Iriun, DroidCam, ...), --cam이 없으면 실제 화면이
+    나오는 첫 카메라를 연다. 휴대폰이 연결 안 된 Iriun처럼 검은 / 정지 화면만 주는 카메라는 건너뛴다.
+    오른쪽 패널의 "카메라" 카드에서 클릭 (또는 c)으로 바꾸고, "다시 찾기"로 새로 꽂은 카메라를 찾는다.
+    다른 프로그램(Chrome 탭, Discord 등)이 쓰고 있는 카메라는 "사용 불가"로 표시된다.
+
+왼손 / 오른손 (좌우 보정):
+    모델은 반전되지 않은 영상이 필요하다 (keypoints.py: 사람의 오른손 = MediaPipe "right_hand").
+    휴대폰 앱처럼 좌우 반전된 영상을 주는 카메라는 "좌우 보정"(m 또는 클릭)을 켠다: 프레임을 읽자마자 되돌린 뒤
+    MediaPipe에 넣는다. 카메라 이름별로 data/camera_settings.json에 기억된다 (기본 꺼짐, ksl_capture.py와 공유).
+    확인 방법: 오른손을 들었을 때 빨간 "R"이 그 손에 붙어야 한다. "L"이 붙으면 m을 누른다.
+    f(거울 보기)는 창에 보이는 방향만 바꾼다. 인식, R / L 라벨, 저장되는 키포인트는 바뀌지 않는다.
+
 사용법:
-    .venv\\Scripts\\python.exe tools\\asl\\live_demo.py --list            # 사용 가능한 카메라 번호 확인
-    .venv\\Scripts\\python.exe tools\\asl\\live_demo.py --cam 1           # 기본값 0; URL도 가능
+    .venv\\Scripts\\python.exe tools\\asl\\live_demo.py                   # 화면이 나오는 첫 카메라
+    .venv\\Scripts\\python.exe tools\\asl\\live_demo.py --list            # 카메라 번호, 이름, 화면 유무 확인
+    .venv\\Scripts\\python.exe tools\\asl\\live_demo.py --cam 1           # 카메라 번호 지정; URL도 가능
+    .venv\\Scripts\\python.exe tools\\asl\\live_demo.py --unmirror        # 좌우 보정 강제 켜기 (--no-unmirror: 끄기)
     .venv\\Scripts\\python.exe tools\\asl\\live_demo.py --simulate        # test 분할로 Segmenter를 오프라인 점검
 
 키:
-    q / Esc  종료        f  거울 모드 켜기/끄기      space  수동 녹화 시작/종료 (자동 자르기 무시)
+    q / Esc  종료        f  거울 보기 켜기/끄기 (화면만)      space  수동 녹화 시작/종료 (자동 자르기 무시)
+    c  다음 카메라       m  좌우 보정 켜기/끄기 (인식에 쓰는 영상)
     1..5  마지막 결과에서 실제로 한 수어 (1 hello 2 no 3 what 4 yes 5 you)   0  수어가 아니었음
     - / =  기준값 -0.05 / +0.05
 
@@ -47,6 +61,8 @@ import numpy as np
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path[:0] = [os.path.join(ROOT, "tools", "asl"), os.path.join(ROOT, "tools")]
+from cameras import (camera_key, default_camera, find_cameras, load_cam_settings,  # noqa: E402
+                     print_cameras, save_cam_settings)
 
 RAISE_LINE = 0.9          # shoulder widths below the shoulder centre (image y grows downwards)
 PRE_SEC = 5 / 30          # the trimming margin: 5 frames at 30 fps
@@ -178,11 +194,12 @@ def simulate(raise_line=RAISE_LINE):
 class Grabber:
     """Reads the camera in a thread and keeps only the newest frame, so slow processing never builds up lag."""
 
-    def __init__(self, src):
+    def __init__(self, src, unmirror=False):
         self.cap = cv2.VideoCapture(src, cv2.CAP_DSHOW) if isinstance(src, int) else cv2.VideoCapture(src)
         if not self.cap.isOpened():
             raise SystemExit(f"cannot open camera {src!r} (try --list)")
         self.frame, self.t, self.n, self.ok = None, 0.0, 0, True
+        self.unmirror = unmirror          # 좌우 보정: flip a mirrored camera image back before MediaPipe sees it
         self.lock = threading.Lock()
         threading.Thread(target=self._run, daemon=True).start()
 
@@ -192,28 +209,27 @@ class Grabber:
             if not ok:
                 time.sleep(0.01)
                 continue
+            if self.unmirror:
+                f = cv2.flip(f, 1)
             with self.lock:
                 self.frame, self.t, self.n = f, time.time(), self.n + 1
 
-    def read(self, last_n):
-        """Newest frame if it is newer than last_n, else (None, ...)."""
+    def read(self, last_n, timeout=2.0):
+        """Newest frame if it is newer than last_n. If the camera sends nothing for `timeout` s (unplugged, phone
+        app closed), a black frame is returned so the window stays responsive and another camera can be picked."""
+        t0 = time.time()
         while self.ok:
             with self.lock:
                 if self.n != last_n and self.frame is not None:
                     return self.frame, self.t, self.n
+                if time.time() - t0 > timeout:
+                    h, w = self.frame.shape[:2] if self.frame is not None else (720, 1280)
+                    return np.zeros((h, w, 3), np.uint8), time.time(), last_n
             time.sleep(0.002)
 
     def close(self):
         self.ok = False
         self.cap.release()
-
-
-def list_cameras():
-    for i in range(6):
-        cap = cv2.VideoCapture(i, cv2.CAP_DSHOW)
-        ok, f = cap.read() if cap.isOpened() else (False, None)
-        print(f"camera {i}: " + (f"{f.shape[1]}x{f.shape[0]}" if ok else "-"))
-        cap.release()
 
 
 # ---------------------------------------------------------------- UI (dark, 8px grid, one accent per meaning)
@@ -238,7 +254,7 @@ GAP = 2 * S               # between cards (16)
 RADIUS = 10
 FS = {"caption": 13, "body": 15, "title": 17, "result": 44}   # type scale (Malgun Gothic, Korean legible >= 13)
 PANEL_W = 400
-MIN_H = 760               # the panel needs this height; smaller camera images are padded below
+MIN_H = 900               # the panel needs this height; smaller camera images are padded below
 
 
 class Text:
@@ -296,6 +312,56 @@ def pill(img, x, y, label, col):
                 bgr("fg"), 1, cv2.LINE_AA)
 
 
+def draw_camera_card(t, y, x0, x1, st, hits):
+    """카메라 card: a chip per camera (click = switch; an unusable one = look again), "다시 찾기", and the 좌우 보정
+    toggle. Clickable boxes go to `hits` as (x0, y0, x1, y1, action, value). Returns the y below the card.
+    st: "cams" (cameras.find_cameras), "cam_src" (current), "unmirror" (current 좌우 보정)."""
+    ix0, ix1 = x0 + CARD_PAD, x1 - CARD_PAD
+    font = t.font(FS["caption"])
+    cap_h = t.height("caption")
+    chip_h = cap_h + S
+    chips = [(c["index"] if c["ok"] else "rescan",
+              c["name"] + ("" if c["live"] else " · 화면 없음" if c["ok"] else " · 사용 불가")) for c in st["cams"]]
+    chips += [("rescan", "다시 찾기")]
+    rows, row, rx = [], [], ix0
+    for value, label in chips:
+        cw = int(t.d.textlength(label, font=font)) + 2 * S
+        if row and rx + cw > ix1:
+            rows.append(row)
+            row, rx = [], ix0
+        row.append((value, label, rx, cw))
+        rx += cw + S // 2
+    rows.append(row)
+    card_h = 2 * CARD_PAD + cap_h + S // 2 + (len(rows) + 1) * (chip_h + S // 2) - S // 2
+    t.box(x0, y, x1, y + card_h)
+    t.text(ix0, y + CARD_PAD, "카메라  (클릭 또는 c)", "caption", "muted")
+    yy = y + CARD_PAD + cap_h + S // 2
+    for row in rows:
+        for value, label, cx, cw in row:
+            sel = value == st["cam_src"]
+            t.box(cx, yy, cx + cw, yy + chip_h, fill="track" if sel else None, outline=None if sel else "line",
+                  r=chip_h // 2)
+            t.text(cx + cw // 2, yy + chip_h // 2, label, "caption", "fg" if sel else "muted", bold=sel, anchor="mm")
+            hits.append((cx, yy, cx + cw, yy + chip_h, "camera", value))
+        yy += chip_h + S // 2
+    on = st["unmirror"]
+    label = f"좌우 보정 {'켜짐' if on else '꺼짐'}  (m)"
+    cw = int(t.d.textlength(label, font=font)) + 2 * S
+    t.box(ix0, yy, ix0 + cw, yy + chip_h, fill="warn" if on else None, outline=None if on else "line", r=chip_h // 2)
+    t.text(ix0 + cw // 2, yy + chip_h // 2, label, "caption", "bg" if on else "muted", bold=on, anchor="mm")
+    hits.append((ix0, yy, ix0 + cw, yy + chip_h, "unmirror", None))
+    t.text(ix0 + cw + S, yy + chip_h // 2, "오른손을 들면 R이 떠야 정상", "caption", "muted", anchor="lm")
+    return y + card_h
+
+
+def no_picture_warning(view, st, busy):
+    """Banner on the camera image when the current camera gave no live picture when it was checked."""
+    cur = next((c for c in st["cams"] if c["index"] == st["cam_src"]), None)
+    if cur is not None and not cur["live"] and not busy:
+        pill(view, 3 * S, 3 * S, "NO PICTURE from this camera - pick another one (c) or 'rescan' in the panel",
+             bgr("warn"))
+
+
 def draw_view(img, kp, seg, mirror, recording, manual):
     from make_en_overlay import COL_LEFT, COL_POSE, COL_RIGHT, HAND_PAIRS, POSE_PAIRS, draw_part
     view = img.copy()
@@ -338,6 +404,9 @@ def draw_panel(h, text, st):
     y += lh + S // 2
     t.text(x0 + 2 * S, y, hint, "caption", "muted")
     y += t.height("caption") + GAP
+
+    hits = st["hits"] = []
+    y = draw_camera_card(t, y, x0, x1, st, hits) + GAP
 
     # result card
     r = st["last"]
@@ -386,7 +455,7 @@ def draw_panel(h, text, st):
     # history card: as many recent rows as fit above the shortcuts
     row_h = 3 * S
     top = y
-    foot = h - PAD - 3 * 4 * S - S - t.height("caption") - GAP        # top of the shortcut divider
+    foot = h - PAD - 4 * 4 * S - S - t.height("caption") - GAP        # top of the shortcut divider
     fit = (foot - GAP - top - CARD_PAD * 2 - t.height("caption")) // row_h
     hist = st["history"][::-1][:max(1, min(5, fit))]
     card_h = CARD_PAD * 2 + t.height("caption") + S + max(1, len(hist)) * row_h - S
@@ -405,7 +474,8 @@ def draw_panel(h, text, st):
 
     # shortcuts: keycap + description, 2 columns, pinned to the bottom
     keys = [("1–5", "정답 기록"), ("0", "수어 아님"), ("Space", "수동 녹화"), ("- / =", "기준값"),
-            ("F", "거울 보기" + (" 켬" if st["mirror"] else " 끔")), ("Q", "종료")]
+            ("F", "거울 보기" + (" 켬" if st["mirror"] else " 끔")), ("M", "좌우 보정" + (" 켬" if st["unmirror"] else " 끔")),
+            ("C", "카메라 바꾸기"), ("Q", "종료")]
     row_h = 4 * S
     y = foot + GAP
     t.d.line((x0, y - GAP, x1, y - GAP), fill=C["line"], width=1)
@@ -416,7 +486,7 @@ def draw_panel(h, text, st):
         t.box(cx, cy, cx + kw, cy + 3 * S, "track", "line", r=6)
         t.text(cx + kw // 2, cy + 3 * S // 2, key, "caption", "fg", True, anchor="mm")
         t.text(cx + kw + S, cy + 3 * S // 2, desc, "caption", "muted", anchor="lm")
-    t.text(x0, y + 3 * row_h + S, "카메라 확인: 오른손을 들면 빨간 R이 그 손에 떠야 해요", "caption", "muted")
+    t.text(x0, y + 4 * row_h + S, "확인: 오른손을 들면 빨간 R이 떠야 해요 (아니면 M)", "caption", "muted")
     return t.bgr()
 
 
@@ -452,17 +522,58 @@ class Log:
             w.writerows(self.rows)
 
 
-def live(src):
+def live(src, cams, forced_unmirror=None):
+    """src: camera number or URL. cams: cameras.find_cameras(). forced_unmirror: --unmirror / --no-unmirror."""
     from infer import Recognizer
     from keypoints import Extractor
     rec = Recognizer()
-    grab = Grabber(src)
+    settings = load_cam_settings()
+
+    def unmirror_for(src_):
+        if forced_unmirror is not None:
+            return forced_unmirror
+        return bool(settings.get(camera_key(src_, st["cams"]), {}).get("unmirror", False))
+
     seg, text, log = Segmenter(), Text(), Log()
     st = {"last": None, "history": [], "threshold": rec.threshold, "mirror": True, "recording": False,
-          "manual": False, "truth": None, "fps": 0.0}
-    manual_frames, times, n = [], deque(maxlen=30), -1
+          "manual": False, "truth": None, "fps": 0.0, "cams": cams, "cam_src": src, "unmirror": False,
+          "switch": None, "hits": [], "view_w": 0}
+    grab = Grabber(src, unmirror_for(src))
+    st["unmirror"] = grab.unmirror
+    print(f"camera {src}  좌우 보정 {'on' if grab.unmirror else 'off'}")
+    manual_frames, times, n, events = [], deque(maxlen=30), -1, []
     win = "sign demo (q: quit)"
+    cv2.namedWindow(win)
+    cv2.setMouseCallback(win, lambda ev, x, y, flags, _: events.append((x, y)) if ev == cv2.EVENT_LBUTTONDOWN else None)
     print(f"log: {log.dir}")
+
+    def toggle_unmirror():
+        """좌우 보정 on/off for the current camera, remembered under its name (shared with ksl_capture.py)."""
+        grab.unmirror = st["unmirror"] = not grab.unmirror
+        name = camera_key(st["cam_src"], st["cams"])
+        settings[name] = {"unmirror": grab.unmirror}
+        save_cam_settings(settings)
+        print(f"좌우 보정 {'on' if grab.unmirror else 'off'} for {name}")
+
+    def switch_camera(target):
+        """Reopen: target = a camera number or "rescan" (look again). Falls back to the previous camera."""
+        nonlocal grab
+        old = st["cam_src"]
+        grab.close()                                     # DirectShow cannot open the same camera twice
+        if target == "rescan":
+            st["cams"] = find_cameras()
+            print_cameras(st["cams"])
+            known = [c["index"] for c in st["cams"] if c["ok"]]
+            target = old if old in known or not isinstance(old, int) else default_camera(st["cams"])
+        for src_ in dict.fromkeys(x for x in (target, old) if x is not None):
+            try:
+                grab = Grabber(src_, unmirror_for(src_))
+                st["cam_src"], st["unmirror"] = src_, grab.unmirror
+                print(f"camera {src_}  좌우 보정 {'on' if grab.unmirror else 'off'}")
+                return
+            except SystemExit as exc:
+                print(exc)
+        raise SystemExit("카메라를 열 수 없습니다.")
 
     def finish(s, mode):
         kp = to_kp(s["frames"], s["fps"], w, h, video=f"live_{mode}")
@@ -478,6 +589,13 @@ def live(src):
 
     with Extractor() as ex:
         while True:
+            busy = st["recording"] or st["manual"]
+            if st["switch"] is not None and not busy:
+                target, st["switch"] = st["switch"], None
+                if target != st["cam_src"]:
+                    switch_camera(target)
+                    seg, manual_frames, n = Segmenter(), [], -1
+                    times.clear()
             img, t, n = grab.read(n)
             h, w = img.shape[:2]
             kp = ex.process(img)
@@ -489,15 +607,32 @@ def live(src):
                 finish(s, "auto")
             st["recording"] = seg.recording()
             view = draw_view(img, kp, seg, st["mirror"], st["recording"] or st["manual"], st["manual"])
+            no_picture_warning(view, st, st["recording"] or st["manual"])
             if view.shape[0] < MIN_H:
                 view = cv2.copyMakeBorder(view, 0, MIN_H - view.shape[0], 0, 0, cv2.BORDER_CONSTANT, value=bgr("bg"))
+            st["view_w"] = view.shape[1]
             panel = draw_panel(view.shape[0], text, st)
             cv2.imshow(win, np.hstack([view, panel]))
             k = cv2.waitKey(1) & 0xFF
+            while events:                                   # clicks on the 카메라 card (not while recording)
+                x, y = events.pop(0)
+                hit = next((hh for hh in st["hits"] if hh[0] <= x - st["view_w"] <= hh[2] and hh[1] <= y <= hh[3]), None)
+                if hit and not (st["recording"] or st["manual"]):
+                    if hit[4] == "unmirror":
+                        toggle_unmirror()
+                    else:
+                        st["switch"] = hit[5]
             if k in (ord("q"), 27) or cv2.getWindowProperty(win, cv2.WND_PROP_VISIBLE) < 1:
                 break
             if k == ord("f"):
                 st["mirror"] = not st["mirror"]
+            elif k == ord("m") and not (st["recording"] or st["manual"]):
+                toggle_unmirror()
+            elif k == ord("c") and not (st["recording"] or st["manual"]):
+                order = [c["index"] for c in st["cams"] if c["ok"]]
+                if order:
+                    cur = order.index(st["cam_src"]) if st["cam_src"] in order else -1
+                    st["switch"] = order[(cur + 1) % len(order)]
             elif k == ord(" "):
                 if not st["manual"]:
                     st["manual"], manual_frames = True, []
@@ -519,16 +654,30 @@ def live(src):
 
 
 def main(args):
-    if "--list" in args:
-        return list_cameras()
     if "--simulate" in args:
         lines = [float(a) for a in args if a.replace(".", "", 1).isdigit()] or [RAISE_LINE]
         for v in lines:
             simulate(v)
         return
-    src = args[args.index("--cam") + 1] if "--cam" in args else "0"
-    live(int(src) if src.isdigit() else src)
+    print("카메라 찾는 중...")
+    cams = find_cameras()
+    print_cameras(cams)
+    if "--list" in args:
+        return
+    if "--cam" in args:                                  # chosen by hand: a number or a URL
+        src = args[args.index("--cam") + 1]
+        src = int(src) if src.isdigit() else src
+    else:                                                # first camera with a real picture
+        src = default_camera(cams)
+        if src is None:
+            raise SystemExit("연결된 카메라가 없습니다. 웹캠을 연결하거나 --cam <번호|URL> 로 지정하세요.")
+    forced = True if "--unmirror" in args else False if "--no-unmirror" in args else None
+    live(src, cams, forced)
 
 
 if __name__ == "__main__":
     main(sys.argv[1:])
+    # Everything is saved and released here. A camera that did not answer the probe (cameras.find_cameras) can
+    # still block in a background thread for ~20 s and would hold the process open, so exit right away.
+    sys.stdout.flush()
+    os._exit(0)
