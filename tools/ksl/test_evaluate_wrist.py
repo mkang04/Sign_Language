@@ -68,6 +68,48 @@ class ReferenceRangeTests(unittest.TestCase):
 
 
 class DtwTests(unittest.TestCase):
+    def test_optional_rules_and_missing_data(self):
+        points = [(i / 29, .2) for i in range(30)]
+        expected_angles = [[90] * 10 for _ in range(30)]
+        actual_angles = [[120] + [90] * 9 for _ in range(30)]
+        rules = {'right': {'shape_joint_error_max': 20, 'height_range': [-.1, .1],
+                           'amplitude_error_max': 0}}
+        with patch.object(evaluation, 'trajectory', return_value=points), \
+                patch.object(evaluation, 'finger_angles', side_effect=[expected_angles, actual_angles]):
+            result = evaluation.compare({}, {}, ['right'], rules=rules)['right']
+        self.assertEqual(result['shape_status'], 'fail')
+        self.assertEqual(result['shape_joint_error_max'], 30)
+        self.assertEqual(result['height_status'], 'fail')
+        self.assertEqual(result['height_outside_fraction'], 1)
+        self.assertEqual(result['amplitude_status'], 'pass')
+        with patch.object(evaluation, 'trajectory', return_value=points), \
+                patch.object(evaluation, 'finger_angles', return_value=[None] * 30):
+            result = evaluation.compare({}, {}, ['right'])['right']
+            self.assertEqual(result['shape_status'], 'unconfigured')
+            result = evaluation.compare({}, {}, ['right'], rules=rules)['right']
+            self.assertEqual(result['shape_status'], 'insufficient_data')
+        with patch.object(evaluation, 'trajectory', return_value=[None] * 30), \
+                patch.object(evaluation, 'finger_angles', return_value=[None] * 30):
+            result = evaluation.compare({}, {}, ['right'], rules=rules)['right']
+            self.assertEqual(result['height_status'], 'insufficient_data')
+            self.assertEqual(result['amplitude_status'], 'insufficient_data')
+        for invalid in ({'right': {'height_range': [1, -1]}}, {'right': {'amplitude_error_max': True}},
+                        {'right': {'shape_joint_error_max': float('nan')}}, {'right': {'unknown': 1}}):
+            with self.subTest(invalid=invalid), self.assertRaises(ValueError):
+                evaluation.validate_rules(invalid)
+
+    def test_amplitude_separates_distance_from_direction_and_offset(self):
+        expected = [(i / 29, 0) for i in range(30)]
+        for actual, error in [([(2 * x + 5, y) for x, y in expected], 1 / 29),
+                              ([(-x, y) for x, y in expected], 0),
+                              ([(x, y + 5) for x, y in expected], 0)]:
+            with self.subTest(actual=actual[-1]), \
+                    patch.object(evaluation, 'trajectory', side_effect=[expected, actual]), \
+                    patch.object(evaluation, 'finger_angles', return_value=[None] * 30):
+                result = evaluation.compare({}, {}, ['right'])['right']
+                self.assertAlmostEqual(result['amplitude_error'], error)
+                self.assertAlmostEqual(result['reference_amplitude'], 1 / 29)
+
     def test_speed_change(self):
         reference = [(0, 0), (1, 0), (2, 0), (2, 0)]
         attempt = [(0, 0), (0, 0), (1, 0), (2, 0)]

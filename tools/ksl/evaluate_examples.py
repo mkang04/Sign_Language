@@ -21,6 +21,7 @@ ksl_capture.py로 찍은 영상마다:
 """
 import argparse
 import csv
+import json
 import sys
 from pathlib import Path
 
@@ -32,7 +33,9 @@ import evaluate_wrist as ew  # noqa: E402
 OUT = ROOT / "output" / "example_evaluate"
 FIELDS = ["word", "class", "video", "hand", "status", "position_coverage", "movement_coverage",
           "position_error", "movement_error", "vertical_offset", "shape_coverage", "shape_error",
-          "dtw_error", "feedback"]
+          "dtw_error", "reference_amplitude", "amplitude", "amplitude_error",
+          "shape_joint_error_max", "height_min", "height_max", "height_outside_fraction",
+          "shape_status", "height_status", "amplitude_status", "feedback"]
 
 
 def extract(video, unmirror):
@@ -65,7 +68,9 @@ def main():
     parser.add_argument("--re-extract", action="store_true", help="이미 있는 키포인트도 다시 추출")
     parser.add_argument("--unmirror", action="store_true",
                         help="카메라가 좌우 반전 영상을 저장한 경우: 프레임을 되돌린 뒤 추출")
+    parser.add_argument("--rules", type=Path, help="항목별 허용 범위 JSON (선택한 모든 수어에 적용)")
     args = parser.parse_args()
+    rules = ew.validate_rules(json.loads(args.rules.read_text(encoding="utf-8-sig"))) if args.rules else None
     sys.stdout.reconfigure(errors="replace")
 
     videos = sorted(p for p in args.example_root.glob("*/*/*.mp4") if p.parts[-3] in ew.SIGN_PROFILES
@@ -93,7 +98,7 @@ def main():
         reference, ref_range, hands = references[word]
 
         attempt_range = ew.captured_attempt_range(attempt, ew.SIGN_PROFILES[word][0], video)
-        results = ew.compare(reference, attempt, hands, ref_range, attempt_range, dtw=args.dtw)
+        results = ew.compare(reference, attempt, hands, ref_range, attempt_range, dtw=args.dtw, rules=rules)
         ew.write_overlay(OUT / word / cls / f"{video.stem}_overlay.mp4", reference, attempt,
                          ref_range, attempt_range, False)
         for hand, r in results.items():

@@ -1,6 +1,17 @@
 """Compare frontal wrist motion and finger shape in KSL and MediaPipe keypoint JSON.
 
 evaluation_ranges.json overrides annotated frame ranges; --reference-range takes precedence.
+
+선택적 --rules JSON은 left/right별 객체입니다. 생략한 항목은 기준 미설정입니다.
+shape_joint_error_max: 손가락 관절별 평균 각도 오차 중 최댓값의 허용치(도).
+height_range: [최솟값, 최댓값], 어깨 중심 0 / 어깨너비 1 / 아래쪽 양수.
+    유효 비교 시점의 손목 높이가 한 번이라도 벗어나면 범위 초과입니다.
+amplitude_error_max: 평균 이동 거리의 기준 대비 절대 차이 허용치.
+    어깨너비 단위, 30단계 진행률의 연속 시점 사이 거리 평균이며 초당 속도가 아닙니다.
+    같은 평균 이동 거리의 다른 경로는 기존 movement_error로 별도 확인합니다.
+예: {"right": {"shape_joint_error_max": 값, "height_range": [하한, 상한],
+                "amplitude_error_max": 값}} (값은 사용자가 검증 후 정할 수치).
+수어별 실행 시 --word로 제한하세요. 일괄 실행의 --rules는 모든 선택 수어에 동일 적용됩니다.
 """
 
 import argparse
@@ -134,8 +145,27 @@ def dtw_error(expected, actual):
     return cost / length
 
 
+def validate_rules(rules):
+    """Optional per-hand limits; absent limits are never treated as passes."""
+    if not isinstance(rules, dict) or set(rules) - set(WRISTS):
+        raise ValueError("Rules must be an object keyed by left/right")
+    for limits in rules.values():
+        if not isinstance(limits, dict) or set(limits) - {"shape_joint_error_max", "height_range", "amplitude_error_max"}:
+            raise ValueError("Unknown evaluation rule")
+        for key, value in limits.items():
+            if key == "height_range":
+                if (not isinstance(value, list) or len(value) != 2
+                        or any(type(v) not in (int, float) or not math.isfinite(v) for v in value)
+                        or value[0] >= value[1]):
+                    raise ValueError("height_range requires two finite ascending bounds")
+            elif type(value) not in (int, float) or not math.isfinite(value) or value < 0:
+                raise ValueError(f"{key} requires a finite nonnegative number")
+    return rules
+
+
 def compare(reference, attempt, hands, reference_range=None, attempt_range=None, *,
-            mirror_attempt=False, dtw=False):
+            mirror_attempt=False, dtw=False, rules=None):
+    rules = validate_rules({} if rules is None else rules)
     results = {}
     for hand in hands:
         attempt_hand = hand
@@ -153,8 +183,16 @@ def compare(reference, attempt, hands, reference_range=None, attempt_range=None,
             if all(point is not None for point in (a0, b0, a1, b1))
         ]
         coverage = len(visible) / SAMPLES
+        # Compare the same adjacent samples on both sides when detections are missing.
+        steps = [(math.dist(a0, a1), math.dist(b0, b1))
+                 for (a0, b0), (a1, b1) in zip(pairs, pairs[1:])
+                 if all(point is not None for point in (a0, b0, a1, b1))]
         movement_coverage = len(movement_errors) / (SAMPLES - 1)
         result = {"position_coverage": coverage, "movement_coverage": movement_coverage}
+        limits = rules.get(hand, {})
+        for name, key in (("shape", "shape_joint_error_max"), ("height", "height_range"),
+                          ("amplitude", "amplitude_error_max")):
+            result[f"{name}_status"] = "insufficient_data" if key in limits else "unconfigured"
         # Unsigned joint angles are invariant under reflection.
         shape_pairs = [
             (a, b) for a, b in zip(finger_angles(reference, hand, reference_range),
@@ -166,6 +204,12 @@ def compare(reference, attempt, hands, reference_range=None, attempt_range=None,
         if shape_coverage >= MIN_COVERAGE:
             result["shape_error"] = mean(abs(a - b) for first, second in shape_pairs
                                          for a, b in zip(first, second))
+            result["shape_joint_error_max"] = max(
+                mean(abs(first[j] - second[j]) for first, second in shape_pairs)
+                for j in range(len(FINGER_JOINTS)))
+            if "shape_joint_error_max" in limits:
+                result["shape_status"] = ("pass" if result["shape_joint_error_max"] <= limits["shape_joint_error_max"]
+                                          else "fail")
         if min(coverage, movement_coverage) < MIN_COVERAGE:
             result.update(status="insufficient_data", feedback="어깨와 손목이 화면에 보이도록 다시 촬영해 주세요.")
             results[attempt_hand] = result
@@ -185,7 +229,18 @@ def compare(reference, attempt, hands, reference_range=None, attempt_range=None,
             movement_error=mean(movement_errors),
             vertical_offset=offset,
             feedback=feedback,
+            reference_amplitude=mean(a for a, b in steps),
+            amplitude=mean(b for a, b in steps),
+            amplitude_error=abs(mean(b for a, b in steps) - mean(a for a, b in steps)),
+            height_min=min(b[1] for a, b in visible),
+            height_max=max(b[1] for a, b in visible),
         )
+        if "height_range" in limits:
+            low, high = limits["height_range"]
+            result["height_outside_fraction"] = sum(not low <= b[1] <= high for a, b in visible) / len(visible)
+            result["height_status"] = "fail" if result["height_outside_fraction"] else "pass"
+        if "amplitude_error_max" in limits:
+            result["amplitude_status"] = "pass" if result["amplitude_error"] <= limits["amplitude_error_max"] else "fail"
         if dtw:
             # shortcut: missing samples are omitted after coverage checks; use gap-aware DTW for sparse tracks.
             result["dtw_error"] = dtw_error(expected, actual)
@@ -197,6 +252,15 @@ def show_results(title, results):
     print(title)
     labels = {"left": "왼손", "right": "오른손"}
     for hand, result in results.items():
+        labels_status = {"pass": "범위 내", "fail": "범위 초과", "unconfigured": "기준 미설정",
+                         "insufficient_data": "검출 부족"}
+        for key, label in (("shape", "손 모양"), ("height", "높이"), ("amplitude", "이동 범위")):
+            print(f'  {label}: {labels_status[result[key + "_status"]]}')
+        if "amplitude" in result:
+            print(f'  평균 이동 거리: 기준 {result["reference_amplitude"]:.4f} / 수행 {result["amplitude"]:.4f}'
+                  f' · 차이 {result["amplitude_error"]:.4f} (진행 단계당 어깨너비)')
+            print(f'  손목 높이 구간: {result["height_min"]:.3f}~{result["height_max"]:.3f}'
+                  ' (어깨 중심 0, 아래쪽 양수)')
         print(f'  {labels[hand]} · 위치 검출 {result["position_coverage"]:.0%}'
               f' · 이동 검출 {result["movement_coverage"]:.0%}')
         if result["status"] == "ok":
@@ -389,6 +453,7 @@ def main():
                         help="Override the annotated reference interval with inclusive frame indices")
     parser.add_argument("--attempt-range", nargs=2, type=int, metavar=("START", "END"),
                         help="Inclusive attempt frame indices")
+    parser.add_argument("--rules", type=Path, help="Optional per-hand evaluation limits JSON")
     args = parser.parse_args()
     if args.overlay is not None:
         if args.attempt is None:
@@ -399,6 +464,7 @@ def main():
     hand = args.hand or hand
     hands = tuple(WRISTS) if hand == "both" else (hand,)
     try:
+        rules = validate_rules(json.loads(args.rules.read_text(encoding="utf-8-sig"))) if args.rules else None
         reference_path = args.reference or reference_path
         reference = read_record(reference_path)
         reference_range = args.reference_range
@@ -415,7 +481,7 @@ def main():
                 print(f"촬영 동작 구간: {attempt_range[0]}~{attempt_range[1]} 프레임")
             show_results("기준과 따라 하기 비교", compare(
                 reference, attempt, hands, reference_range, attempt_range,
-                mirror_attempt=args.mirror_attempt, dtw=args.dtw,
+                mirror_attempt=args.mirror_attempt, dtw=args.dtw, rules=rules,
             ))
             reference_name = reference_path.stem
             if args.sign and args.reference is None:
