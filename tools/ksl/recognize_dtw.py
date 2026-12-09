@@ -1,0 +1,434 @@
+"""DTW 최근접 단어 인식 (학습 없음): 촬영한 수어를 KSL 정답 25개(5단어 x 수어자 5명)와 DTW로 비교해 가장 가까운 단어.
+
+정답 템플릿: output/keypoints/kr_<word>/*.json (prepare_reference.py 결과, OpenPose -> MediaPipe 순서),
+             동작 구간은 evaluate_wrist.annotated_reference_range (data/morpheme + evaluation_ranges.json).
+촬영 영상:  keypoints.py 형식 (MediaPipe). 반전되지 않은 영상이어야 한다 (사람의 오른손 = right_hand).
+
+처리 (정답과 촬영에 똑같이):
+    1. 정규화   원점 = 어깨 중심, 단위 = 어깨 너비 (둘 다 구간 전체의 중앙값)
+    2. 특징     손마다: 손목 위치 (pose 15/16), 검지 끝 위치, 손가락 관절 각도 10개 (좌우 반전 / 크기와 무관),
+               손 방향 (손목 -> 중지 뿌리)
+    3. 쉬는 손   손목이 어깨에서 REST_Y(어깨 너비) 아래보다 낮거나 손이 안 보이면 "쉬는 손"으로 본다.
+               (정답 영상은 전신이라 내린 손도 찍히고, 웹캠은 화면 밖이라 안 찍힘 -> 둘 다 같은 "쉬는 손")
+               양쪽 다 쉬면 거리 0, 한쪽만 쉬면 MISSING. 짧은 검출 공백은 보간
+    4. 시간     구간을 L개로 고르게 다시 뽑은 뒤 (전체 속도 맞춤), 밴드 제약 DTW로 부분적인 속도 차이를 맞춘다
+    5. 판정     단어마다 가장 가까운 정답과의 DTW 거리 (1-NN). 가장 가까운 단어 = 인식 결과
+               "인식 불가": ratio > MAX_RATIO 이거나 2등 단어와의 차이(margin)가 MIN_MARGIN 미만 (임시값, --check로 조정)
+               ratio = 거리 / 그 단어의 기준 거리 (정답끼리 서로 다른 수어자 사이 DTW 거리의 중앙값).
+               단어마다 거리 크기가 달라서 (양손 hello는 크고, 한 손 yes는 작음) 거리 대신 ratio로 자른다.
+촬영 영상은 live_demo.Segmenter(손이 노란 선 위로 올라간 구간)로 수어 구간을 잘라낸다 (--trimmed면 전체 사용).
+
+단어별 가중치 (tools/ksl/dtw_weights.json, 없으면 기본값 DEFAULT_WEIGHTS):
+    프레임 거리 = 손마다 (pos x 손목 위치 차이 + tip x 검지 끝 차이 + shape x 손가락 각도 차이 + dir x 손 방향 차이)
+    단어 X의 정답과 비교할 때는 단어 X의 가중치를 쓴다. 0이면 그 특징은 무시.
+    단어의 기준 거리(ratio의 분모)도 같은 가중치로 다시 계산하므로 ratio 기준값은 그대로 쓸 수 있다.
+    주의: 한 단어의 가중치를 전부 올리면 그 단어와의 거리가 커져서 1등이 되기 어려워진다 (낮추면 반대).
+    live_demo.py의 KSL 모드에서 클릭으로 바꾸면 이 파일에 바로 저장된다 (팀이 같이 쓰도록 git에 포함).
+
+사용법:
+    .venv\\Scripts\\python.exe tools\\ksl\\recognize_dtw.py video.mp4 [more.mp4 | keypoint.json ...] [--trimmed] [--unmirror]
+    .venv\\Scripts\\python.exe tools\\ksl\\recognize_dtw.py --check
+        # (1) 정답끼리 수어자 한 명씩 빼고 맞히기 (leave-one-signer-out)
+        # (2) output/example_evaluate/keypoint/<word>/<class>/*.json (evaluate_examples.py 결과)를 전부 인식
+
+코드에서:
+    from recognize_dtw import DTWRecognizer
+    rec = DTWRecognizer()
+    rec.predict_keypoints(kp)   # -> {"id", "label", "distance", "ratio", "margin", "recognized",
+                                #     "distances", "nearest", "segment"}
+"""
+import json
+import math
+import sys
+from pathlib import Path
+
+import numpy as np
+
+HERE = Path(__file__).resolve().parent
+ROOT = HERE.parents[1]
+sys.path[:0] = [str(HERE), str(ROOT / "tools"), str(ROOT / "tools" / "asl")]
+import evaluate_wrist as ew  # noqa: E402
+
+WORDS = ("hello", "no", "what", "yes", "you")           # 표현 ID 0..4 (models/en_v1/class_map.json과 같음)
+REF_ROOT = ROOT / "output" / "keypoints"
+EXAMPLE_ROOT = ROOT / "output" / "example_evaluate" / "keypoint"
+
+L = 32              # 다시 뽑는 프레임 수
+BAND = 8            # DTW 밴드 (프레임): 한쪽이 다른 쪽보다 최대 BAND 프레임 앞서거나 늦을 수 있음
+MAX_GAP = 5         # 이 길이(원래 프레임) 이하의 손 검출 공백은 보간
+W_POS, W_TIP, W_SHAPE, W_DIR = 1.0, 1.0, 1.0, 0.5
+FEATURES = ("pos", "tip", "shape", "dir")
+FEATURE_NAMES = {"pos": "손목 위치", "tip": "검지 끝 위치", "shape": "손가락 모양", "dir": "손 방향"}
+DEFAULT_WEIGHTS = {"pos": W_POS, "tip": W_TIP, "shape": W_SHAPE, "dir": W_DIR}
+WEIGHT_RANGE = (0.0, 5.0)
+WEIGHTS_FILE = HERE / "dtw_weights.json"
+REST_Y = 1.0        # 어깨 중심에서 어깨 너비의 이 배수보다 아래 = 쉬는 손 (live_demo 노란 선은 0.9)
+MISSING = 1.0       # 한쪽만 손이 보일 때 그 손의 거리
+MAX_RATIO = 2.5     # 임시값: 촬영 예제의 normal 중 맞힌 것은 모두 2.5 이하 (2026-12-09, 한 사람 데이터)
+MIN_MARGIN = 0.05   # 임시값: (2등 거리 - 1등 거리) / 2등 거리
+WRIST = {"left": 15, "right": 16}
+
+
+# ---------------------------------------------------------------- features
+def _finite(p):
+    return p is not None and len(p) >= 2 and all(map(math.isfinite, p[:2]))
+
+
+def _angles(hand):
+    out = []
+    for a, b, c in ew.FINGER_JOINTS:
+        if not all(_finite(hand[i]) for i in (a, b, c)):
+            return None
+        u = np.subtract(hand[a][:2], hand[b][:2])
+        v = np.subtract(hand[c][:2], hand[b][:2])
+        if not np.any(u) or not np.any(v):
+            return None
+        out.append(math.atan2(abs(u[0] * v[1] - u[1] * v[0]), float(u @ v)))
+    return out
+
+
+def _interp(rows, max_gap):
+    """rows: list of 1-D arrays or None -> (n, d) array with NaN rows where still missing.
+    Gaps of <= max_gap frames between two present frames are interpolated linearly."""
+    n = len(rows)
+    d = next((len(r) for r in rows if r is not None), 0)
+    a = np.full((n, d), np.nan)
+    have = [i for i, r in enumerate(rows) if r is not None]
+    for i in have:
+        a[i] = rows[i]
+    for i0, i1 in zip(have, have[1:]):
+        if 1 < i1 - i0 <= max_gap + 1:
+            for i in range(i0 + 1, i1):
+                w = (i - i0) / (i1 - i0)
+                a[i] = (1 - w) * a[i0] + w * a[i1]
+    return a
+
+
+def sequence(record, bounds=None):
+    """keypoint record (+ inclusive frame range) -> {hand: {"pos", "shape", "dir"}} arrays of shape (L, d), NaN = missing."""
+    start, end, frames = ew.frames_in_range(record, bounds)
+    frames = list(frames)
+    shoulders = [(ew.pose_point(f, 11), ew.pose_point(f, 12)) for f in frames]
+    shoulders = [(l, r) for l, r in shoulders if l is not None and r is not None and math.dist(l, r) >= 1]
+    if not shoulders:
+        raise ValueError("no shoulders in the clip")
+    center = np.median([[(l[0] + r[0]) / 2, (l[1] + r[1]) / 2] for l, r in shoulders], 0)
+    scale = float(np.median([math.dist(l, r) for l, r in shoulders]))
+
+    out = {}
+    for hand in ("left", "right"):
+        pos, tip, shape, direction = [], [], [], []
+        for f in frames:
+            lm = f.get(f"{hand}_hand") or None
+            if lm and len(lm) < 21:
+                lm = None
+            p = ew.pose_point(f, WRIST[hand])
+            if p is None and lm and _finite(lm[0]):
+                p = lm[0][:2]
+            p = None if p is None else (np.asarray(p[:2], float) - center) / scale
+            if p is not None and p[1] > REST_Y:               # 쉬는 손
+                p, lm = None, None
+            pos.append(p)
+            tip.append((np.asarray(lm[8][:2], float) - center) / scale if lm and _finite(lm[8]) else None)
+            a = _angles(lm) if lm else None
+            shape.append(None if a is None else np.asarray(a))
+            dv = None
+            if a is not None:
+                v = np.subtract(lm[9][:2], lm[0][:2])
+                norm = float(np.hypot(*v))
+                dv = v / norm if norm > 0 else None
+            direction.append(dv)
+        seq = {}
+        for name, rows in (("pos", pos), ("tip", tip), ("shape", shape), ("dir", direction)):
+            if all(r is None for r in rows):
+                seq[name] = None
+                continue
+            seq[name] = _resample(_interp(rows, MAX_GAP))
+        out[hand] = seq
+    return out
+
+
+def _resample(a):
+    """(n, d) -> (L, d) by nearest-neighbour-safe linear interpolation; a sample is NaN if either neighbour is."""
+    n = len(a)
+    x = np.linspace(0, n - 1, L)
+    lo, hi = np.floor(x).astype(int), np.ceil(x).astype(int)
+    w = (x - lo)[:, None]
+    return (1 - w) * a[lo] + w * a[hi]
+
+
+# ---------------------------------------------------------------- distance
+def _part(a, b, fn, missing):
+    """(L, d) x (L, d) -> (L, L) distance; NaN rows: one-sided missing -> `missing`, both missing -> 0."""
+    if a is None and b is None:
+        return np.zeros((L, L))
+    if a is None or b is None:
+        return np.full((L, L), missing)
+    d = fn(a[:, None, :], b[None, :, :])
+    na, nb = np.isnan(a[:, 0])[:, None], np.isnan(b[:, 0])[None, :]
+    d = np.where(na & nb, 0.0, np.where(na | nb, missing, d))
+    return d
+
+
+def frame_costs(s, t, weights=None):
+    """(L, L) frame-to-frame distance. weights: {"pos", "tip", "shape", "dir"} (default DEFAULT_WEIGHTS)."""
+    w = DEFAULT_WEIGHTS if weights is None else weights
+    cost = np.zeros((L, L))
+    for hand in ("left", "right"):
+        if w["pos"]:
+            cost += w["pos"] * _part(s[hand]["pos"], t[hand]["pos"],
+                                     lambda a, b: np.linalg.norm(a - b, axis=-1), MISSING)
+        if w["tip"]:
+            cost += w["tip"] * _part(s[hand]["tip"], t[hand]["tip"],
+                                     lambda a, b: np.linalg.norm(a - b, axis=-1), MISSING / 2)
+        if w["shape"]:
+            cost += w["shape"] * _part(s[hand]["shape"], t[hand]["shape"],
+                                       lambda a, b: np.abs(a - b).mean(-1) / (math.pi / 2), MISSING / 2)
+        if w["dir"]:
+            cost += w["dir"] * _part(s[hand]["dir"], t[hand]["dir"],
+                                     lambda a, b: np.linalg.norm(a - b, axis=-1) / 2, MISSING / 2)
+    return cost
+
+
+# ---------------------------------------------------------------- per-word weights
+def load_weights(path=WEIGHTS_FILE):
+    """{word: {feature: weight}} from the JSON file; missing words / features get DEFAULT_WEIGHTS.
+    path None (or no file) = DEFAULT_WEIGHTS for every word."""
+    data = {}
+    if path is not None and Path(path).is_file():
+        data = json.loads(Path(path).read_text(encoding="utf-8-sig"))
+        if not isinstance(data, dict):
+            raise ValueError(f"단어별 가중치 형식이 잘못됐습니다: {path}")
+    weights = {}
+    for word in WORDS:
+        entry = data.get(word, {})
+        weights[word] = {}
+        for f in FEATURES:
+            v = entry.get(f, DEFAULT_WEIGHTS[f]) if isinstance(entry, dict) else DEFAULT_WEIGHTS[f]
+            if isinstance(v, bool) or not isinstance(v, (int, float)) or not WEIGHT_RANGE[0] <= v <= WEIGHT_RANGE[1]:
+                raise ValueError(f"{path}: {word}.{f} = {v!r} (허용 범위 {WEIGHT_RANGE[0]}~{WEIGHT_RANGE[1]})")
+            weights[word][f] = float(v)
+        if not any(weights[word].values()):
+            raise ValueError(f"{path}: {word}의 가중치가 모두 0입니다")
+    return weights
+
+
+def save_weights(weights, path=WEIGHTS_FILE):
+    data = {word: {f: round(weights[word][f], 3) for f in FEATURES} for word in WORDS}
+    Path(path).write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+
+
+def dtw(cost, band=BAND):
+    """Mean cost along the cheapest monotone path inside |i - j| <= band."""
+    n, m = cost.shape
+    acc = np.full((n + 1, m + 1), np.inf)
+    steps = np.zeros((n + 1, m + 1))
+    acc[0, 0] = 0
+    for i in range(1, n + 1):
+        for j in range(max(1, i - band), min(m, i + band) + 1):
+            k = min(((i - 1, j - 1), (i - 1, j), (i, j - 1)), key=lambda ij: acc[ij])
+            acc[i, j] = acc[k] + cost[i - 1, j - 1]
+            steps[i, j] = steps[k] + 1
+    return float(acc[n, m] / steps[n, m])
+
+
+# ---------------------------------------------------------------- segmentation of raw recordings
+def segment(record):
+    """live_demo.Segmenter over the frames (the live pipeline offline): longest segment, as an inclusive frame range.
+    Falls back to first..last frame with a hand."""
+    from live_demo import Segmenter
+    fps = record.get("fps") or 30
+    seg = Segmenter()
+    frames = sorted(record["frames"], key=lambda f: f["frame"])
+    found = []
+    for i, f in enumerate(frames):
+        kp = {"pose": f.get("pose"), "left_hand": f.get("left_hand"), "right_hand": f.get("right_hand")}
+        kp["_i"] = i
+        out = seg.push(i / fps, kp)
+        if out:
+            found.append(out)
+    out = seg.flush()
+    if out:
+        found.append(out)
+    if found:
+        best = max(found, key=lambda s: len(s["frames"]))
+        return frames[best["frames"][0]["_i"]]["frame"], frames[best["frames"][-1]["_i"]]["frame"]
+    has = [f["frame"] for f in frames if f.get("left_hand") or f.get("right_hand")]
+    if len(has) < 2:
+        return None
+    return has[0], has[-1]
+
+
+# ---------------------------------------------------------------- recognizer
+def load_templates(words=WORDS):
+    templates = []
+    for word in words:
+        for path in sorted((REF_ROOT / f"kr_{word}").glob("*.json")):
+            record = ew.read_record(path)
+            bounds = ew.annotated_reference_range(record)
+            if bounds is None:
+                raise SystemExit(f"정답 동작 구간이 없습니다 (data/morpheme 필요): {path}")
+            templates.append({"word": word, "name": path.stem, "seq": sequence(record, bounds)})
+    if not templates:
+        raise SystemExit(f"정답 키포인트가 없습니다. 먼저 실행: .venv\\Scripts\\python.exe tools\\ksl\\prepare_reference.py")
+    return templates
+
+
+class DTWRecognizer:
+    def __init__(self, templates=None, max_ratio=MAX_RATIO, min_margin=MIN_MARGIN, weights=None,
+                 weights_file=WEIGHTS_FILE):
+        """weights: {word: {feature: w}}; None = read weights_file (DEFAULT_WEIGHTS if it does not exist).
+        set_weight / reset_weights save to weights_file (None = keep in memory only)."""
+        self.templates = load_templates() if templates is None else templates
+        self.max_ratio, self.min_margin = max_ratio, min_margin
+        self.weights_file = weights_file
+        self.weights = load_weights(weights_file) if weights is None else {w: dict(v) for w, v in weights.items()}
+        self.spread = {}                                 # 단어별 기준 거리: 정답끼리 DTW 거리의 중앙값
+        for word in WORDS:
+            self._update_spread(word)
+
+    def _update_spread(self, word):
+        ts = [t for t in self.templates if t["word"] == word]
+        ds = [dtw(frame_costs(a["seq"], b["seq"], self.weights[word])) for i, a in enumerate(ts) for b in ts[i + 1:]]
+        if ds:
+            self.spread[word] = float(np.median(ds))
+
+    def set_weight(self, word, feature, value):
+        """Change one weight (clipped to WEIGHT_RANGE), recompute that word's 기준 거리, save. Returns the new value.
+        A change that would make every weight of the word 0 is refused (the old value stays)."""
+        value = round(min(WEIGHT_RANGE[1], max(WEIGHT_RANGE[0], float(value))), 3)
+        if not any(v for f, v in self.weights[word].items() if f != feature) and value == 0:
+            return self.weights[word][feature]
+        self.weights[word][feature] = value
+        self._update_spread(word)
+        self._save()
+        return value
+
+    def reset_weights(self, word=None):
+        """Back to DEFAULT_WEIGHTS for one word (or every word), then save."""
+        for w in (WORDS if word is None else (word,)):
+            self.weights[w] = dict(DEFAULT_WEIGHTS)
+            self._update_spread(w)
+        self._save()
+
+    def _save(self):
+        if self.weights_file is not None:
+            save_weights(self.weights, self.weights_file)
+
+    def predict_sequence(self, seq, exclude=None):
+        nearest = {}
+        for t in self.templates:
+            if exclude and exclude(t):
+                continue
+            d = dtw(frame_costs(t["seq"], seq, self.weights[t["word"]]))
+            if t["word"] not in nearest or d < nearest[t["word"]][0]:
+                nearest[t["word"]] = (d, t["name"])
+        ranked = sorted(nearest, key=lambda w: nearest[w][0])
+        best, d1 = ranked[0], nearest[ranked[0]][0]
+        d2 = nearest[ranked[1]][0] if len(ranked) > 1 else math.inf
+        margin = (d2 - d1) / d2 if d2 > 0 else 0.0
+        ratio = d1 / self.spread[best] if self.spread.get(best) else math.inf
+        return {"id": WORDS.index(best), "label": best, "distance": round(d1, 4), "ratio": round(ratio, 3),
+                "margin": round(margin, 4), "recognized": bool(ratio <= self.max_ratio and margin >= self.min_margin),
+                "distances": {w: round(nearest[w][0], 4) for w in ranked},
+                "nearest": {w: nearest[w][1] for w in ranked}}
+
+    def predict_keypoints(self, record, trimmed=False):
+        bounds = None if trimmed else segment(record)
+        if not trimmed and bounds is None:
+            return self._none("no hand detected")
+        try:
+            seq = sequence(record, bounds)
+        except ValueError as e:
+            return self._none(str(e))
+        return self.predict_sequence(seq) | {"segment": list(bounds) if bounds else None}
+
+    def predict_file(self, path, trimmed=False, unmirror=False):
+        path = Path(path)
+        if path.suffix.lower() == ".json":
+            record = ew.read_record(path)
+        else:
+            from evaluate_examples import extract
+            record = extract(path, unmirror)
+        return self.predict_keypoints(record, trimmed) | {"file": str(path)}
+
+    @staticmethod
+    def _none(reason):
+        return {"id": None, "label": None, "distance": None, "ratio": None, "margin": 0.0, "recognized": False,
+                "distances": {}, "nearest": {}, "segment": None, "reason": reason}
+
+
+# ---------------------------------------------------------------- check
+def _confusion(rows):
+    m = np.zeros((len(WORDS), len(WORDS)), int)
+    for truth, r in rows:
+        if r["label"]:
+            m[WORDS.index(truth), WORDS.index(r["label"])] += 1
+    print("          " + " ".join(f"{w:>6s}" for w in WORDS) + "   (행 = 정답, 열 = 인식)")
+    for w, row in zip(WORDS, m):
+        print(f"  {w:7s} " + " ".join(f"{v:6d}" for v in row))
+
+
+def _report(title, rows):
+    ok = [r["label"] == truth for truth, r in rows]
+    acc = sum(ok) / len(ok)
+    acc_rec = [o for o, (_, r) in zip(ok, rows) if r["recognized"]]
+    print(f"\n{title}: {sum(ok)}/{len(ok)} = {acc:.1%}  "
+          f"(인식 불가 {len(rows) - len(acc_rec)}개, 나머지 중 정답 {sum(acc_rec)}/{len(acc_rec)})")
+    _confusion(rows)
+    return ok
+
+
+def check(example_root=EXAMPLE_ROOT):
+    sys.stdout.reconfigure(errors="replace")
+    rec = DTWRecognizer()
+    signer = lambda name: name.split("_")[-2]           # NIA_SL_SEN0354_REAL01_F -> REAL01
+
+    rows = []
+    for t in rec.templates:
+        r = rec.predict_sequence(t["seq"], exclude=lambda u, s=signer(t["name"]): signer(u["name"]) == s)
+        rows.append((t["word"], r))
+    _report("(1) 정답끼리, 수어자 한 명씩 빼고", rows)
+    for (truth, r), t in zip(rows, rec.templates):
+        if r["label"] != truth:
+            print(f"   틀림 {t['name']} {truth} -> {r['label']}  {r['distances']}")
+
+    files = sorted(p for p in example_root.glob("*/*/*.json") if p.parts[-3] in WORDS)
+    if not files:
+        print(f"\n촬영 예제 키포인트가 없습니다: {example_root} (evaluate_examples.py를 먼저 실행)")
+        return
+    rows, by_class = [], {}
+    for p in files:
+        word, cls = p.parts[-3], p.parts[-2]
+        r = rec.predict_keypoints(ew.read_record(p))
+        rows.append((word, r))
+        by_class.setdefault(cls, []).append(r["label"] == word)
+        if r["label"] != word:
+            print(f"   틀림 {word}/{cls}/{p.stem} -> {r['label']}  seg {r['segment']}  {r['distances']}")
+    _report(f"(2) 촬영 예제 {len(files)}개 (오류 유형 포함, 단어만 맞으면 정답)", rows)
+    print("  오류 유형별 정답률: " + ", ".join(f"{c} {sum(v)}/{len(v)}" for c, v in sorted(by_class.items())))
+    d_ok = [r["ratio"] for (w, r) in rows if r["label"] == w]
+    d_bad = [r["ratio"] for (w, r) in rows if r["label"] and r["label"] != w]
+    m_ok = [r["margin"] for (w, r) in rows if r["label"] == w]
+    m_bad = [r["margin"] for (w, r) in rows if r["label"] and r["label"] != w]
+    print(f"  ratio 중앙값: 맞음 {np.median(d_ok):.3f}" + (f" / 틀림 {np.median(d_bad):.3f}" if d_bad else "")
+          + f"   margin 중앙값: 맞음 {np.median(m_ok):.3f}" + (f" / 틀림 {np.median(m_bad):.3f}" if m_bad else ""))
+
+
+def main(args):
+    if "--check" in args:
+        return check()
+    paths = [a for a in args if not a.startswith("--")]
+    if not paths:
+        sys.exit(__doc__)
+    sys.stdout.reconfigure(errors="replace")
+    rec = DTWRecognizer()
+    for p in paths:
+        r = rec.predict_file(p, "--trimmed" in args, "--unmirror" in args)
+        shown = r["label"] if r["recognized"] else f"인식 불가 (가장 가까운 단어 {r['label']})"
+        print(f"{Path(p).name}: {shown}  거리 {r['distance']} (ratio {r['ratio']})  margin {r['margin']}  구간 {r['segment']}")
+        print("   단어별 거리: " + ", ".join(f"{w} {d:.3f}" for w, d in r["distances"].items()))
+
+
+if __name__ == "__main__":
+    main(sys.argv[1:])
