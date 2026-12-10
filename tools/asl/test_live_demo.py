@@ -21,11 +21,14 @@ def frame(y=None, x=300.0):
     return {"pose": pose, "left_hand": None, "right_hand": hand}
 
 
-def run(track):
+def run(track, line_frac=None, height=None, shoulders=True):
     """track: list of wrist y (or None) per frame at FPS -> [(segment, cut, frame index when it ended)]."""
-    seg, out = L.Segmenter(), []
+    seg, out = L.Segmenter(line_frac=line_frac), []
     for i, y in enumerate(track):
-        s = seg.push(i / FPS, frame(*y) if isinstance(y, tuple) else frame(y))
+        kp = frame(*y) if isinstance(y, tuple) else frame(y)
+        if not shoulders:
+            kp["pose"] = None
+        s = seg.push(i / FPS, kp, height=height)
         if s:
             out.append((s, seg.cut, i))
     return out, seg
@@ -71,6 +74,19 @@ class SegmenterTests(unittest.TestCase):
     def test_max_length(self):
         out, _ = run([None] * 5 + moving(int(L.MAX_SEC * FPS) + 10))
         self.assertEqual(out[0][1], "max")
+
+    def test_fixed_line_follows_the_frame_not_the_shoulders(self):
+        # wrist at y 430..470: below the shoulder line (390) but above a fixed line at 0.8 * 600 = 480
+        track = [None] * 5 + moving(14, y0=470.0) + [None] * 8
+        self.assertEqual(run(track)[0], [])
+        out, seg = run(track, line_frac=0.8, height=600)
+        self.assertEqual([c for _, c, _ in out], ["lower"])
+        self.assertEqual(seg.line_y(), 480.0)
+
+    def test_fixed_line_without_shoulders_does_not_crash(self):
+        out, seg = run([None] * 5 + moving(14, y0=470.0) + [None] * 8, line_frac=0.8, height=600, shoulders=False)
+        self.assertEqual([c for _, c, _ in out], ["lower"])
+        self.assertEqual(seg.still, 0.0)
 
 
 if __name__ == "__main__":

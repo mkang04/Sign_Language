@@ -27,9 +27,17 @@ class SignPipeline:
     now는 time.monotonic()과 같은 초 단위 시계이며 생략하면 내부에서 읽습니다.
     """
 
-    def __init__(self, guides_path=GUIDES, prepare_seconds=3.0):
+    def __init__(self, guides_path=GUIDES, prepare_seconds=3.0, line_ratio=None, form_check=False):
+        """line_ratio: 손 인식 선을 프레임 높이의 이 비율(0~1, 위에서부터)에 고정합니다. None이면 기존처럼 어깨 기준.
+        form_check: True면 KSL 시도를 목표 단어의 정답과 자세(손 보임·높이·움직임 크기)까지 비교합니다
+        (tools/ksl/sign_feedback.py). 결과는 feedback에 담기고, 단어가 맞아도 자세가 다르면 form_mismatch입니다."""
         if type(prepare_seconds) not in (int, float) or not math.isfinite(prepare_seconds) or prepare_seconds < 0:
             raise ValueError("prepare_seconds는 0 이상의 유한한 초여야 합니다.")
+        if line_ratio is not None and (type(line_ratio) not in (int, float) or not 0 < line_ratio < 1):
+            raise ValueError("line_ratio는 0과 1 사이의 비율이어야 합니다.")
+        if type(form_check) is not bool:
+            raise ValueError("form_check는 True 또는 False여야 합니다.")
+        self.line_ratio, self.form_check = line_ratio, form_check
         self.guides = json.loads(Path(guides_path).read_text(encoding="utf-8-sig"))
         if not isinstance(self.guides, dict) or set(self.guides) != set(WORDS):
             raise ValueError("안내 설정에는 5개 공통 단어가 필요합니다.")
@@ -44,6 +52,12 @@ class SignPipeline:
         self._last_now = None
         self.state = "asl"
         self.reset()
+
+    def _new_segmenter(self):
+        seg = _segmenter()
+        if self.line_ratio is not None:
+            seg.line_frac = self.line_ratio
+        return seg
 
     def _check_open(self):
         if self.state == "closed":
@@ -71,11 +85,26 @@ class SignPipeline:
     def reset(self):
         """‘처음으로/다음 단어’. 모델은 재사용하고 동작 버퍼는 버립니다."""
         self._check_open()
-        self._seg = _segmenter()
-        self.state, self.target, self.prediction = "asl", None, None
+        self._seg = self._new_segmenter()
+        self.state, self.target, self.prediction, self.feedback = "asl", None, None, None
         self.matched, self._deadline, self.last_keypoints = None, None, None
         self.message = "영어 수어를 수행해 주세요."
         return self._snapshot("reset")
+
+    def replay_guide(self):
+        """같은 단어를 한 번 더: ksl 또는 success에서 안내(guide) 단계로 돌아갑니다. 대상 단어는 그대로입니다.
+        반환되는 guide_requested 이벤트에서 영상을 처음부터 다시 재생하세요(이후 guide_finished/skip_guide는 동일)."""
+        self._check_open()
+        if self.state not in ("ksl", "success"):
+            raise RuntimeError("KSL 단계나 성공 뒤에만 안내 영상으로 돌아갈 수 있습니다.")
+        self.prediction, self.matched, self.feedback = None, None, None
+        return self._to_guide()
+
+    def _to_guide(self):
+        self.state = "guide"
+        self._seg = self._new_segmenter()
+        self.message = "한국수어 안내 영상을 봐주세요." if self._guide()["available"] else "안내 영상 미등록 · 개발용 건너뛰기를 사용할 수 있어요."
+        return self._snapshot("guide_requested")
 
     def _guide(self):
         if self.target is None:
@@ -86,7 +115,7 @@ class SignPipeline:
 
     def _snapshot(self, event=None, remaining=0.):
         return deepcopy({"state": self.state, "event": event, "target": self.target,
-                         "prediction": self.prediction, "matched": self.matched,
+                         "prediction": self.prediction, "matched": self.matched, "feedback": self.feedback,
                          "guide": self._guide(), "remaining_seconds": remaining, "message": self.message})
 
     def guide_finished(self, now=None):
@@ -106,8 +135,8 @@ class SignPipeline:
     def _prepare(self, now):
         self._model("ksl")  # 모델 로딩이 준비 시간을 소모하지 않도록 먼저 로딩합니다.
         now = self._time(now)
-        self._seg = _segmenter()
-        self.state, self.prediction, self.matched = "preparing", None, None
+        self._seg = self._new_segmenter()
+        self.state, self.prediction, self.matched, self.feedback = "preparing", None, None, None
         self._deadline = now + self.prepare_seconds
         self.message = "한국수어를 할 준비를 해주세요."
         return self._snapshot("prepare_started", self.prepare_seconds)
@@ -120,7 +149,7 @@ class SignPipeline:
             remaining = max(0., self._deadline - now)
             if remaining > 0:
                 return self._snapshot(remaining=remaining)
-            self.state, self._seg = "ksl", _segmenter()
+            self.state, self._seg = "ksl", self._new_segmenter()
             self.message = "안내와 같은 한국수어를 수행해 주세요."
             return self._snapshot("ksl_started")
         return self._snapshot()
@@ -155,7 +184,7 @@ class SignPipeline:
         from tools.ksl.evaluate_wrist import pose_point
         if any(pose_point(kp, j) is None for j in (11, 12)):
             kp = {**kp, "pose": None, "left_hand": None, "right_hand": None}
-        segment = self._seg.push(now, kp)
+        segment = self._seg.push(now, kp, height=height or None)
         if segment is None:
             return previous
         from tools.asl.live_demo import to_kp
@@ -166,21 +195,29 @@ class SignPipeline:
         label = raw.get("label")
         accepted = bool(raw.get("recognized")) and label in self.guides
         self.prediction["recognized"] = accepted
+        if language == "ksl" and self.form_check:
+            # 틀린 단어여도 목표 단어와 비교해서 어디가 다른지 알려 줍니다. None = 어깨가 없어 비교 불가.
+            from tools.ksl.sign_feedback import check
+            self.feedback = check(self._model("ksl"), record, self.target["label"])
         if not accepted:
             self.matched = None
             self.message = "인식이 불확실해요. 손을 내린 뒤 다시 시도해 주세요."
             return self._snapshot("unrecognized")
         if language == "asl":
             self.target = {"id": self.guides[label]["id"], "label": label, "korean": self.guides[label]["korean"]}
-            self.state = "guide"
-            self._seg = _segmenter()
-            self.message = "한국수어 안내 영상을 봐주세요." if self._guide()["available"] else "안내 영상 미등록 · 개발용 건너뛰기를 사용할 수 있어요."
-            return self._snapshot("guide_requested")
-        self.matched = label == self.target["label"]
+            return self._to_guide()
+        word_ok = label == self.target["label"]
+        form_ok = self.feedback is None or self.feedback["passed"]
+        self.matched = word_ok and form_ok
         if self.matched:
             self.state = "success"
             self.message = "선택한 단어로 인식됐어요."
             return self._snapshot("matched")
+        if word_ok:
+            from tools.ksl.sign_feedback import message_ko
+            first = next(i for i in self.feedback["issues"] if i["blocking"])
+            self.message = f"단어는 맞았지만 자세가 달라요. {message_ko(first)}"
+            return self._snapshot("form_mismatch")
         self.message = "다른 단어로 인식됐어요. 손을 내린 뒤 다시 시도해 주세요."
         return self._snapshot("mismatched")
 

@@ -109,9 +109,11 @@ class Segmenter:
     """push(t, kp_frame) per frame -> a finished segment dict or None. See the module docstring."""
 
     def __init__(self, raise_line=RAISE_LINE, pre=PRE_SEC, back=BACK_SEC, end=END_SEC, min_sec=MIN_SEC,
-                 max_sec=MAX_SEC, still_sec=STILL_SEC, still_range=STILL_RANGE, still_min=STILL_MIN_SEC):
+                 max_sec=MAX_SEC, still_sec=STILL_SEC, still_range=STILL_RANGE, still_min=STILL_MIN_SEC, line_frac=None):
         self.raise_line, self.pre, self.back, self.end, self.min, self.max = raise_line, pre, back, end, min_sec, max_sec
         self.still_sec, self.still_range, self.still_min = still_sec, still_range, still_min
+        self.line_frac = line_frac           # fixed raise line as a fraction of the frame height (None: follow shoulders)
+        self.height = None                   # frame height in px, given to push() (needed for line_frac)
         self.still = 0.0                     # seconds the raised hands have not moved (for the panel gauge)
         self.cut = None                      # how the last segment ended: "still" / "lower" / "max"
         self.buf = []
@@ -121,13 +123,18 @@ class Segmenter:
         self.last_t = 0.0
 
     def line_y(self):
-        """y (px) of the raise line, or None before shoulders were seen."""
+        """y (px) of the raise line, or None before shoulders were seen.
+        With line_frac (and a frame height from push) the line is fixed at line_frac * height instead."""
+        if self.line_frac is not None and self.height:
+            return self.line_frac * self.height
         if not self.ref:
             return None
         cy, w = np.median(np.array(self.ref), 0)
         return cy + self.raise_line * w
 
-    def push(self, t, kp):
+    def push(self, t, kp, height=None):
+        if height:
+            self.height = height
         pose = kp["pose"]
         if pose:
             (lx, ly), (rx, ry) = pose[11][:2], pose[12][:2]
@@ -138,7 +145,7 @@ class Segmenter:
         hands = [kp[h] for h in HANDS if kp[h]]
         raised = line is not None and any(h[0][1] < line for h in hands)
         wrists = {}                                      # raised wrists in shoulder widths (for the stillness test)
-        if line is not None:
+        if line is not None and self.ref:                # shoulder width is still the unit for "still"
             sw = float(np.median([w for _, w in self.ref]))
             wrists = {h: (kp[h][0][0] / sw, kp[h][0][1] / sw) for h in HANDS if kp[h] and kp[h][0][1] < line}
         self.buf.append({"t": t, "kp": kp, "hand": bool(hands), "raised": raised, "wrists": wrists})
@@ -161,7 +168,7 @@ class Segmenter:
         else:
             if raised:
                 self.last_t, self.last_i = t, i
-            self.still = self._still_time(i) if raised else 0.0
+            self.still = self._still_time(i) if raised and self.ref else 0.0    # no shoulders yet: can't measure
             if t - self.last_t > self.end:
                 self.cut = "lower"
                 out = self._emit(self.last_i)

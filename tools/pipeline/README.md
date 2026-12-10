@@ -40,14 +40,15 @@ result = pipeline.process_frame(corrected_bgr)
 | `event` | 이번 호출에서 발생한 이벤트. 변화 없으면 `None` |
 | `target` | 확정된 ASL 단어의 `id`, `label`, `korean`. 확정 전 `None` |
 | `prediction` | 마지막 인식기의 원본 결과 + `language`. 결과 없으면 `None` |
-| `matched` | KSL 인식 승인 후 대상과 일치하면 `True`, 다르면 `False`, 판단 전/인식 불가는 `None` |
+| `matched` | KSL 인식 승인 후 대상과 일치하면 `True`, 다르면 `False`, 판단 전/인식 불가는 `None` (`form_check`면 자세까지 맞아야 `True`) |
+| `feedback` | `form_check=True`일 때 KSL 시도의 자세 비교: `passed`, `issues`(`code`, `hand`, `value`, `blocking`), `template`. 그 밖에는 `None` |
 | `guide` | `path`, `available`. 대상 미확정 시 `None` |
 | `remaining_seconds` | 준비 단계의 남은 초 |
 | `message` | 기본 한국어 안내 문구 |
 
 ASL의 `prediction.confidence`는 모델 확률이고, KSL의 `prediction.ratio`는 거리 비율입니다. 서로 같은 점수가 아닙니다. `recognized=False`인 후보 단어는 정답처럼 표시하지 마세요. 성공은 단어 인식 일치이며 자세의 언어적 정확성 보장이 아닙니다.
 
-주요 이벤트는 `guide_requested`, `prepare_started`, `ksl_started`, `unrecognized`, `mismatched`, `matched`, `reset`, `closed`입니다. **매 프레임 state가 guide라는 이유로 영상을 다시 시작하지 말고**, `guide_requested` 이벤트에서 한 번만 시작하세요.
+주요 이벤트는 `guide_requested`, `prepare_started`, `ksl_started`, `unrecognized`, `mismatched`, `form_mismatch`, `matched`, `reset`, `closed`입니다. **매 프레임 state가 guide라는 이유로 영상을 다시 시작하지 말고**, `guide_requested` 이벤트에서 한 번만 시작하세요.
 
 ## 안내 영상과 버튼
 
@@ -75,18 +76,41 @@ pipeline.close()
 # GUI가 소유한 VideoCapture도 GUI 쪽에서 release()하세요.
 ```
 
+손 인식 선(손이 이 선 위로 올라가면 동작 시작)은 기본적으로 어깨 기준으로 움직입니다. `SignPipeline(line_ratio=0.8)`처럼 주면 프레임 높이의 80% 지점(화면 아래에서 20%)에 고정됩니다. 이때 `process_keypoints`에 `height`를 꼭 넘기세요. GUI(`tools/app`)는 0.8을 사용합니다.
+
 `guide_finished()`와 `skip_guide()`는 `guide` 상태에서만 호출합니다. 이후 3초간 입력 동작을 버리고 새 구간으로 KSL 인식을 시작합니다. 기본 준비 시간은 `SignPipeline(prepare_seconds=3.0)`으로 조절할 수 있습니다.
 
 영상 경로의 존재 여부만 모듈에서 확인합니다. 실제 디코딩·재생 완료는 GUI의 책임입니다. 경로는 있으나 재생에 실패하면 오류를 표시하고 `guide_finished()`를 호출하지 마세요. 영상 미등록을 자동 건너뛰지 않습니다. 현재는 스켈레톤 재생을 추가하지 않아도 전체 연결을 시험할 수 있습니다.
 
-KSL 인식 불가·다른 단어는 KSL 단계에서 재시도합니다. 기존 구간 추출 규칙에 따라 손을 내린 뒤 다음 동작을 시작하세요. 성공 후에는 `reset()` 전까지 추가 인식을 하지 않습니다. 단계 전환·reset 전에 대기 중이던 오래된 프레임과 영상 종료 이벤트는 GUI에서 폐기하세요.
+## 자세 확인과 반복 연습 (선택)
+
+`SignPipeline(form_check=True)`이면 KSL 시도를 목표 단어의 가장 가까운 정답 템플릿과 DTW로 맞춰 비교합니다(`tools/ksl/sign_feedback.py`). 단어가 맞아도 자세가 다르면 `form_mismatch`(상태는 `ksl` 유지)이고, 틀린 단어·인식 불가일 때도 `feedback`에 목표 단어 기준으로 다른 점을 담습니다. 어깨가 안 보여 비교할 수 없으면 `feedback`은 `None`이고 단어만으로 판단합니다.
+
+| `code` | 뜻 | 합격 판정에 사용 |
+|---|---|---|
+| `hand_missing` | 정답에서 쓰는 손이 잘 안 보임 | 예 |
+| `extra_hand` | 한 손 수어인데 다른 손도 올라옴 | 예 |
+| `too_low` / `too_high` | 손 높이가 정답보다 낮음 / 높음 | 예 |
+| `too_small` / `too_big` | 움직임이 정답보다 작음 / 큼 | 예 |
+| `hand_shape` | 손가락 모양이 다름 (웹캠과 정답 영상 차이가 커서 참고용) | 아니요 |
+
+임계값은 한 사람이 찍은 예제(`output/example_evaluate`)로 정한 임시값입니다. 그 예제의 정답 영상은 이 검사로 떨어지지 않습니다.
+
+```python
+# 같은 단어를 한 번 더 (KSL 단계 또는 성공 뒤): 안내 단계로 돌아가 guide_requested를 다시 받습니다.
+result = pipeline.replay_guide()
+```
+
+GUI(`tools/app`)는 `form_check=True`를 쓰고, 단어 화면에서 정답 3번을 채울 때까지 성공 뒤 `replay_guide()`로 영상 → 준비 → KSL을 반복합니다.
+
+KSL 인식 불가·다른 단어는 KSL 단계에서 재시도합니다. 기존 구간 추출 규칙에 따라 손을 내린 뒤 다음 동작을 시작하세요. 성공 후에는 `reset()` 또는 `replay_guide()` 전까지 추가 인식을 하지 않습니다. 단계 전환·reset 전에 대기 중이던 오래된 프레임과 영상 종료 이벤트는 GUI에서 폐기하세요.
 
 ## 실행 환경과 테스트
 
 기존 `.venv`, `models/en_v1/`, 한국수어 `output/keypoints/kr_*`, `data/morpheme/`가 필요합니다. 인식기는 처음 사용할 때 로딩하며 파일 누락/모델 로딩 예외는 GUI에서 표시할 수 있도록 호출자에게 전달합니다. 다른 언어로 자동 대체하지 않습니다. 새 라이브러리 설치는 필요하지 않습니다.
 
 ```powershell
-.\.venv\Scripts\python.exe -m unittest tools.pipeline.test_controller
+.\.venv\Scripts\python.exe -m unittest tools.pipeline.test_controller tools.ksl.test_sign_feedback
 ```
 
 이 폴더는 GUI에서 import하는 라이브러리입니다. 실행하면 화면이 뜨는 프로그램이 아닙니다. 기존 데모와 촬영 파일은 변경하지 않습니다.
