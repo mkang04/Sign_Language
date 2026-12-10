@@ -5,6 +5,7 @@
 """
 
 import json
+import argparse
 import math
 from pathlib import Path
 import sys
@@ -143,9 +144,15 @@ def verify(path):
 
 
 def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--word', choices=NAMES, help='이 단어의 영상만 갱신')
+    args = parser.parse_args()
     out = ev.ROOT / 'output/check/face_anchor_review'
-    report = {}
+    manifest = out / 'manifest.json'
+    report = json.loads(manifest.read_text(encoding='utf-8')) if args.word and manifest.exists() else {}
     for word, (reference, _) in ev.SIGN_PROFILES.items():
+        if args.word and word != args.word:
+            continue
         paths = sorted(reference.parent.glob('*_REAL*_F.json'))
         if len(paths) != 5:
             raise ValueError(f'Expected five signers: {word}')

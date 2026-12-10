@@ -260,15 +260,24 @@ def segment(record):
 
 
 # ---------------------------------------------------------------- recognizer
-def load_templates(words=WORDS):
+def load_templates(words=WORDS, *, background=False):
     templates = []
     for word in words:
         for path in sorted((REF_ROOT / f"kr_{word}").glob("*.json")):
             record = ew.read_record(path)
-            bounds = ew.annotated_reference_range(record)
+            bounds = ew.annotated_reference_range(record, use_overrides=not background)
             if bounds is None:
                 raise SystemExit(f"정답 동작 구간이 없습니다 (data/morpheme 필요): {path}")
-            templates.append({"word": word, "name": path.stem, "seq": sequence(record, bounds)})
+            if background:
+                first, last, _ = ew.frames_in_range(record, None)
+                ranges = [('before', (first, bounds[0] - 1)), ('after', (bounds[1] + 1, last))]
+            else:
+                ranges = [('sign', bounds)]
+            for phase, interval in ranges:
+                if interval[1] <= interval[0]:
+                    continue
+                templates.append({"word": word, "name": path.stem, "phase": phase,
+                                  "range": list(interval), "seq": sequence(record, interval)})
     if not templates:
         raise SystemExit(f"정답 키포인트가 없습니다. 먼저 실행: .venv\\Scripts\\python.exe tools\\ksl\\prepare_reference.py")
     return templates
@@ -276,10 +285,13 @@ def load_templates(words=WORDS):
 
 class DTWRecognizer:
     def __init__(self, templates=None, max_ratio=MAX_RATIO, min_margin=MIN_MARGIN, weights=None,
-                 weights_file=WEIGHTS_FILE):
+                 weights_file=WEIGHTS_FILE, background_templates=None):
         """weights: {word: {feature: w}}; None = read weights_file (DEFAULT_WEIGHTS if it does not exist).
         set_weight / reset_weights save to weights_file (None = keep in memory only)."""
+        if background_templates is None:
+            background_templates = load_templates(background=True) if templates is None else []
         self.templates = load_templates() if templates is None else templates
+        self.background_templates = background_templates
         self.max_ratio, self.min_margin = max_ratio, min_margin
         self.weights_file = weights_file
         self.weights = load_weights(weights_file) if weights is None else {w: dict(v) for w, v in weights.items()}
@@ -324,12 +336,29 @@ class DTWRecognizer:
             if t["word"] not in nearest or d < nearest[t["word"]][0]:
                 nearest[t["word"]] = (d, t["name"])
         ranked = sorted(nearest, key=lambda w: nearest[w][0])
+        if not ranked:
+            return self._none("no reference templates after exclusion")
         best, d1 = ranked[0], nearest[ranked[0]][0]
         d2 = nearest[ranked[1]][0] if len(ranked) > 1 else math.inf
         margin = (d2 - d1) / d2 if d2 > 0 else 0.0
         ratio = d1 / self.spread[best] if self.spread.get(best) else math.inf
+        background_distance, background_nearest = math.inf, None
+        for template in self.background_templates:
+            if exclude and exclude(template):
+                continue
+            # Compare both alternatives using the candidate word's weights, not the background source word's.
+            distance = dtw(frame_costs(template["seq"], seq, self.weights[best]))
+            if distance < background_distance:
+                background_distance = distance
+                background_nearest = {"name": template["name"], "phase": template["phase"],
+                                      "range": template["range"]}
+        background_closer = background_nearest is not None and background_distance <= d1
         return {"id": WORDS.index(best), "label": best, "distance": round(d1, 4), "ratio": round(ratio, 3),
-                "margin": round(margin, 4), "recognized": bool(ratio <= self.max_ratio and margin >= self.min_margin),
+                "margin": round(margin, 4),
+                "recognized": bool(ratio <= self.max_ratio and margin >= self.min_margin and not background_closer),
+                "reason": "background_closer" if background_closer else None,
+                "background_distance": round(background_distance, 4) if background_nearest else None,
+                "background_nearest": background_nearest,
                 "distances": {w: round(nearest[w][0], 4) for w in ranked},
                 "nearest": {w: nearest[w][1] for w in ranked}}
 
