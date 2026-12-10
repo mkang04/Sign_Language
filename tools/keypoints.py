@@ -22,12 +22,19 @@ Output dict (= JSON file):
         visibility  pose only (0..1); 1.0 for hand / face points (MediaPipe gives none)
     left_hand / right_hand = MediaPipe Holistic labels = the person's own left / right hand on an UNMIRRORED
     frame. Do not flip webcam frames before extraction.
+    Each new frame also has face_anchors: common XY nose/chin/mouth corners/ears and mouth_center.
+    These named anchors correspond to OpenPose's face_anchors; raw face topologies remain different.
 """
 import json
 import warnings
 
 import cv2
 import mediapipe as mp
+
+try:
+    from .face_anchors import mediapipe_anchors
+except ImportError:
+    from face_anchors import mediapipe_anchors
 
 MEDIAPIPE_VERSION = "0.10.21"
 HOLISTIC_SETTINGS = dict(            # all values written out so nobody depends on library defaults
@@ -79,10 +86,12 @@ class Extractor:
         """One BGR frame (as read by OpenCV) -> {"pose", "left_hand", "right_hand", "face"}."""
         h, w = bgr.shape[:2]
         r = self.results = self.holistic.process(cv2.cvtColor(bgr, cv2.COLOR_BGR2RGB))
-        return {"pose": to_list(r.pose_landmarks, w, h),
-                "left_hand": to_list(r.left_hand_landmarks, w, h),
-                "right_hand": to_list(r.right_hand_landmarks, w, h),
-                "face": to_list(r.face_landmarks, w, h)}
+        frame = {"pose": to_list(r.pose_landmarks, w, h),
+                 "left_hand": to_list(r.left_hand_landmarks, w, h),
+                 "right_hand": to_list(r.right_hand_landmarks, w, h),
+                 "face": to_list(r.face_landmarks, w, h)}
+        frame["face_anchors"] = mediapipe_anchors(frame["pose"], frame["face"])
+        return frame
 
     def close(self):
         self.holistic.close()

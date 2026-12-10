@@ -17,6 +17,9 @@ class PipelineTests(unittest.TestCase):
         self.factory.start()
         self.addCleanup(self.factory.stop)
         self.pipeline = SignPipeline()
+        # Missing-video tests must not depend on the team's registered guide files.
+        for guide in self.pipeline.guides.values():
+            guide['video'] = None
         self.addCleanup(self.pipeline.close)
         self.asl, self.ksl = Mock(), Mock()
         self.pipeline._models.update(asl=self.asl, ksl=self.ksl)

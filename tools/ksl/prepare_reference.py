@@ -3,6 +3,8 @@
 Run with: python tools/ksl/prepare_reference.py
 Each sequence is saved to output/keypoints/<kr_label>/<sequence>.json.
 Points are [x, y] in source pixels. A null point means unavailable.
+face_anchors stores shared anatomical XY anchors; pose_openpose (25) and
+face_openpose (70) retain original topology for review, not MediaPipe face indices.
 """
 
 import json
@@ -14,6 +16,7 @@ from tempfile import NamedTemporaryFile
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tools"))
 from openpose import read_points  # noqa: E402
+from face_anchors import openpose_anchors  # noqa: E402
 
 INPUT_ROOT = ROOT / "data" / "keypoint"
 OUTPUT_ROOT = ROOT / "output" / "keypoints"
@@ -41,12 +44,16 @@ def convert_frame(path, index):
         else:
             person = people
         body = read_points(person, "pose_keypoints_2d", 25)
+        face = read_points(person, "face_keypoints_2d", 70)
         pose = [None] * 33
         for source, target in POSE_MAP.items():
             pose[target] = body[source]
         return {
             "frame": index,
             "pose": pose,
+            "pose_openpose": body,
+            "face_openpose": face,
+            "face_anchors": openpose_anchors(body, face),
             "left_hand": read_points(person, "hand_left_keypoints_2d", 21),
             "right_hand": read_points(person, "hand_right_keypoints_2d", 21),
         }
@@ -71,6 +78,7 @@ def convert_sequence(sequence):
         "view": "F",
         "coordinate_format": "source_pixels_xy",
         "pose_indices": sorted(POSE_MAP.values()),
+        "face_topology": "openpose_70 (not mediapipe_468)",
         "frames": [convert_frame(frame_paths[index], index) for index in sorted(frame_paths)],
     }
     destination = OUTPUT_ROOT / sequence.parent.parent.name / f"{sequence.name}.json"
