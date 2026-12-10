@@ -62,7 +62,8 @@ WORD_INFO = os.path.join(HERE, "word_info.json")
 STAGE_LANG = {"asl": "ASL", "ksl": "KSL"}
 REPS = 3                 # correct KSL tries needed per word on the word page
 NEXT_ROUND_MS = 2200     # after a correct try: time to read "Correct!" before the video plays again
-VIDEO_SOURCE ="Video: National Institute of Korean Language, Korean Sign Language Dictionary"
+VIDEO_SOURCE = ("Video source: 국립국어원 한국수어사전 "          # answer videos (word_info.json _video_source wins)
+                "(National Institute of Korean Language, Korean Sign Language Dictionary)")
 
 
 def load_word_texts(guides_path=GUIDES, info_path=WORD_INFO):
@@ -954,6 +955,14 @@ class VideoView(QWidget):
             self.frame = None
         self.update()
 
+    @staticmethod
+    def _fit_height(img, box):
+        """Top and bottom of the video touch the box; the sides may be cut (the signer stands in the middle)."""
+        s = box.height() / img.height()
+        r = QRectF(0, 0, img.width() * s, box.height())
+        r.moveCenter(box.center())
+        return r
+
     def paintEvent(self, _):
         p = QPainter(self)
         p.setRenderHint(QPainter.Antialiasing)
@@ -964,7 +973,7 @@ class VideoView(QWidget):
         p.setClipPath(path)
         p.fillRect(r, qc("camera_bg"))
         if self.frame is not None:
-            p.drawImage(CameraView._fit(self.frame, r), self.frame)
+            p.drawImage(self._fit_height(self.frame, r), self.frame)
             return
         missing = self.state == "missing"
         ic = QRectF(r.center().x() - 22, r.center().y() - 44, 44, 44)

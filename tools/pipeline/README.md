@@ -52,10 +52,10 @@ ASL의 `prediction.confidence`는 모델 확률이고, KSL의 `prediction.ratio`
 
 ## 안내 영상과 버튼
 
-`sign_guides.json`의 `video`에 프로젝트 루트 기준 MP4 상대 경로 또는 절대 경로를 입력하세요. 현재 모든 영상은 `null`입니다. `yes`의 원본 한국수어 단어명은 ‘맞다’입니다.
+`sign_guides.json`의 `video`에 프로젝트 루트 기준 MP4 상대 경로 또는 절대 경로를 입력하세요. 현재 5개 단어 모두 `data/kr_temp/kr_<단어>.mp4`(출처: 국립국어원 한국수어사전)를 가리킵니다. `data/`는 git에 올라가지 않으므로 팀원은 영상 파일을 따로 받아 같은 위치에 두세요. 파일이 없으면 `available`이 `False`가 되어 개발용 건너뛰기를 쓰게 됩니다. `yes`의 원본 한국수어 단어명은 ‘맞다’입니다.
 
 ```json
-"hello": {"id": 0, "korean": "안녕하세요", "video": "data/guides/hello.mp4"}
+"hello": {"id": 0, "korean": "안녕하세요", "video": "data/kr_temp/kr_hello.mp4"}
 ```
 
 ```python
