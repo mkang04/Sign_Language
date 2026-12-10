@@ -82,6 +82,33 @@ class RecognizerTests(unittest.TestCase):
         self.assertIsNone(result["label"])
         self.assertFalse(result["recognized"])
 
+    def test_background_closer_rejects_even_an_accepted_word(self):
+        attempt = R.sequence(record(line((0, .5), (0, -.8), 12)))
+        self.assertTrue(self.rec.predict_sequence(attempt)['recognized'])
+        self.rec.background_templates = [{'word': 'you', 'name': 'X_bg_REAL03_F',
+                                          'phase': 'before', 'range': [0, 10], 'seq': attempt}]
+        result = self.rec.predict_sequence(attempt)
+        self.assertFalse(result['recognized'])
+        self.assertEqual(result['reason'], 'background_closer')
+        self.assertEqual(result['label'], 'yes')
+        self.assertEqual(result['background_distance'], 0)
+        result = self.rec.predict_sequence(attempt, exclude=lambda t: 'REAL03' in t['name'])
+        self.assertTrue(result['recognized'])
+
+    def test_original_motion_interval_is_excluded_from_background(self):
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / 'kr_yes').mkdir()
+            (root / 'kr_yes/demo_REAL01_F.json').write_text('{}', encoding='utf-8')
+            source = record(line((0, .5), (0, -.8), 30))
+            with patch.object(R, 'REF_ROOT', root), patch.object(R.ew, 'read_record', return_value=source), \
+                    patch.object(R.ew, 'annotated_reference_range', return_value=(8, 20)) as interval:
+                bank = R.load_templates(('yes',), background=True)
+            interval.assert_called_once_with(source, use_overrides=False)
+            self.assertEqual([t['range'] for t in bank], [[0, 7], [21, 29]])
+            self.assertEqual([t['phase'] for t in bank], ['before', 'after'])
+
 
 class WeightTests(unittest.TestCase):
     def setUp(self):

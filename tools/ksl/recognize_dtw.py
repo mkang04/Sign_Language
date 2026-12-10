@@ -18,6 +18,11 @@
                단어마다 거리 크기가 달라서 (양손 hello는 크고, 한 손 yes는 작음) 거리 대신 ratio로 자른다.
 촬영 영상은 live_demo.Segmenter(손이 노란 선 위로 올라간 구간)로 수어 구간을 잘라낸다 (--trimmed면 전체 사용).
 
+준비·마무리 거절: 각 원본 동작 구간(use_overrides=False)의 시작 전/종료 후를 거절용 템플릿으로 읽는다.
+    후보 단어보다 이 앞뒤 구간에 더 가깝거나 동률이면 recognized=False, reason=background_closer.
+    평가 구간을 좁히며 제외한 정상 동작 부분은 거절 자료에 넣지 않는다. 앞뒤 자료는 순수 정지가 아닌
+    준비·복귀 동작도 포함하며, 모든 비수어를 대표하지 않는다. --check와 별도로 check_background.py로 검증.
+
 단어별 가중치 (tools/ksl/dtw_weights.json, 없으면 기본값 DEFAULT_WEIGHTS):
     프레임 거리 = 손마다 (pos x 손목 위치 차이 + tip x 검지 끝 차이 + shape x 손가락 각도 차이 + dir x 손 방향 차이)
     단어 X의 정답과 비교할 때는 단어 X의 가중치를 쓴다. 0이면 그 특징은 무시.
@@ -287,7 +292,10 @@ class DTWRecognizer:
     def __init__(self, templates=None, max_ratio=MAX_RATIO, min_margin=MIN_MARGIN, weights=None,
                  weights_file=WEIGHTS_FILE, background_templates=None):
         """weights: {word: {feature: w}}; None = read weights_file (DEFAULT_WEIGHTS if it does not exist).
-        set_weight / reset_weights save to weights_file (None = keep in memory only)."""
+        set_weight / reset_weights save to weights_file (None = keep in memory only).
+        Default reference loading also loads original pre/post motion backgrounds. Custom templates
+        have no backgrounds unless explicitly supplied; background_templates=[] disables rejection.
+        """
         if background_templates is None:
             background_templates = load_templates(background=True) if templates is None else []
         self.templates = load_templates() if templates is None else templates

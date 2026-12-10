@@ -57,6 +57,19 @@ class PipelineTests(unittest.TestCase):
         self.assertIsNone(result['target'])
         self.assertEqual(result['state'], 'asl')
 
+    def test_background_rejection_never_counts_as_target_match(self):
+        self.recognize()
+        self.pipeline.skip_guide(now=1)
+        self.pipeline.tick(now=4)
+        self.ksl.predict_keypoints.return_value = {'label': 'hello', 'recognized': False,
+                                                  'reason': 'background_closer', 'ratio': 1.0}
+        self.pipeline._seg.push.return_value = {'frames': [KP] * 4, 'fps': 10., 'seconds': .3}
+        result = self.pipeline.process_keypoints(KP, now=5)
+        self.assertEqual(result['event'], 'unrecognized')
+        self.assertIsNone(result['matched'])
+        self.assertEqual(result['state'], 'ksl')
+        self.assertIn('준비', result['message'])
+
     def test_ksl_mismatch_and_rejection_keep_target(self):
         self.recognize()
         self.pipeline.skip_guide(now=1)

@@ -129,6 +129,17 @@ class HomeRecognitionTests(unittest.TestCase):
         self.assertIn('Did you sign “What” in ASL?', texts)
         popup.deleteLater()
 
+    def test_background_rejection_shows_retry_without_awarding_success(self):
+        self.win.select_word('hello')
+        self.win.on_step(self.result())
+        with patch.object(self.win.coach, 'show_result') as show:
+            self.win.on_step(self.result(event='unrecognized', state='ksl', matched=None,
+                                        prediction={'language': 'ksl', 'recognized': False,
+                                                    'reason': 'background_closer', 'label': 'hello'}))
+            self.assertIn('preparation movement', show.call_args.args[1])
+        self.assertEqual(self.win.reps, 0)
+        self.assertEqual(self.win.stage, 'ksl')
+
     def test_settings_pause_home_recognition_and_discard_inflight_results(self):
         observed = []
         def show_settings():
