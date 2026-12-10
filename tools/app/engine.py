@@ -51,7 +51,7 @@ class Engine(QThread):
         super().__init__()
         self._cmds = queue.Queue()
         self._stop = False
-        self.active = False            # feed frames to the pipeline only after the user picked a word
+        self.active = True             # home also recognises ASL without a selected word
         self.mirror_view = True        # display only
         self.show_hand_labels = False  # R / L badges (shown while the settings dialog is open)
         self.guides_path = guides_path

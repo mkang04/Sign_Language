@@ -6,6 +6,7 @@ Run (or press the VS Code run button on this file):
 Two screens, one round per word, run by tools/pipeline (SignPipeline):
     Home  "Choose one of the words below and sign it": five word cards, the camera and a coaching panel.
           1 ASL    pick a word (click or 1-5) and sign it in ASL; it must be recognised as the word you picked
+                   Or sign without picking: confirm "Did you sign ...?" to open that word's KSL page.
     Word  one page per word (filled from word_info.json + sign_guides.json):
           camera (top left), feedback on your KSL sign (bottom left), about the word (top right),
           answer video (bottom right; the Korean Sign Language Dictionary video once it is added)
@@ -487,7 +488,7 @@ class CameraView(QWidget):
         p.drawImage(img_r, self.image)
 
         st = self.status
-        signing = self.target and self.stage in ("asl", "ksl")
+        signing = self.ready and self.stage in ("asl", "ksl")
         if st.get("line") is not None and signing:                       # start line (only while signing counts)
             y = img_r.top() + st["line"] * img_r.height()
             p.setPen(QPen(qc("primary"), 3, Qt.DashLine))
@@ -539,7 +540,13 @@ class CameraView(QWidget):
     def _pill_text(self):
         st = self.status
         if not self.target:
-            return "Pick a word above to start", C["muted"]
+            if not self.ready:
+                return "Getting ready" + ("." * self.dots if MOTION else "…"), C["muted"]
+            if st.get("recording"):
+                return "Watching" + ("." * self.dots if MOTION else "…"), C["rec"]
+            if st.get("waiting"):
+                return "Lower your hands, then go again", C["primary_deep"]
+            return "Pick a word, or sign in ASL", C["muted"]
         if not self.ready:
             return "Getting ready" + ("." * self.dots if MOTION else "…"), C["muted"]
         info = WORD_BY_KEY[self.target]
@@ -1266,6 +1273,37 @@ class ConfirmSkip(Popup):
         QTimer.singleShot(0, keep.setFocus)
 
 
+class ConfirmRecognized(Popup):
+    """Unprompted ASL on home: confirm the word before entering the existing KSL flow."""
+
+    def __init__(self, win, word):
+        super().__init__(win, 580)
+        self.setWindowTitle("Did I get that right?")
+        head = QHBoxLayout()
+        head.setSpacing(16)
+        badge = IconBadge(64)
+        badge.set("help", C["almost"], C["almost_soft"])
+        head.addWidget(badge)
+        head.addWidget(label("Did I get that right?", 30, 800), 1)
+        self.body.addLayout(head)
+        name = WORD_BY_KEY[word]["label"]
+        self.body.addWidget(label(f'Did you sign “{name}” in ASL?', 24, 700, wrap=True))
+        self.body.addWidget(label("If that's right, let's learn the Korean sign for this word.",
+                                  17, 500, "muted", True))
+        self.body.addSpacing(8)
+        row = QHBoxLayout()
+        row.setSpacing(12)
+        retry = button("No, try again", "secondary")
+        retry.clicked.connect(self.reject)
+        row.addWidget(retry)
+        confirm = button("Yes, that's right", "primary")
+        confirm.clicked.connect(self.accept)
+        confirm.setDefault(True)
+        row.addWidget(confirm)
+        self.body.addLayout(row)
+        QTimer.singleShot(0, confirm.setFocus)
+
+
 class Confetti(QWidget):
     """Paper confetti falling over its parent; decorative, clicks pass through. Still picture without animation."""
 
@@ -1653,11 +1691,12 @@ class MainWindow(QWidget):
             return
         self._restart()
         self.target = None
-        self.engine.active = False
+        self.engine.active = True
         for c in self.cards.values():
             c.setChecked(False)
         self.camera.target = None
         self._set_stage(None)
+        self.camera.stage = "asl"       # keep the existing home layout; recognise without a picked card
         self.panel.show_pick()
         self.camera.update()
 
@@ -1680,6 +1719,36 @@ class MainWindow(QWidget):
         self.word_page.set_word(self.target, bool(self.guide_info.get("available")))
         self._show_page("word")
         self._start_watch()
+
+    def _confirm_recognized(self, result):
+        """The pipeline already waits in guide; accepting must not reset it back to ASL."""
+        if self.popup is not None or self.settings_dialog is not None:
+            return
+        word = (result.get("target") or {}).get("label")
+        if word not in WORD_BY_KEY:
+            return
+        gen = self.gen
+        self.engine.active = False
+        self.camera.stage = "guide"
+        self.camera.update()
+        self.popup = ConfirmRecognized(self, word)
+        try:
+            confirmed = self.popup.exec() == QDialog.Accepted
+        finally:
+            self.popup = None
+        if gen != self.gen or self.pages.currentWidget() is not self.home:
+            return                      # ignore an answer after the user left this round
+        if not confirmed:
+            self._restart()             # discard the candidate and any partial segment
+            self.engine.active = True
+            self.panel.show_pick()
+            return
+        self.target = self.camera.target = word
+        for key, card in self.cards.items():
+            card.setChecked(key == word)
+        self._set_stage("guide")
+        self.engine.active = True
+        self._open_word_page(result.get("guide"))
 
     def _start_watch(self):
         """Guide step of a round: play the answer video from the start (it ends -> countdown -> KSL)."""
@@ -1817,11 +1886,17 @@ class MainWindow(QWidget):
     def open_settings(self):
         if self.settings_dialog is not None:
             return
+        free_signing = self.target is None and self.pages.currentWidget() is self.home
+        if free_signing:
+            self.engine.active = False
+            self._restart()             # invalidate an ASL result already in flight before the modal
         self.engine.show_hand_labels = True
         self.settings_dialog = SettingsDialog(self)
         self.settings_dialog.exec()
         self.settings_dialog = None
         self.engine.show_hand_labels = False
+        if free_signing:
+            self.engine.active = True
 
     # ------------------------------------------------------------ engine signals
     def on_frame(self, img):
@@ -1867,8 +1942,14 @@ class MainWindow(QWidget):
         self.showing_result = True
 
     def on_step(self, r):
-        if r["gen"] != self.gen or self.target is None:
+        if r["gen"] != self.gen:
             return                                       # from a round the user already left
+        if self.target is None:
+            if (r["event"] == "guide_requested" and self.pages.currentWidget() is self.home
+                    and (r.get("prediction") or {}).get("recognized")
+                    and (r.get("prediction") or {}).get("language") == "asl"):
+                self._confirm_recognized(r)
+            return
         ev, state = r["event"], r["state"]
         info = WORD_BY_KEY[self.target]
         if ev == "guide_requested" and r["target"]["label"] != self.target:
