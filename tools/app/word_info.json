@@ -1,0 +1,29 @@
+{
+  "_note": "Word page text (top right box) and the usage video shown after 3 correct tries. Edit freely; the Korean name comes from tools/pipeline/sign_guides.json, and so does the answer video path (\"video\"). hands: from tools/ksl/rules/*.json (hello uses both hands). usage_video: a YouTube link (watch?v=, youtu.be/, shorts/ or embed/); empty = \"Video coming soon\".",
+  "_video_source": "Video: National Institute of Korean Language, Korean Sign Language Dictionary",
+  "hello": {
+    "description": "A polite greeting for when you meet someone. In Korean it is used at any time of day.",
+    "hands": "Both hands",
+    "usage_video": ""
+  },
+  "no": {
+    "description": "Says that something is not so, or answers “no” to a question.",
+    "hands": "One hand",
+    "usage_video": ""
+  },
+  "what": {
+    "description": "Asks about something you don't know, as in “What is it?”",
+    "hands": "One hand",
+    "usage_video": ""
+  },
+  "yes": {
+    "description": "Says that something is right or true, as in “That's right.” Used to answer “yes”.",
+    "hands": "One hand",
+    "usage_video": ""
+  },
+  "you": {
+    "description": "Refers to the person you are talking to.",
+    "hands": "One hand",
+    "usage_video": ""
+  }
+}

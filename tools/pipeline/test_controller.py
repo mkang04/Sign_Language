@@ -90,6 +90,85 @@ class PipelineTests(unittest.TestCase):
         self.assertIsNone(passed['left_hand'])
         self.assertIsNotNone(kp['left_hand'])
 
+    def test_fixed_line_ratio_reaches_every_segmenter(self):
+        pipeline = SignPipeline(line_ratio=0.8)
+        self.addCleanup(pipeline.close)
+        self.assertEqual(pipeline._seg.line_frac, 0.8)
+        pipeline.process_keypoints(KP, now=0, width=640, height=480)
+        self.assertEqual(pipeline._seg.push.call_args.kwargs['height'], 480)
+        pipeline.reset()
+        self.assertEqual(pipeline._seg.line_frac, 0.8)
+        for value in (0, 1, 1.5, True, '0.8'):
+            with self.assertRaises(ValueError):
+                SignPipeline(line_ratio=value)
+
+    def to_ksl(self, label='hello'):
+        self.recognize(label)
+        self.pipeline.skip_guide(now=1)
+        self.pipeline.tick(now=4)
+
+    def test_form_check_is_off_by_default(self):
+        from tools.ksl import sign_feedback
+        with patch.object(sign_feedback, 'check') as check:
+            self.to_ksl()
+            result = self.recognize(now=5)
+        check.assert_not_called()
+        self.assertEqual(result['event'], 'matched')
+        self.assertIsNone(result['feedback'])
+        with self.assertRaises(ValueError):
+            SignPipeline(form_check=1)
+
+    def test_form_check_turns_a_word_match_into_form_mismatch(self):
+        from tools.ksl import sign_feedback
+        self.pipeline.form_check = True
+        low = {'passed': False, 'template': 't', 'issues': [
+            {'code': 'hand_shape', 'hand': 'right', 'value': 70., 'blocking': False},
+            {'code': 'too_low', 'hand': 'right', 'value': .4, 'blocking': True}]}
+        ok = {'passed': True, 'template': 't', 'issues': []}
+        with patch.object(sign_feedback, 'check', side_effect=[low, low, ok]) as check:
+            self.to_ksl()
+            result = self.recognize(now=5)
+            self.assertEqual(result['event'], 'form_mismatch')
+            self.assertEqual(result['state'], 'ksl')
+            self.assertFalse(result['matched'])
+            self.assertEqual(result['feedback'], low)
+            self.assertIn('높여', result['message'])
+            self.assertEqual(check.call_args.args[2], 'hello')       # always against the target word
+            result = self.recognize('no', now=6)
+            self.assertEqual(result['event'], 'mismatched')
+            self.assertEqual(result['feedback'], low)
+            result = self.recognize(now=7)
+        self.assertEqual(result['event'], 'matched')
+        self.assertTrue(result['matched'])
+
+    def test_form_check_without_shoulders_falls_back_to_the_word(self):
+        from tools.ksl import sign_feedback
+        self.pipeline.form_check = True
+        with patch.object(sign_feedback, 'check', return_value=None):
+            self.to_ksl()
+            result = self.recognize(now=5)
+        self.assertEqual(result['event'], 'matched')
+        self.assertIsNone(result['feedback'])
+
+    def test_replay_guide_keeps_the_target_for_another_round(self):
+        with self.assertRaises(RuntimeError):
+            self.pipeline.replay_guide()
+        self.to_ksl()
+        self.recognize('no', now=5)
+        result = self.pipeline.replay_guide()                       # watch again after a wrong try
+        self.assertEqual((result['event'], result['state']), ('guide_requested', 'guide'))
+        self.assertIsNone(result['prediction'])
+        self.pipeline.skip_guide(now=6)
+        self.pipeline.tick(now=9)
+        self.assertEqual(self.recognize(now=10)['state'], 'success')
+        old = self.pipeline._seg
+        result = self.pipeline.replay_guide()                       # next round after a success
+        self.assertEqual(result['target']['label'], 'hello')
+        self.assertIsNone(result['matched'])
+        self.assertIsNot(self.pipeline._seg, old)
+        with self.assertRaises(RuntimeError):
+            self.pipeline.replay_guide()                            # already in the guide step
+
     def test_close_releases_extractor_once_and_forbids_reuse(self):
         extractor = self.pipeline._extractor = Mock()
         self.pipeline.close()
