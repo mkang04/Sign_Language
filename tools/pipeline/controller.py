@@ -195,13 +195,17 @@ class SignPipeline:
         label = raw.get("label")
         accepted = bool(raw.get("recognized")) and label in self.guides
         self.prediction["recognized"] = accepted
-        if language == "ksl" and self.form_check:
+        if language == "ksl" and self.form_check and raw.get("reason") != "background_closer":
             # 틀린 단어여도 목표 단어와 비교해서 어디가 다른지 알려 줍니다. None = 어깨가 없어 비교 불가.
             from tools.ksl.sign_feedback import check
             self.feedback = check(self._model("ksl"), record, self.target["label"])
         if not accepted:
             self.matched = None
-            self.message = "인식이 불확실해요. 손을 내린 뒤 다시 시도해 주세요."
+            if raw.get("reason") == "background_closer":
+                self.feedback = None
+                self.message = "준비·마무리 동작으로 판단했어요. 손을 내린 뒤 수어를 다시 수행해 주세요."
+            else:
+                self.message = "인식이 불확실해요. 손을 내린 뒤 다시 시도해 주세요."
             return self._snapshot("unrecognized")
         if language == "asl":
             self.target = {"id": self.guides[label]["id"], "label": label, "korean": self.guides[label]["korean"]}

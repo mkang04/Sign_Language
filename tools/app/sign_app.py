@@ -2002,6 +2002,10 @@ class MainWindow(QWidget):
     def _show_fix(self, r):
         """A KSL try that did not count: what to fix (from the form check), and what the recogniser saw."""
         ev, info = r["event"], WORD_BY_KEY[self.target]
+        if (r.get("prediction") or {}).get("reason") == "background_closer":
+            self.coach.show_result("unknown", "That looked like a preparation movement",
+                                   "Lower your hands, then perform the whole sign again.", buttons=("again",))
+            return
         hints = fix_hints(r.get("feedback"))
         title, fix = hints[0] if hints else (None, None)
         detail = [f"Also: {hints[1][0].lower()}"] if len(hints) > 1 else []

@@ -567,7 +567,8 @@ def ksl_result(r):
     return {"id": r["id"], "label": r["label"], "asl": r["label"].upper(), "confidence": r["ratio"],
             "recognized": r["recognized"], "margin": r["margin"], "model": "ksl", "nearest": r["nearest"],
             "probs": {w: (d[r["label"]] / d[w] if d[w] > 0 else 1.0) for w in WORDS if w in d},
-            "values": {w: d[w] for w in WORDS if w in d}}
+            "values": {w: d[w] for w in WORDS if w in d},
+            "reason": r.get("reason"), "background_distance": r.get("background_distance")}
 
 
 def draw_view(img, kp, seg, mirror, recording, manual):

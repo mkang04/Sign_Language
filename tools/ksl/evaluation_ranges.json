@@ -4,7 +4,7 @@
   "NIA_SL_SEN0021_REAL03_F": {"end_frame": 42},
   "NIA_SL_SEN0021_REAL04_F": {"end_frame": 51},
   "NIA_SL_SEN0021_REAL05_F": {"end_frame": 84},
-  "NIA_SL_SEN0336_REAL05_F": {"end_frame": 74},
+  "NIA_SL_SEN0336_REAL05_F": {"start_frame": 56, "end_frame": 74},
   "NIA_SL_SEN0354_REAL01_F": {"end_frame": 76},
   "NIA_SL_SEN0354_REAL02_F": {"end_frame": 88},
   "NIA_SL_SEN0354_REAL03_F": {"end_frame": 78},
