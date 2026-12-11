@@ -53,6 +53,7 @@ import theme  # noqa: E402
 from theme import C, WORDS, WORD_BY_KEY, font, qc  # noqa: E402
 
 SHADOW = 14          # room around a Card for its soft shadow
+CAMERA_MIN_H = 320   # camera view minimum height (lower inside the bonus chat bubble)
 MOTION = not theme.reduced_motion()
 GUIDES = os.path.join(ROOT, "tools", "pipeline", "sign_guides.json")
 WORD_INFO = os.path.join(HERE, "word_info.json")
@@ -120,7 +121,8 @@ def save_progress(progress, path=None):
 # Words the bonus script may ask for that have no KSL reference data yet (no recogniser, no answer video).
 # Until the data is added, any finished movement (except a preparation movement) counts for them. stand_in = one of the
 # five words handed to the pipeline so it listens for one movement; its result is not used.
-NEW_SIGNS = {"name": {"ko": "이름", "en": "name", "stand_in": "you"}}
+# video = the teaching video (path from the project root, 국립국어원 한국수어사전) shown by a system line with "teach"; None = not added yet.
+NEW_SIGNS = {"name": {"ko": "이름", "en": "name", "stand_in": "you", "video": "data/kr_temp/kr_name.mp4"}}
 
 
 def sign_ko(sign):
@@ -160,6 +162,10 @@ def load_bonus_script(name, path=None):
             out["ko"] = " ".join(p["ko"] for p in out["parts"])
         else:
             out["ko"] = line.get("ko", "").format(**fill)
+            if line.get("teach"):
+                if line["teach"] not in WORD_BY_KEY and line["teach"] not in NEW_SIGNS:
+                    raise ValueError(f"bonus_dialogue.json line {n}: teach must be a word or a NEW_SIGNS word")
+                out["teach"] = line["teach"]
         lines.append(out)
     if not any(line["who"] == "user" for line in lines):
         raise ValueError("bonus_dialogue.json has no user line")
@@ -471,7 +477,7 @@ class CameraView(QWidget):
 
     def __init__(self, on_retry, on_settings):
         super().__init__()
-        self.setMinimumSize(480, 320)
+        self.setMinimumSize(480, CAMERA_MIN_H)
         self.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Expanding)
         self.image = None
         self.mode = "searching"          # searching / failed / live
@@ -1454,153 +1460,415 @@ class BonusButton(QPushButton):
         self.style().polish(self)
 
 
-class ChatBubble(QWidget):
-    """One line of the bonus dialogue, Korean on top and English under it. The partner is on the left, the user on
-    the right, a system tip in the middle. A user line is built from parts: each part is grey until its sign is
-    recognised (set_done), then black; the part being signed now is underlined."""
+def parts_html(parts, done, current=True, pending="#9A94A8"):
+    """A user line as rich text: signed parts black, the rest grey; the part being signed now is underlined."""
+    import html
+    out = []
+    for i, p in enumerate(parts):
+        colour = C["ink"] if i < done else pending
+        deco = "text-decoration: underline;" if current and i == done else ""
+        out.append(f'<span style="color:{colour};{deco}">{html.escape(p["ko"])}</span>')
+    return " ".join(out)
 
-    MAX_WIDTH = 340
-    PENDING = "#9A94A8"            # grey of a part not signed yet (on the yellow bubble)
+
+class Avatar(QWidget):
+    """Round-cornered profile picture, drawn in code. kind "partner" = Monolingo, a purple bird mascot on a
+    sunny yellow tile (an original character); kind "user" = a friendly head-and-shoulders on purple."""
+
+    def __init__(self, kind, size=52, tooltip=""):
+        super().__init__()
+        self.kind = kind
+        self.setFixedSize(size, size)
+        if tooltip:
+            self.setToolTip(tooltip)
+            self.setAccessibleName(tooltip)
+
+    def paintEvent(self, _):
+        p = QPainter(self)
+        p.setRenderHint(QPainter.Antialiasing)
+        paint_avatar(p, self.kind, QRectF(self.rect()))
+
+
+def paint_avatar(p, kind, r):
+    s = r.width()
+    x0, y0 = r.left(), r.top()
+    P = lambda fx, fy: QPointF(x0 + fx * s, y0 + fy * s)          # noqa: E731
+    R = lambda fx, fy, fw, fh: QRectF(x0 + fx * s, y0 + fy * s, fw * s, fh * s)   # noqa: E731
+    tile = QPainterPath()
+    tile.addRoundedRect(r, s * 0.26, s * 0.26)
+    p.setClipPath(tile)
+    p.setPen(Qt.NoPen)
+    if kind == "partner":
+        p.fillRect(r, QColor("#FFC93C"))
+        purple, light = QColor("#7C3AED"), QColor("#A78BFA")
+        p.setBrush(purple)                                      # round body / head
+        p.drawEllipse(R(0.10, 0.22, 0.80, 0.86))
+        tuft = QPainterPath(P(0.50, 0.25))                     # one curled tuft on top
+        tuft.cubicTo(P(0.44, 0.06), P(0.62, 0.02), P(0.62, 0.13))
+        tuft.cubicTo(P(0.62, 0.20), P(0.54, 0.20), P(0.56, 0.14))
+        p.setPen(QPen(purple, s * 0.07, Qt.SolidLine, Qt.RoundCap))
+        p.setBrush(Qt.NoBrush)
+        p.drawPath(tuft)
+        p.setPen(Qt.NoPen)
+        p.setBrush(light)                                       # belly
+        p.drawEllipse(R(0.26, 0.70, 0.48, 0.40))
+        for cx in (0.34, 0.66):                                 # eyes: white, dark pupil, highlight
+            p.setBrush(QColor("#FFFFFF"))
+            p.drawEllipse(P(cx, 0.48), s * 0.15, s * 0.16)
+            p.setBrush(QColor("#2E2640"))
+            p.drawEllipse(P(cx + 0.02, 0.50), s * 0.075, s * 0.09)
+            p.setBrush(QColor("#FFFFFF"))
+            p.drawEllipse(P(cx + 0.045, 0.465), s * 0.028, s * 0.028)
+        p.setBrush(QColor("#FF8FB1"))                           # cheeks
+        p.drawEllipse(P(0.20, 0.64), s * 0.06, s * 0.035)
+        p.drawEllipse(P(0.80, 0.64), s * 0.06, s * 0.035)
+        beak = QPainterPath(P(0.43, 0.61))                     # small round beak
+        beak.quadTo(P(0.50, 0.56), P(0.57, 0.61))
+        beak.quadTo(P(0.50, 0.74), P(0.43, 0.61))
+        p.setBrush(QColor("#FFB22C"))
+        p.drawPath(beak)
+    else:
+        p.fillRect(r, QColor("#7C3AED"))
+        p.setBrush(QColor("#FFD66B"))
+        p.drawEllipse(R(0.17, 0.70, 0.66, 0.60))               # shoulders
+        p.drawEllipse(R(0.30, 0.20, 0.40, 0.42))               # head
+        p.setBrush(QColor("#5B21B6"))
+        p.drawEllipse(P(0.43, 0.40), s * 0.025, s * 0.035)      # eyes
+        p.drawEllipse(P(0.57, 0.40), s * 0.025, s * 0.035)
+        p.setPen(QPen(QColor("#5B21B6"), s * 0.025, Qt.SolidLine, Qt.RoundCap))
+        p.setBrush(Qt.NoBrush)
+        p.drawArc(R(0.43, 0.43, 0.14, 0.09), 200 * 16, 140 * 16)   # smile
+
+
+class ChatBubble(QWidget):
+    """One line of the bonus dialogue, Korean on top and English under it (partner on the left, the user on the
+    right, a system tip in the middle as plain text). A user line is built from parts (set_done: black when signed)."""
+
+    MAX_WIDTH = 460
 
     def __init__(self, who, ko, en="", mine=False, kind=None, parts=None):
         super().__init__()
-        self.parts, self.done = parts, 0
+        self.parts, self.done, self.mine = parts, 0, mine
         lay = QVBoxLayout(self)
         lay.setContentsMargins(0, 0, 0, 0)
         lay.setSpacing(2)
-        align = Qt.AlignHCenter if kind == "system" else Qt.AlignRight if mine else Qt.AlignLeft
+        system = kind == "system"
+        align = Qt.AlignHCenter if system else Qt.AlignRight if mine else Qt.AlignLeft
         if who:
             lay.addWidget(label(who, 13, 700, "muted"), 0, align)
         self.frame = QFrame()
         self.frame.setObjectName("Bubble")
         inner = QVBoxLayout(self.frame)
-        pad_x, pad_y = 16, 10
+        pad_x, pad_y = (4, 2) if system else (18, 12)
         inner.setContentsMargins(pad_x, pad_y, pad_x, pad_y)
         inner.setSpacing(2)
-        big = 17 if kind == "system" else 20
-        self.ko = label(ko, big, 700, "ink")
+        self.ko = label(ko, 17 if system else 20, 700, "muted" if system else "ink")
         self.en = label(en, 14, 500, "muted") if en else None
         # Fixed sizes from the text itself: a QLabel in a scroll area would be squeezed (and cut) otherwise.
         extra = 2 * pad_x + 2 * 2 + 12
         fk = QFontMetrics(self.ko.font())
         fe = QFontMetrics(self.en.font()) if self.en else None
-        need = max(fk.horizontalAdvance(ko), fe.horizontalAdvance(en) if fe else 0) + extra
-        width = min(need, self.MAX_WIDTH)
+        width = min(max(fk.horizontalAdvance(ko), fe.horizontalAdvance(en) if fe else 0) + extra, self.MAX_WIDTH)
         height = 2 * pad_y + 2 * 2
         for lab, fm, text in ((self.ko, fk, ko), (self.en, fe, en)):
             if lab is None:
                 continue
             lab.setWordWrap(True)
+            if system:
+                lab.setAlignment(Qt.AlignHCenter)
             h = fm.boundingRect(QRect(0, 0, width - extra, 10000), Qt.TextWordWrap, text).height() + 2
             lab.setFixedSize(width - extra + 12, h)
-            lab.setStyleSheet("background: transparent;")
             inner.addWidget(lab)
             height += h + inner.spacing()
         self.frame.setFixedSize(width, height + 2)
         self.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Fixed)
         lay.addWidget(self.frame, 0, align)
-        self.mine = mine
         self.set_kind(kind)
         if parts:
             self.ko.setTextFormat(Qt.RichText)
             self.set_done(0)
 
     def set_kind(self, kind):
+        if kind == "system":
+            self.frame.setStyleSheet("QFrame#Bubble { background: transparent; border: none; }")
+            return
         bg, edge = ((C["ok_soft"], C["ok"]) if kind == "ok" else (C["line"], C["line"]) if kind == "skip"
-                    else (C["bg"], C["line"]) if kind == "system"
-                    else (C["primary"], C["primary_deep"]) if self.mine else (C["surface_alt"], C["line"]))
-        style = "dashed" if kind == "system" else "solid"
-        self.frame.setStyleSheet(f"QFrame#Bubble {{ background: {bg}; border: 2px {style} {edge};"
-                                 f" border-radius: 18px; }}")
+                    else (C["primary"], C["primary_deep"]) if self.mine else (C["surface"], C["line"]))
+        self.frame.setStyleSheet(f"QFrame#Bubble {{ background: {bg}; border: 2px solid {edge}; border-radius: 20px; }}")
 
     def set_done(self, n, current=True):
-        """n parts are signed (black); the next one is underlined while current."""
-        import html
         self.done = n
-        out = []
-        for i, p in enumerate(self.parts):
-            colour = C["ink"] if i < n else self.PENDING
-            deco = "text-decoration: underline;" if current and i == n else ""
-            out.append(f'<span style="color:{colour};{deco}">{html.escape(p["ko"])}</span>')
-        self.ko.setText(" ".join(out))
+        self.ko.setText(parts_html(self.parts, n, current))
 
     def part_texts(self):
         """[(text, signed?)] for tests and screen readers."""
         return [(p["ko"], i < self.done) for i, p in enumerate(self.parts or [])]
 
 
-class ChatCard(Card):
-    """Bonus stage, right column: the conversation so far (newest at the bottom)."""
+class TeachCard(QWidget):
+    """Bonus stage, a system step: the video that teaches a new word (or "Video coming soon" until it exists)."""
+
+    def __init__(self, sign):
+        super().__init__()
+        info = NEW_SIGNS.get(sign) or {"ko": WORD_BY_KEY[sign]["ko"], "en": WORD_BY_KEY[sign]["label"]}
+        lay = QVBoxLayout(self)
+        lay.setContentsMargins(0, 0, 0, 0)
+        lay.setSpacing(6)
+        lay.addWidget(label(f"새 단어 · New word:  {info['ko']}  ({info['en']})", 15, 700, "ink"), 0, Qt.AlignHCenter)
+        self.video = VideoView()
+        self.video.setFixedSize(440, 248)
+        self.video.setAccessibleName(f"Video that teaches {info['en']}")
+        lay.addWidget(self.video, 0, Qt.AlignHCenter)
+        source = label(VIDEO_SOURCE, 12, 500, "muted", True)
+        source.setFixedWidth(440)
+        lay.addWidget(source, 0, Qt.AlignHCenter)
+        self.player = None
+        path = info.get("video")
+        if path and os.path.exists(os.path.join(ROOT, path)):
+            from PySide6.QtMultimedia import QMediaPlayer, QVideoSink
+            self.player, self.sink = QMediaPlayer(self), QVideoSink(self)
+            self.player.setVideoOutput(self.sink)
+            self.sink.videoFrameChanged.connect(lambda f: f.isValid() and self.video.set_frame(f.toImage()))
+            self.player.setLoops(QMediaPlayer.Infinite)
+            self.player.setSource(QUrl.fromLocalFile(os.path.join(ROOT, path)))
+            self.player.play()
+        self.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Fixed)
+
+    def stop(self):
+        if self.player is not None:
+            self.player.stop()
+
+
+class Holder(QWidget):
+    """A place the shared camera widget can live in (what MainWindow._show_page expects: a .body layout)."""
+
+    def __init__(self, horizontal=False):
+        super().__init__()
+        self.body = QHBoxLayout(self) if horizontal else QVBoxLayout(self)
+        self.body.setContentsMargins(0, 0, 0, 0)
+        self.body.setSpacing(10)
+
+
+class CameraTurn(QFrame):
+    """The user's turn, as a big bubble on the right: the line to sign (grey parts turn black), the camera and the
+    coach. When the line is over it is replaced by a normal ChatBubble."""
+
+    def __init__(self, who, line):
+        super().__init__()
+        self.parts, self.done, self.en = line["parts"], 0, line["en"]
+        self.setObjectName("Turn")
+        self.setStyleSheet(f"QFrame#Turn {{ background: {C['primary']}; border: 2px solid {C['primary_deep']};"
+                           f" border-radius: 24px; }}")
+        self.setFixedWidth(760)
+        lay = QVBoxLayout(self)
+        lay.setContentsMargins(16, 12, 16, 14)
+        lay.setSpacing(4)
+        self.ko = label("", 22, 800, "ink")
+        self.ko.setTextFormat(Qt.RichText)
+        lay.addWidget(self.ko)
+        lay.addWidget(label(line["en"], 14, 600, "on_primary"))
+        self.holder = Holder(horizontal=True)
+        lay.addSpacing(6)
+        lay.addWidget(self.holder)
+        self.set_done(0)
+
+    CAMERA_H = 250
+
+    def attach(self, camera, coach):
+        camera.setMinimumHeight(self.CAMERA_H)                 # the whole turn fits the window (restored on close)
+        self.holder.setFixedHeight(self.CAMERA_H)
+        self.holder.body.addWidget(camera)
+        self.holder.body.addWidget(coach)
+        camera.show()
+        coach.show()
+
+    def set_done(self, n, current=True):
+        self.done = n
+        self.ko.setText(parts_html(self.parts, n, current, pending="#8A6400"))
+
+    def part_texts(self):
+        return [(p["ko"], i < self.done) for i, p in enumerate(self.parts)]
+
+
+class ChatFeed(QScrollArea):
+    """Bonus stage: one chat column. New rows go at the bottom and the view follows, so older lines move up."""
+
+    WIDTH = 860
 
     def __init__(self):
-        super().__init__(pad=22)
-        self.setFixedWidth(440)
-        self.body.setSpacing(8)
-        self.heading = label("", 13, 700, "muted")
-        self.body.addWidget(self.heading)
-        self.scroll = QScrollArea()
-        self.scroll.setWidgetResizable(True)
-        self.scroll.setFrameShape(QFrame.NoFrame)
-        self.scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
-        self.scroll.setStyleSheet("QScrollArea, QScrollArea > QWidget > QWidget { background: transparent; }")
+        super().__init__()
+        self.setWidgetResizable(True)
+        self.setFrameShape(QFrame.NoFrame)
+        self.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        self.setStyleSheet("QScrollArea, QScrollArea > QWidget > QWidget { background: transparent; }")
         inner = QWidget()
-        self.lines = QVBoxLayout(inner)
-        self.lines.setContentsMargins(0, 0, 6, 0)
-        self.lines.setSpacing(12)
+        outer = QHBoxLayout(inner)
+        outer.setContentsMargins(0, 0, 0, 0)
+        col = QWidget()
+        col.setMaximumWidth(self.WIDTH)
+        outer.addStretch(1)
+        outer.addWidget(col, 100)
+        outer.addStretch(1)
+        self.lines = QVBoxLayout(col)
+        self.lines.setContentsMargins(8, 8, 8, 24)
+        self.lines.setSpacing(16)
         self.lines.setSizeConstraint(QLayout.SetMinimumSize)      # grow past the view (then scroll), never squeeze
         self.lines.addStretch(1)
-        self.scroll.setWidget(inner)
-        self.body.addWidget(self.scroll, 1)
+        self.setWidget(inner)
+        self.partner, self.user = "", ""
+        self.verticalScrollBar().rangeChanged.connect(lambda _lo, hi: self.verticalScrollBar().setValue(hi))
 
-    def clear(self, partner):
-        self.heading.setText(f"CONVERSATION WITH {partner.upper()}")
+    def clear(self, partner, user):
+        self.partner, self.user = partner, user
         while self.lines.count() > 1:
             item = self.lines.takeAt(1)
-            if item.widget():
-                item.widget().deleteLater()
+            w = item.widget()
+            if w:
+                for t in w.findChildren(TeachCard):
+                    t.stop()
+                w.deleteLater()
+
+    def _row(self, content, side):
+        """side: "left" (partner avatar), "right" (user avatar) or "center"."""
+        row = QWidget()
+        h = QHBoxLayout(row)
+        h.setContentsMargins(0, 0, 0, 0)
+        h.setSpacing(10)
+        if side == "left":
+            h.addWidget(Avatar("partner", 52, self.partner), 0, Qt.AlignTop)
+            h.addWidget(content, 0, Qt.AlignTop)
+            h.addStretch(1)
+        elif side == "right":
+            h.addStretch(1)
+            h.addWidget(content, 0, Qt.AlignTop)
+            h.addWidget(Avatar("user", 52, self.user), 0, Qt.AlignTop)
+        else:
+            h.addStretch(1)
+            h.addWidget(content)
+            h.addStretch(1)
+        row.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Fixed)
+        self.lines.addWidget(row)
+        return row
 
     def add(self, who, ko, en="", mine=False, kind=None, parts=None):
-        bubble = ChatBubble(who, ko, en, mine, kind, parts)
-        self.lines.addWidget(bubble)
-        bar = self.scroll.verticalScrollBar()
-        QTimer.singleShot(0, lambda: bar.setValue(bar.maximum()))
+        bubble = ChatBubble("" if kind == "system" else who, ko, en, mine, kind, parts)
+        self._row(bubble, "center" if kind == "system" else "right" if mine else "left")
+        return bubble
+
+    def add_teach(self, sign):
+        card = TeachCard(sign)
+        self._row(card, "center")
+        return card
+
+    def open_turn(self, line):
+        turn = CameraTurn(self.user, line)
+        turn.row = self._row(turn, "right")
+        return turn
+
+    def close_turn(self, turn, kind):
+        """Swap the camera bubble for a normal bubble (all parts black when kind is "ok"). Returns the bubble."""
+        index = self.lines.indexOf(turn.row)
+        bubble = ChatBubble("", " ".join(p["ko"] for p in turn.parts), turn.en, True, kind, turn.parts)
+        bubble.set_done(turn.done, current=False)
+        turn.row.hide()
+        self.lines.removeWidget(turn.row)
+        row = QWidget()
+        h = QHBoxLayout(row)
+        h.setContentsMargins(0, 0, 0, 0)
+        h.setSpacing(10)
+        h.addStretch(1)
+        h.addWidget(bubble, 0, Qt.AlignTop)
+        h.addWidget(Avatar("user", 52, self.user), 0, Qt.AlignTop)
+        row.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Fixed)
+        self.lines.insertWidget(index, row)
+        turn.row.deleteLater()
         return bubble
 
 
-class DialogueCoach(CoachBar):
-    """Bonus stage, under the camera: the CoachBar with "LINE n OF m" and a "Skip this line" button."""
+class DialogueCoach(QFrame):
+    """Bonus stage, beside the camera in the user's bubble: what to do now (a narrow, white column).
+    Same calls as the word page's CoachBar: show_prepare_line, show_ready_line, show_result."""
+
+    WIDTH = 330
 
     def __init__(self, on_skip_line):
-        super().__init__(on_skip_line, lambda: None)
-        self.total = 1
-        self.skip_btn.setText("Skip this line")
-        self.skip_btn.setIcon(icons.icon("skip-forward", C["ink"], 20))
-        self.skip_btn.setToolTip("Go on to the next line without answering")
+        super().__init__()
+        self.round, self.total = 1, 1
+        self.setObjectName("Coach")
+        self.setStyleSheet(f"QFrame#Coach {{ background: {C['surface']}; border-radius: 18px; }}")
+        self.setFixedWidth(self.WIDTH)
+        col = QVBoxLayout(self)
+        col.setContentsMargins(16, 14, 16, 14)
+        col.setSpacing(4)
+        top = QHBoxLayout()
+        top.setSpacing(10)
+        self.badge = IconBadge(44)
+        top.addWidget(self.badge)
+        self.count = label("", 24, 800, "on_primary", align=Qt.AlignCenter)        # countdown circle
+        self.count.setFixedSize(44, 44)
+        self.count.setStyleSheet(f"background: {C['primary']}; color: {C['on_primary']}; border-radius: 22px;"
+                                 f" border: 2px solid {C['primary_deep']};")
+        top.addWidget(self.count)
+        self.kicker = label("", 12, 700, "muted", True)
+        top.addWidget(self.kicker, 1)
+        col.addLayout(top)
+        col.addSpacing(4)
+        self.title = label("", 19, 800, "ink", True)
+        col.addWidget(self.title)
+        self.text = label("", 14, 500, "ink", True)
+        col.addWidget(self.text)
+        self.detail = label("", 13, 500, "muted", True)
+        col.addWidget(self.detail)
+        col.addStretch(1)
+        self.skip_btn = button("Skip this line", "secondary", "skip-forward", "Go on to the next line without answering")
+        self.skip_btn.clicked.connect(on_skip_line)
+        col.addWidget(self.skip_btn, 0, Qt.AlignLeft)
 
     def _kicker(self, step):
         return f"LINE {min(self.round, self.total)} OF {self.total} · {step}"
 
+    def _set(self, kicker, title, text, detail="", badge=None, count=None, buttons=()):
+        self.kicker.setText(kicker)
+        self.title.setText(title)
+        self.text.setText(text)
+        self.text.setVisible(bool(text))
+        self.detail.setText(detail)
+        self.detail.setVisible(bool(detail))
+        if badge:
+            self.badge.set(*badge)
+        self.badge.setVisible(count is None)
+        self.count.setVisible(count is not None)
+        if count is not None:
+            self.count.setText(str(count))
+        if "skip" not in buttons and self.skip_btn.hasFocus():
+            self.window().setFocus()
+        self.skip_btn.setVisible("skip" in buttons)
+
+    def show_result(self, kind, title, text, detail="", buttons=()):
+        icon_name, color, bg = RESULT_STYLE[kind]
+        self._set(self._kicker("RESULT"), title, text, detail, badge=(icon_name, color, bg), buttons=buttons)
+
     def show_prepare_line(self, seconds):
-        self._set(self._kicker("GET READY"), "Get ready to sign",
-                  "Read the conversation on the right. Sign your grey line in KSL when the count ends.", count=seconds)
+        self._set(self._kicker("GET READY"), "Get ready to sign", "Sign the grey words when the count ends.",
+                  count=seconds)
 
     def show_ready_line(self, sign=None, step=1, steps=1):
-        """Your turn: sign the underlined (grey) word of your line. A new word without data gets its own text."""
-        which = f"word {step} of {steps}: " if steps > 1 else ""
+        """Your turn: sign the underlined grey word. A new word without a recogniser gets its own text."""
+        which = f"Word {step} of {steps}. " if steps > 1 else ""
         if sign in NEW_SIGNS:
             w = NEW_SIGNS[sign]
-            self._set(self._kicker("NEW WORD"), f"New word: “{w['ko']}” ({w['en']})",
-                      f"Sign {which}“{w['ko']}”, then pause for a moment.",
-                      "There is no answer video for this word yet, so any clear movement counts for now.",
+            self._set(self._kicker("NEW WORD"), f"Sign “{w['ko']}”",
+                      f"{which}Copy the movement from the video above, then pause.",
+                      "No recogniser for this word yet: any clear movement counts.",
                       badge=("star", C["almost"], C["almost_soft"]), buttons=("skip",))
             return
-        self._set(self._kicker("YOUR TURN"), "Sign your line in KSL",
-                  f"Sign {which}the underlined grey word on the right. It turns black when it is right.",
+        self._set(self._kicker("YOUR TURN"), f"Sign “{sign_ko(sign)}”" if sign else "Sign your line",
+                  f"{which}The grey word turns black when it is right.",
                   badge=("hand", C["almost"], C["almost_soft"]), buttons=("skip",))
 
 
 class BonusPage(QWidget):
-    """Bonus stage: camera + coach on the left, the conversation on the right."""
+    """Bonus stage: a chat with Monolingo. The camera appears inside the user's bubble whenever a sign is needed."""
 
     def __init__(self, on_home, on_skip_line):
         super().__init__()
@@ -1621,26 +1889,42 @@ class BonusPage(QWidget):
         top.addWidget(home)
         top.addSpacing(SHADOW)
         lay.addLayout(top)
-        content = QHBoxLayout()
-        content.setSpacing(8)
-        left = QVBoxLayout()
-        left.setSpacing(0)
-        self.cam_card = Card(pad=0)
-        self.cam_card.body.setContentsMargins(SHADOW + 10, SHADOW + 8, SHADOW + 10, SHADOW + 12)
-        left.addWidget(self.cam_card, 1)
+        self.chat = ChatFeed()
+        lay.addWidget(self.chat, 1)
         self.coach = DialogueCoach(on_skip_line)
-        left.addWidget(self.coach)
-        content.addLayout(left, 1)
-        self.chat = ChatCard()
-        content.addWidget(self.chat)
-        lay.addLayout(content, 1)
+        self.parking = Holder()                 # camera + coach between turns (hidden)
+        self.parking.hide()
+        lay.addWidget(self.parking)
+        self.parking.body.addWidget(self.coach)
+        self.turn = None
+
+    @property
+    def cam_card(self):
+        """Where MainWindow puts the camera on this page: the open turn, else the hidden parking spot."""
+        return self.turn.holder if self.turn is not None else self.parking
 
     def start(self, name, script):
         n = sum(line["who"] == "user" for line in script["lines"])
         self.title.setText(f"Bonus stage · Talk with {script['partner']}")
         self.coach.total = n
         self.stars.set_total(n)
-        self.chat.clear(script["partner"])
+        self.turn = None
+        self.parking.body.addWidget(self.coach)        # never inside a row that clear() deletes
+        self.chat.clear(script["partner"], name)
+
+    def open_turn(self, line, camera):
+        self.turn = self.chat.open_turn(line)
+        self.turn.attach(camera, self.coach)
+        return self.turn
+
+    def close_turn(self, camera, kind):
+        if self.turn is None:
+            return None
+        turn, self.turn = self.turn, None
+        camera.setMinimumHeight(CAMERA_MIN_H)
+        self.parking.body.addWidget(camera)
+        self.parking.body.addWidget(self.coach)
+        return self.chat.close_turn(turn, kind)
 
 
 # ---------------------------------------------------------------- settings dialog
@@ -1892,6 +2176,8 @@ class MainWindow(QWidget):
     def _show_page(self, name):
         page = {"home": self.home, "word": self.word_page, "bonus": self.bonus_page}[name]
         card = {"home": self.home_cam, "word": self.word_page.cam_card, "bonus": self.bonus_page.cam_card}[name]
+        if name != "bonus":
+            self.camera.setMinimumHeight(CAMERA_MIN_H)
         if self.camera.parent() is not card:
             card.body.addWidget(self.camera)
         self.bonus_btn.setVisible(name == "home")            # only from the main screen
@@ -1956,6 +2242,10 @@ class MainWindow(QWidget):
         """Back to the main screen with nothing picked (Skip practice, Back to main, Esc)."""
         if self.target is None and self.pages.currentWidget() is self.home:
             return
+        if self.bonus_page.turn is not None:
+            self.bonus_page.close_turn(self.camera, "skip")
+        for card in self.bonus_page.chat.findChildren(TeachCard):
+            card.stop()
         self.bonus = None
         self.camera.answer_hidden = False
         self._restart()
@@ -2160,6 +2450,8 @@ class MainWindow(QWidget):
             line = lines[b["i"]]
             if line["who"] == "system":
                 self.bonus_page.chat.add("", line["ko"], line["en"], kind="system")
+                if line.get("teach"):
+                    self.bonus_page.chat.add_teach(line["teach"])
             else:
                 self.bonus_page.chat.add(b["script"]["partner"], line["ko"], line["en"])
             b["i"] += 1
@@ -2168,7 +2460,7 @@ class MainWindow(QWidget):
             return
         line = lines[b["i"]]
         b["part"] = 0
-        b["bubble"] = self.bonus_page.chat.add(b["name"], line["ko"], line["en"], mine=True, parts=line["parts"])
+        b["bubble"] = self.bonus_page.open_turn(line, self.camera)      # the camera appears in the user's bubble
         self.bonus_page.coach.round = b["answered"] + 1
         self._bonus_part()
 
@@ -2192,6 +2484,11 @@ class MainWindow(QWidget):
         """After a user line: on to the next line (or the end)."""
         if gen != self.gen or self.bonus is None or not self.on_bonus_page():
             return
+        turn = self.bonus_page.turn
+        if turn is not None:
+            if turn.done < len(turn.parts):       # a late timer while the line is not finished: ignore it
+                return
+            self.bonus["bubble"] = self.bonus_page.close_turn(self.camera, "ok")
         self.bonus["i"] += 1
         self._bonus_line()
 
@@ -2207,7 +2504,7 @@ class MainWindow(QWidget):
             return
         b = self.bonus
         b["bubble"].set_done(b["part"], current=False)
-        b["bubble"].set_kind("skip")
+        b["bubble"] = self.bonus_page.close_turn(self.camera, "skip")
         self.gen += 1                              # drop whatever the old line still had in flight
         self.engine.request("reset", self.gen)
         self._bonus_next(self.gen)
@@ -2262,7 +2559,6 @@ class MainWindow(QWidget):
                 QTimer.singleShot(NEXT_PART_MS, lambda gen=self.gen: self._bonus_next_part(gen))
             else:
                 b["bubble"].set_done(done, current=False)
-                b["bubble"].set_kind("ok")
                 b["answered"] += 1
                 self.bonus_page.stars.set(b["answered"])
                 coach.show_result("ok", "Correct!", f"You signed “{line['ko']}”.")

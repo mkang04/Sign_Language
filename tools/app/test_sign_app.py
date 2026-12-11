@@ -235,6 +235,8 @@ class BonusStageTests(unittest.TestCase):
         self.assertEqual(b['answered'], 2)
         win._bonus_next(win.gen)
         self.assertEqual(self.requested(win)[-1], ('start_ksl', (win.gen, 'no')))
+        win._bonus_next(win.gen)                       # a late timer while the line is unfinished: ignored
+        self.assertEqual(self.requested(win)[-1][1][1], 'no')
         win.skip_line()                                                                # stage is not ksl yet
         self.assertEqual(self.requested(win)[-1][1][1], 'no')
         win.on_step(ksl(win, 'ksl_started', 'x'))
@@ -244,6 +246,7 @@ class BonusStageTests(unittest.TestCase):
     def test_last_answer_celebrates_then_goes_home(self):
         win = self.make_window([w['word'] for w in ui.WORDS])
         self.start(win)
+        win.on_step(ksl(win, 'matched', 'hello', state='success'))                      # finish the open line
         win.bonus['i'] = len(win.bonus['script']['lines']) - 2
         with patch.object(ui, 'Celebration') as party:
             party.return_value.exec.return_value = ui.QDialog.Accepted
