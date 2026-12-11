@@ -3,7 +3,9 @@
 Run: .venv/Scripts/python.exe -m unittest tools.app.test_sign_app
 """
 
+import json
 import os
+import tempfile
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 import unittest
@@ -33,19 +35,16 @@ class FakeEngine(QObject):
         self.request, self.start, self.stop = Mock(), Mock(), Mock()
 
 
-class FakeUsagePage(QWidget):
-    def __init__(self, *args):
-        super().__init__()
-        self.video, self.set_word = Mock(), Mock()
-
-
 class HomeRecognitionTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.app = QApplication.instance() or QApplication([])
 
     def setUp(self):
-        for name, value, owner in [('Engine', FakeEngine, engine), ('UsagePage', FakeUsagePage, ui)]:
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.progress_path = os.path.join(tmp.name, 'progress.json')     # never the real data/app_progress.json
+        for name, value, owner in [('Engine', FakeEngine, engine), ('PROGRESS', self.progress_path, ui)]:
             patcher = patch.object(owner, name, value)
             patcher.start()
             self.addCleanup(patcher.stop)
@@ -152,6 +151,116 @@ class HomeRecognitionTests(unittest.TestCase):
         self.assertTrue(self.win.engine.active)
         self.assertIsNone(self.win.settings_dialog)
         self.win.engine.request.assert_called_once_with('reset', 1)
+
+
+def ksl(win, event, label, state='ksl', **extra):
+    return dict(gen=win.gen, event=event, state=state, target={'label': label}, guide=None, feedback=None,
+                remaining_seconds=0, prediction={'recognized': True, 'language': 'ksl', 'label': label}) | extra
+
+
+class BonusStageTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.app = QApplication.instance() or QApplication([])
+
+    def make_window(self, done):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.path = os.path.join(tmp.name, 'progress.json')
+        with open(self.path, 'w', encoding='utf-8') as f:
+            json.dump({'done': done, 'name': ''}, f)
+        for name, value, owner in [('Engine', FakeEngine, engine), ('PROGRESS', self.path, ui)]:
+            patcher = patch.object(owner, name, value)
+            patcher.start()
+            self.addCleanup(patcher.stop)
+        win = ui.MainWindow()
+        self.addCleanup(win.close)
+        win.on_pipeline_ready(None)
+        return win
+
+    def start(self, win, name='Mihyun'):
+        def answer():
+            win.popup.edit.setText(name)
+            win.popup.accept()
+        QTimer.singleShot(0, answer)
+        win.start_bonus()
+
+    def requested(self, win):
+        return [c.args for c in win.engine.request.call_args_list if c.args[0] == 'start_ksl']
+
+    def test_locked_until_every_word_is_done(self):
+        win = self.make_window(['hello', 'no', 'what', 'yes'])
+        self.assertFalse(win.bonus_unlocked())
+        self.assertFalse(win.bonus_btn.unlocked)
+        self.assertEqual(win.bonus_btn.text(), 'Bonus 4/5')
+        with patch.object(ui, 'NameDialog') as dialog:
+            win.start_bonus()
+            dialog.assert_not_called()
+        self.assertTrue(win.cards['hello'].done and not win.cards['you'].done)
+
+    def test_finishing_the_last_word_unlocks_and_saves(self):
+        win = self.make_window(['hello', 'no', 'what', 'yes'])
+        win.select_word('you')
+        win._count(True, word_done=True)
+        self.assertTrue(win.bonus_new and win.bonus_unlocked())
+        self.assertTrue(win.bonus_btn.unlocked)
+        with open(self.path, encoding='utf-8') as f:
+            self.assertEqual(sorted(json.load(f)['done']), sorted(w['word'] for w in ui.WORDS))
+        win.reset_progress()
+        self.assertFalse(win.bonus_unlocked() or win.cards['you'].done)
+
+    def test_dialogue_wrong_answer_repeats_the_line_then_goes_on(self):
+        win = self.make_window([w['word'] for w in ui.WORDS])
+        self.start(win)
+        self.assertTrue(win.on_bonus_page())
+        self.assertEqual(win.progress['name'], 'Mihyun')
+        script = win.bonus['script']
+        first = script['lines'][0]['answer']
+        self.assertEqual(self.requested(win), [('start_ksl', (win.gen, first))])
+        self.assertTrue(win.camera.answer_hidden)
+        win.camera.ready, win.camera.status = True, {'hands': True}
+        self.assertNotIn(ui.WORD_BY_KEY[first]['ko'], win.camera._pill_text()[0])     # the answer stays hidden
+        wrong = next(w['word'] for w in ui.WORDS if w['word'] != first)
+        win.on_step(ksl(win, 'mismatched', wrong))
+        win.on_step(ksl(win, 'mismatched', wrong))
+        self.assertEqual(win.bonus['i'], 0)
+        self.assertIn('Hint', win.bonus_page.coach.detail.text())                     # after two misses
+        win.on_step(ksl(win, 'matched', first, state='success'))
+        self.assertFalse(win.engine.active)                                            # nothing counts in between
+        win._bonus_next(win.gen)
+        self.assertEqual(win.bonus['i'], 1)
+        self.assertEqual(self.requested(win)[-1], ('start_ksl', (win.gen, script['lines'][1]['answer'])))
+        self.assertTrue(win.engine.active)
+        win.skip_line()                                                                # stage is not ksl yet
+        self.assertEqual(win.bonus['i'], 1)
+        win.on_step(ksl(win, 'ksl_started', 'x'))
+        win.skip_line()
+        self.assertEqual(win.bonus['i'], 2)
+
+    def test_last_answer_celebrates_then_goes_home(self):
+        win = self.make_window([w['word'] for w in ui.WORDS])
+        self.start(win)
+        win.bonus['i'] = len(win.bonus['script']['lines']) - 1
+        with patch.object(ui, 'Celebration') as party:
+            party.return_value.exec.return_value = ui.QDialog.Accepted
+            win._bonus_next(win.gen)
+            win._bonus_celebrate(win.gen)
+            party.assert_called_once()
+        self.assertIs(win.pages.currentWidget(), win.home)
+        self.assertIsNone(win.bonus)
+        self.assertFalse(win.camera.answer_hidden)
+
+    def test_script_fills_names_and_checks_answers(self):
+        script = ui.load_bonus_script('Mina')
+        texts = ' '.join(line['text'] for line in script['lines'])
+        self.assertNotIn('{', texts)
+        self.assertNotIn('네 이름이 Mina야', texts)            # the "is your name ...?" line never uses the real name
+        with tempfile.TemporaryDirectory() as tmp:
+            bad = os.path.join(tmp, 'bad.json')
+            with open(bad, 'w', encoding='utf-8') as f:
+                json.dump({'lines': [{'text': 'hi', 'answer': 'apple'}]}, f)
+            with self.assertRaises(ValueError):
+                ui.load_bonus_script('A', bad)
 
 
 if __name__ == '__main__':

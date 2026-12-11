@@ -12,6 +12,13 @@ recognize_dtw와 같은 특징(sequence: 어깨 중심 / 어깨너비 단위)으
     hand_shape    손가락 관절 10개 중 가장 많이 다른 관절의 평균 각도 차이 >= SHAPE_DEG      -> 손 모양
                   (범위 = 경로 위 손목 위치의 가로세로 폭 대각선, c = SIZE_PAD 어깨너비)
 
+얼굴 네모 단어 (FACE_BOX_WORDS, 지금은 yes = 맞다): 손 위치를 too_low / too_high 대신 얼굴 네모로 판정한다.
+    네모      가로 = 양쪽 귀 사이, 세로 = 코 ~ 턱 (face_anchors, 구간 전체의 중앙값: 손이 얼굴을 가린 프레임 대비)
+    out_of_box  그 수어에 쓰는 손의 검지 끝(손 점 8번)이 네모 안에 들어온 프레임이 BOX_MIN_FRAMES 미만 -> 얼굴 앞으로
+    맞다는 검지 끝이 턱에 닿고 손목은 턱 아래에 있다 (정답 5명 모두 검지 끝은 매 프레임, 손목은 0프레임).
+    손 점 아무거나로 하면 손을 코 위로 올려도 손가락 마디가 걸쳐서 통과해 버린다.
+    코·턱·귀가 안 잡혀 네모를 못 만들면 원래 높이 검사(too_low / too_high)를 쓴다.
+
 hand_shape는 참고용(blocking=False): 웹캠과 정답 영상의 손가락 검출 차이가 커서 정답 영상도 자주 걸린다.
 나머지가 하나라도 있으면 passed=False. 손 방향·이동 경로 길이는 같은 이유로 쓰지 않는다.
 
@@ -20,7 +27,8 @@ hand_shape는 참고용(blocking=False): 웹캠과 정답 영상의 손가락 �
 
     from sign_feedback import check
     check(DTWRecognizer(), record, "what")   # -> {"passed", "issues": [{"code", "hand", "value", "blocking"}],
-                                             #     "template"}  또는 None (어깨가 안 보여 비교 불가)
+                                             #     "template", "box"}  또는 None (어깨가 안 보여 비교 불가)
+                                             # box = 얼굴 네모 [x0, y0, x1, y1] px (얼굴 네모 단어가 아니면 None)
 """
 import math
 
@@ -30,6 +38,7 @@ try:
     from . import recognize_dtw as rd
 except ImportError:
     import recognize_dtw as rd
+from face_anchors import mediapipe_anchors      # recognize_dtw puts tools/ on sys.path
 
 MISS_MAX = 0.3
 EXTRA_MAX = 0.5
@@ -38,7 +47,11 @@ SMALL_LOG, BIG_LOG = -0.3, 1.5
 SIZE_PAD = 0.1
 SHAPE_DEG = 60.0
 USED_MIN = 0.5          # 정답 템플릿에서 이 비율 이상 보이는 손 = 그 수어에 쓰는 손
-ORDER = ("hand_missing", "extra_hand", "too_low", "too_high", "too_small", "too_big", "hand_shape")
+FACE_BOX_WORDS = ("yes",)      # 손 위치를 얼굴 네모(코~턱 x 양쪽 귀)로 판정하는 단어
+BOX_MIN_FRAMES = 2              # 이 프레임 수 이상 손이 네모 안에 있어야 OK (한 프레임짜리 검출 튐은 무시)
+BOX_ANCHORS = ("nose", "chin", "ear_left", "ear_right")
+INDEX_TIP = 8                   # 손 21점 중 검지 끝 (MediaPipe와 OpenPose 번호가 같다)
+ORDER = ("hand_missing", "extra_hand", "out_of_box", "too_low", "too_high", "too_small", "too_big", "hand_shape")
 HANDS = ("left", "right")
 KO_HAND = {"left": "왼손", "right": "오른손"}
 
@@ -115,6 +128,53 @@ def issues(measures):
             for code, hand, value in found]
 
 
+def _anchors(frame):
+    """face_anchors가 없는 예전 기록은 MediaPipe pose/face에서 다시 만든다."""
+    anchors = frame.get("face_anchors")
+    if anchors is None and frame.get("pose") and frame.get("face"):
+        anchors = mediapipe_anchors(frame["pose"], frame["face"])
+    return anchors or {}
+
+
+def face_box(record):
+    """얼굴 네모 [x0, y0, x1, y1] (px): 가로 = 양쪽 귀 사이, 세로 = 코 ~ 턱. 점이 하나라도 없으면 None."""
+    found = {name: [] for name in BOX_ANCHORS}
+    for frame in record["frames"]:
+        anchors = _anchors(frame)
+        for name in BOX_ANCHORS:
+            if anchors.get(name):
+                found[name].append(anchors[name][:2])
+    if not all(found.values()):
+        return None
+    mid = {name: np.median(np.array(points, float), axis=0) for name, points in found.items()}
+    x0, x1 = sorted((mid["ear_left"][0], mid["ear_right"][0]))      # 좌우 반전된 영상이어도 같은 네모
+    y0, y1 = sorted((mid["nose"][1], mid["chin"][1]))
+    return [round(float(v), 1) for v in (x0, y0, x1, y1)]
+
+
+def frames_in_box(record, box, hand):
+    """손(left/right)의 검지 끝이 네모 안에 들어온 프레임 수."""
+    x0, y0, x1, y1 = box
+    count = 0
+    for frame in record["frames"]:
+        points = frame.get(f"{hand}_hand") or []
+        tip = points[INDEX_TIP] if len(points) > INDEX_TIP else None
+        count += bool(tip and x0 <= tip[0] <= x1 and y0 <= tip[1] <= y1)
+    return count
+
+
+def box_issues(found, measures, record, box):
+    """얼굴 네모 단어: 높이 항목(too_low / too_high)을 네모 판정(out_of_box)으로 바꾼다."""
+    found = [i for i in found if i["code"] not in ("too_low", "too_high")]
+    missing = {i["hand"] for i in found if i["code"] == "hand_missing"}
+    for hand, m in measures.items():
+        if m["used"] and hand not in missing:
+            inside = frames_in_box(record, box, hand)
+            if inside < BOX_MIN_FRAMES:
+                found.append({"code": "out_of_box", "hand": hand, "value": float(inside), "blocking": True})
+    return sorted(found, key=lambda i: (ORDER.index(i["code"]), HANDS.index(i["hand"])))
+
+
 def check(recognizer, record, target):
     """record: keypoints.py 형식의 동작 구간 (반전되지 않은 영상, 사람의 오른손 = right_hand).
     target의 정답 템플릿 중 DTW로 가장 가까운 것과 비교한다. 어깨가 없어 비교할 수 없으면 None."""
@@ -127,8 +187,12 @@ def check(recognizer, record, target):
         raise ValueError(f"정답 템플릿이 없는 단어입니다: {target}")
     weights = recognizer.weights[target]
     best = min(templates, key=lambda t: rd.dtw(rd.frame_costs(t["seq"], seq, weights)))
-    found = issues(measure(best["seq"], seq, weights))
-    return {"passed": not any(i["blocking"] for i in found), "issues": found, "template": best["name"]}
+    measures = measure(best["seq"], seq, weights)
+    found = issues(measures)
+    box = face_box(record) if target in FACE_BOX_WORDS else None
+    if box is not None:
+        found = box_issues(found, measures, record, box)
+    return {"passed": not any(i["blocking"] for i in found), "issues": found, "template": best["name"], "box": box}
 
 
 def message_ko(issue):
@@ -138,6 +202,7 @@ def message_ko(issue):
     return {
         "hand_missing": f"{hand}이 화면에 보이도록 올려 주세요.",
         "extra_hand": f"이 수어는 {other}만 써요. {hand}은 내려 주세요.",
+        "out_of_box": f"{hand}을 얼굴 앞, 코와 턱 사이로 가져와 주세요.",
         "too_low": f"{hand}을 조금 더 높여 주세요.",
         "too_high": f"{hand}을 조금 더 낮춰 주세요.",
         "too_small": "동작을 조금 더 크게 해 주세요.",

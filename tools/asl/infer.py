@@ -4,17 +4,18 @@
     keypoints.extract_keypoints  (MediaPipe Holistic, 고정 설정)
     -> segment()                 원본 영상에서 수어 구간만 잘라냄 (trimmed=True면 건너뜀)
     -> preprocess.preprocess     (T=32, F=104, 어깨 기준 정규화)
-    -> models/en_v1/model.pt의 신경망 앙상블 (softmax 평균)
+    -> models/en_v2/model.pt의 신경망 앙상블 (softmax 평균)
 
     from infer import Recognizer
-    rec = Recognizer()                                  # models/en_v1
+    rec = Recognizer()                                  # models/en_v2
     rec.predict_video("clip.mp4")                       # 원본 영상: 수어 구간을 자동으로 잘라냄
     rec.predict_video("clip_trimmed.mp4", trimmed=True) # 이미 수어 구간만 잘린 영상
     rec.predict_keypoints(kp)                           # keypoints.extract_keypoints 결과 / 키포인트 JSON의 dict
     -> {"id": 4, "label": "you", "asl": "YOU", "confidence": 0.71, "recognized": True,
         "probs": {"hello": .., ...}, "segment": [start, end] (입력 프레임 기준, 0부터, 끝 포함)}
 
-    id / asl은 models/en_v1/class_map.json에서 읽으므로, 팀에서 표현 id를 바꾸면 그 파일만 고치면 된다.
+    none (거절)으로 판단되면 recognized False, reason "background_closer" (손 올리기 / 내리기 같은 준비·마무리 동작).
+    id / asl은 models/en_v2/class_map.json에서 읽으므로, 팀에서 표현 id를 바꾸면 그 파일만 고치면 된다.
     recognized = confidence >= threshold; 기준 미만이면 답을 "인식 불가"로 보여줘야 한다.
     THRESHOLD는 임시값이다 (아래 참고): 실제 웹캠 테스트로 조정할 것.
 
@@ -36,10 +37,15 @@ sys.path[:0] = [os.path.join(ROOT, "tools", "asl"), os.path.join(ROOT, "tools")]
 from nets import ARCHS                      # noqa: E402
 from preprocess import preprocess           # noqa: E402
 
-MODEL_DIR = os.path.join(ROOT, "models", "en_v1")
-# PROVISIONAL "인식 불가" cut-off. Confidences are low overall (label smoothing 0.1 + 5-net average): on the test split
-# correct answers averaged 0.68, the one wrong answer had 0.505. Re-tune with webcam tests, including non-signs.
-THRESHOLD = 0.5
+MODEL_DIR = os.path.join(ROOT, "models", "en_v2")
+# en_v2 = 5 words + "none" (거절: raising / lowering the hands, preparation; train.py --background). A "none" answer is
+# returned as recognized False with reason "background_closer" (the app shows "preparation movement").
+# "인식 불가" cut-off for the words, chosen 2026-12-11 on the test split run through the live Segmenter at 12 fps:
+#   en_v1 0.5: signs accepted 62/66, fake "raise, hold, lower" streams accepted 46/57
+#   en_v2 0.5: 52/66, 20/57 · 0.45: 55/66, 25/57 · 0.4: 58/66, 27/57 · 0.35: 60/66, 29/57
+# (most fakes still accepted are HELLO / WHAT raised to the sign position and held). Re-tune with webcam tests.
+# models/en_v1 (no "none" class) still loads: Recognizer(os.path.join(ROOT, "models", "en_v1"), 0.5).
+THRESHOLD = 0.4
 MARGIN = 5          # frames kept before the first hand detection (same rule as the manual trimming)
 
 
@@ -96,9 +102,12 @@ class Recognizer:
         p = self.proba(x)[0]
         k = int(p.argmax())
         c = self.classes[k]
+        probs = {w: round(float(v), 4) for w, v in zip(self.labels, p)}
+        if c["label"] == "none":                        # en_v2+: not a sign (raising / lowering the hands, ...)
+            return self._none("background_closer") | {"confidence": round(float(p[k]), 4), "probs": probs,
+                                                      "segment": list(seg)}
         return {"id": c["id"], "label": c["label"], "asl": c["asl"], "confidence": round(float(p[k]), 4),
-                "recognized": bool(p[k] >= self.threshold),
-                "probs": {w: round(float(v), 4) for w, v in zip(self.labels, p)}, "segment": list(seg)}
+                "recognized": bool(p[k] >= self.threshold), "probs": probs, "segment": list(seg)}
 
     def predict_video(self, path, trimmed=False):
         from keypoints import extract_keypoints
@@ -124,7 +133,8 @@ def check():
     meta = [m for m in csv.DictReader(open(os.path.join(ROOT, "data/processed/en_T32/meta.csv"), encoding="utf-8-sig"))
             if m["split"] == "test"]
     trims = {r["video"]: r for r in csv.DictReader(open(os.path.join(ROOT, "data/trim_meta.csv"), encoding="utf-8-sig"))}
-    expected = json.load(open(os.path.join(MODEL_DIR, "metrics.json"), encoding="utf-8"))["test"]["correct"]
+    test = json.load(open(os.path.join(MODEL_DIR, "metrics.json"), encoding="utf-8"))["test"]
+    expected = (test.get("background") or {}).get("sign_correct", test["correct"])   # en_v2: signs only
     res = {"trimmed": [], "raw": []}
     for m in meta:
         kt = json.load(open(os.path.join(ROOT, m["keypoint"]), encoding="utf-8"))

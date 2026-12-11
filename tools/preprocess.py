@@ -22,6 +22,10 @@ No left/right mirroring (decided 2026-12-03).
 
 usage (build the training set from the trimmed English keypoints):
     .venv\\Scripts\\python.exe tools\\preprocess.py
+    .venv\\Scripts\\python.exe tools\\preprocess.py --background
+        # + word "none" (거절): 수어가 아닌 동작. 원본 영상에서 수동 구간 앞(준비) / 뒤(손 내리기) 부분, 그리고
+        # 구간 첫머리의 손 올리기를 자동으로 찾아 만든 "손 올리고 멈춤", "손 올렸다 내림" (background_pieces 참고)
+        # -> data/processed/en_T32_bg/ (meta.csv에 kind, source_word 열 추가)
 outputs: data/processed/en_T32/
     X.npy (N, T, F) float32 · meta.csv (one row per sample: index, word, video, split, signer, dataset, hand, frames...)
     config.json (every setting + feature names, to reproduce or load the data)
@@ -139,9 +143,60 @@ def preprocess(kp, t_out=T, max_gap=MAX_GAP):
     return x.astype(np.float32)
 
 
+RAISE_TRAVEL = 0.6     # the hand raise ends when the top wrist has covered this share of the way to the sign height
+HOLD_SEC = 0.8         # raise + hold: how long the raised hand is held still (live stillness cut needs >= 1 s in all)
+MIN_HAND_FRAMES = 4    # a background piece needs at least this many frames with a hand
+
+
+def raise_end(kp, start, end):
+    """Last frame (0-based) of the hand raise inside the trimmed sign [start, end], or None.
+    Height = the higher wrist, in shoulder widths from the shoulder centre. The sign height is the median over the
+    last two thirds of the clip; the raise ends at the first frame that has covered RAISE_TRAVEL of the way there
+    from the first frame with a hand."""
+    pose, hands = to_arrays(kp)
+    if np.isnan(pose[:, :, 0]).all():
+        return None
+    pose = fill_gaps(pose)
+    cy = np.nanmedian((pose[:, L_SH, 1] + pose[:, R_SH, 1]) / 2)
+    w = np.nanmedian(np.linalg.norm(pose[:, L_SH] - pose[:, R_SH], axis=-1))
+    wrist = hands[start:end + 1, :, 0, 1]
+    seen = ~np.isnan(wrist).all(1)
+    if seen.sum() < MIN_HAND_FRAMES:
+        return None
+    y = (np.where(seen, np.nanmin(np.where(np.isnan(wrist), np.inf, wrist), 1), np.nan) - cy) / w
+    first = int(np.flatnonzero(seen)[0])
+    top = np.nanmedian(y[len(y) // 3:])
+    if not y[first] - top > 0.1:                       # the hand never goes up (already at sign height)
+        return None
+    k = np.flatnonzero(seen & ((y[first] - y) / (y[first] - top) >= RAISE_TRAVEL))
+    return start + int(k[0]) if len(k) else None
+
+
+def background_pieces(kp, start, end):
+    """Movements that are not a sign, cut from one raw recording whose sign is frames [start, end] (0-based):
+        before       raw frames before the sign (preparation)               if they have hands
+        after        raw frames after the sign (lowering the hands)         if they have hands
+        raise_hold   the hand raise of this sign, then the hand held still for HOLD_SEC
+        raise_lower  the hand raise of this sign, then the same frames backwards (the hand goes down again)
+    -> list of (kind, keypoint dict)."""
+    frames = kp["frames"]
+    has = lambda fs: sum(bool(f["left_hand"] or f["right_hand"]) for f in fs)  # noqa: E731
+    out = []
+    for kind, fs in (("before", frames[:start]), ("after", frames[end + 1:])):
+        if has(fs) >= MIN_HAND_FRAMES:
+            out.append((kind, fs))
+    k = raise_end(kp, start, end)
+    if k is not None:
+        up = frames[start:k + 1]
+        out.append(("raise_hold", up + [frames[k]] * max(1, round(HOLD_SEC * (kp["fps"] or 30)))))
+        out.append(("raise_lower", up + up[::-1]))
+    return [(kind, kp | {"frames": fs}) for kind, fs in out]
+
+
 def main():
     from extract_all import load_splits
-    out_dir = f"data/processed/en_T{T}"
+    background = "--background" in sys.argv
+    out_dir = f"data/processed/en_T{T}" + ("_bg" if background else "")
     trim = [r for r in csv.DictReader(open("data/trim_meta.csv", encoding="utf-8-sig")) if r["status"] == "done"]
     splits = load_splits()
     reviews = {}
@@ -160,7 +215,19 @@ def main():
                      "hand": reviews.get(r["video"], kp["dominant_hand"]), "hand_reviewed": int(r["video"] in reviews),
                      "frames": len(kp["frames"]), "fps": round(kp["fps"], 3),
                      "left_present": round(float(x[:, -2].mean()), 3), "right_present": round(float(x[:, -1].mean()), 3),
-                     "max_gap": r["max_gap"], "keypoint": path})
+                     "max_gap": r["max_gap"], "keypoint": path, "kind": "sign"})
+        if background:
+            raw_path = f"data/keypoint/en_{r['word']}/{r['video']}.json"
+            raw = json.load(open(raw_path, encoding="utf-8"))
+            for kind, piece in background_pieces(raw, int(r["trim_start"]) - 1, int(r["trim_end"]) - 1):
+                xb = preprocess(piece)
+                X.append(xb)
+                meta.append(meta[-1] | {"index": len(meta), "word": "none", "kind": kind, "keypoint": raw_path,
+                                        "frames": len(piece["frames"]), "source_word": r["word"],
+                                        "left_present": round(float(xb[:, -2].mean()), 3),
+                                        "right_present": round(float(xb[:, -1].mean()), 3)})
+    for m in meta:
+        m.setdefault("source_word", m["word"])
     X = np.stack(X)
     if not np.isfinite(X).all():
         raise SystemExit("non-finite values in X")
@@ -175,6 +242,10 @@ def main():
            "resample": "whole clip evenly spaced in time", "missing_hand": "0 with present flag 0",
            "F": F, "features": feature_names(), "source": "data/keypoint_trim (trim_meta.csv status done)",
            "n": len(X)}
+    if background:
+        cfg |= {"background": "word none = background_pieces() of data/keypoint (raw) around the manual trim",
+                "raise_travel": RAISE_TRAVEL, "hold_sec": HOLD_SEC, "min_hand_frames": MIN_HAND_FRAMES,
+                "kinds": {k: sum(m["kind"] == k for m in meta) for k in sorted({m["kind"] for m in meta})}}
     json.dump(cfg, open(f"{out_dir}/config.json", "w", encoding="utf-8"), ensure_ascii=False, indent=1)
     print(f"{out_dir}: X {X.shape}  ({len(set(m['word'] for m in meta))} words)")
 

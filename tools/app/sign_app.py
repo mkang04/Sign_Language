@@ -16,11 +16,14 @@ Two screens, one round per word, run by tools/pipeline (SignPipeline):
                    Wrong: the feedback says what to fix; sign again, or "Watch again" (P) first.
           Do it 3 times (one star each): after each correct try the video plays again, then the next try.
           "Skip practice" (Esc) asks "Are you sure?" and goes back to Home without finishing.
-    Usage after 3 correct tries: confetti and "Congratulations!", then (4 s) a YouTube video of the sign in use
-          (usage_video in word_info.json) and "Back to main".
+          After 3 correct tries: confetti and "Congratulations!", then (4 s) back to Home. Finished words are
+          saved in data/app_progress.json ("Reset finished words" in the camera settings).
+    Bonus once all five words are finished (Bonus button in the header, Home only): type your name, then a short dialogue
+          (tools/app/bonus_dialogue.json): the partner's line is text, you answer each line in KSL. A wrong
+          answer repeats the line (a hint after two misses); "Skip this line" goes on.
 Raise your hands above the yellow line, sign, then pause for a moment: that ends a sign.
 Keys: Home 1-5 pick a word, R start over, N next word; Word P watch the video again, Esc skip practice;
-Usage Esc back to main; S camera settings everywhere.
+Bonus Esc back to main; S camera settings everywhere.
 
 The GUI owns the camera, the display and the video player; engine.py feeds the left/right corrected camera
 keypoints to the pipeline in one worker thread. Answer videos and Korean names: tools/pipeline/sign_guides.json;
@@ -32,15 +35,15 @@ import json
 import math
 import os
 import random
-import re
 import sys
 import time
 
 from PySide6.QtCore import (QPoint, QPointF, QRect, QRectF, QSize, Qt, QTimer, QUrl, QVariantAnimation,
                             QEasingCurve)
-from PySide6.QtGui import QColor, QDesktopServices, QKeySequence, QPainter, QPainterPath, QPen, QShortcut, QImage
+from PySide6.QtGui import QColor, QFontMetrics, QKeySequence, QPainter, QPainterPath, QPen, QShortcut, QImage
 from PySide6.QtWidgets import (QAbstractButton, QApplication, QButtonGroup, QCheckBox, QDialog, QFrame, QHBoxLayout,
-                               QLabel, QPushButton, QSizePolicy, QStackedWidget, QToolButton, QVBoxLayout, QWidget)
+                               QLabel, QLayout, QLineEdit, QPushButton, QScrollArea, QSizePolicy, QStackedWidget, QToolButton,
+                               QVBoxLayout, QWidget)
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
@@ -49,12 +52,6 @@ import icons  # noqa: E402
 import theme  # noqa: E402
 from theme import C, WORDS, WORD_BY_KEY, font, qc  # noqa: E402
 
-try:        # YouTube player for the usage video; must be imported before the QApplication exists
-    from PySide6.QtWebEngineCore import QWebEngineSettings
-    from PySide6.QtWebEngineWidgets import QWebEngineView
-except ImportError:                 # no Qt WebEngine: the usage page offers "Watch on YouTube" instead
-    QWebEngineView = None
-
 SHADOW = 14          # room around a Card for its soft shadow
 MOTION = not theme.reduced_motion()
 GUIDES = os.path.join(ROOT, "tools", "pipeline", "sign_guides.json")
@@ -62,7 +59,8 @@ WORD_INFO = os.path.join(HERE, "word_info.json")
 STAGE_LANG = {"asl": "ASL", "ksl": "KSL"}
 REPS = 3                 # correct KSL tries needed per word on the word page
 NEXT_ROUND_MS = 2200     # after a correct try: time to read "Correct!" before the video plays again
-VIDEO_SOURCE ="Video: National Institute of Korean Language, Korean Sign Language Dictionary"
+VIDEO_SOURCE = ("Video source: 국립국어원 한국수어사전 "          # answer videos (word_info.json _video_source wins)
+                "(National Institute of Korean Language, Korean Sign Language Dictionary)")
 
 
 def load_word_texts(guides_path=GUIDES, info_path=WORD_INFO):
@@ -87,10 +85,53 @@ def load_word_texts(guides_path=GUIDES, info_path=WORD_INFO):
         entry = info.get(w["word"], {})
         w["description"] = entry.get("description", "")
         w["hands"] = entry.get("hands", "")
-        w["usage_video"] = entry.get("usage_video") or ""
 
 
 load_word_texts()
+
+PROGRESS = os.path.join(ROOT, "data", "app_progress.json")   # local to this PC (data/ is not in git)
+BONUS_SCRIPT = os.path.join(HERE, "bonus_dialogue.json")
+BONUS_NAME_MAX = 12
+NEXT_LINE_MS = 1600      # bonus: time to read "Correct!" before the partner's next line
+
+
+def load_progress(path=None):
+    """{"done": [words practised REPS times], "name": last bonus name}. Missing or broken file = fresh start."""
+    try:
+        with open(path or PROGRESS, encoding="utf-8-sig") as f:
+            data = json.load(f)
+        done = [w for w in data.get("done", []) if w in WORD_BY_KEY]
+        return {"done": done, "name": str(data.get("name", ""))[:BONUS_NAME_MAX]}
+    except (OSError, ValueError, AttributeError):
+        return {"done": [], "name": ""}
+
+
+def save_progress(progress, path=None):
+    path = path or PROGRESS
+    try:
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w", encoding="utf-8") as f:
+            json.dump(progress, f, ensure_ascii=False, indent=2)
+    except OSError as exc:
+        print("practice progress not saved:", exc)
+
+
+def load_bonus_script(name, path=None):
+    """bonus_dialogue.json with {name}/{partner}/{other_name} filled in: {"partner", "lines": [{"text", "answer"}],
+    "end"}. A line whose answer is not one of the five words is an error (the script must be fixed)."""
+    with open(path or BONUS_SCRIPT, encoding="utf-8-sig") as f:
+        data = json.load(f)
+    partner = data.get("partner") or "Sora"
+    others = [n for n in data.get("other_names", []) if n.strip().lower() != name.strip().lower()] or ["Mina"]
+    fill = {"name": name, "partner": partner, "other_name": others[0]}
+    lines = []
+    for n, line in enumerate(data["lines"], 1):
+        if line.get("answer") not in WORD_BY_KEY:
+            raise ValueError(f"bonus_dialogue.json line {n}: answer must be one of {', '.join(WORD_BY_KEY)}")
+        lines.append({"text": line["text"].format(**fill), "answer": line["answer"]})
+    if not lines:
+        raise ValueError("bonus_dialogue.json has no lines")
+    return {"partner": partner, "lines": lines, "end": data.get("end", "").format(**fill)}
 
 # ---------------------------------------------------------------- building blocks
 class Card(QWidget):
@@ -401,6 +442,7 @@ class CameraView(QWidget):
         self.status = {}
         self.target = None
         self.stage = "asl"               # pipeline state
+        self.answer_hidden = False       # bonus dialogue: the target is the answer, so never name it
         self.ready = False               # recognisers loaded
         self.countdown = None            # whole seconds left while preparing
         self.no_picture = False
@@ -562,6 +604,9 @@ class CameraView(QWidget):
             return "Watching" + ("." * self.dots if MOTION else "…"), C["rec"]
         if st.get("waiting"):
             return "Lower your hands, then go again", C["primary_deep"]
+        if self.answer_hidden:
+            return ("Ready: answer in KSL", C["ok"]) if st.get("hands") else \
+                ("Show your hands to answer in KSL", C["primary_deep"])
         if not st.get("hands"):
             return f"Show your hands to sign “{word}” in {lang}", C["primary_deep"]
         return f"Ready: sign “{word}” in {lang}", C["ok"]
@@ -747,6 +792,8 @@ class MeterRow(QWidget):
 FIX = {   # code -> (title, sentence); {who} = "Your right hand" / "Both hands", {it} = it / them
     "hand_missing": ("Show {whom}", "Keep {whom} up in the picture while you sign."),
     "extra_hand": ("Use one hand", "This sign uses only your {other}. Keep your {hand} down."),
+    "out_of_box": ("Up to your face", "{who} didn't reach the space between your nose and chin. "
+                                            "Bring {it} up in front of your face."),
     "too_low": ("A little higher", "{who} {was} lower than in the video. Raise {it} a little."),
     "too_high": ("A little lower", "{who} {was} higher than in the video. Lower {it} a little."),
     "too_small": ("Bigger movement", "Your movement was smaller than in the video. Make it bigger."),
@@ -778,12 +825,17 @@ class RoundStars(QWidget):
 
     def __init__(self, total=REPS):
         super().__init__()
-        self.total, self.done, self.pop = total, 0, 1.0
-        self.setFixedSize(26 + total * 38 + 70, 48)
+        self.done, self.pop = 0, 1.0
+        self.set_total(total)
         self.anim = QVariantAnimation(self, startValue=0.4, endValue=1.0, duration=420,
                                       easingCurve=QEasingCurve.OutBack)
         self.anim.valueChanged.connect(self._grow)
         self.set(0)
+
+    def set_total(self, total):
+        self.total = total
+        self.setFixedSize(26 + total * 38 + 70, 48)
+        self.set(0) if hasattr(self, "anim") else None
 
     def _grow(self, v):
         self.pop = v
@@ -954,6 +1006,14 @@ class VideoView(QWidget):
             self.frame = None
         self.update()
 
+    @staticmethod
+    def _fit_height(img, box):
+        """Top and bottom of the video touch the box; the sides may be cut (the signer stands in the middle)."""
+        s = box.height() / img.height()
+        r = QRectF(0, 0, img.width() * s, box.height())
+        r.moveCenter(box.center())
+        return r
+
     def paintEvent(self, _):
         p = QPainter(self)
         p.setRenderHint(QPainter.Antialiasing)
@@ -964,7 +1024,7 @@ class VideoView(QWidget):
         p.setClipPath(path)
         p.fillRect(r, qc("camera_bg"))
         if self.frame is not None:
-            p.drawImage(CameraView._fit(self.frame, r), self.frame)
+            p.drawImage(self._fit_height(self.frame, r), self.frame)
             return
         missing = self.state == "missing"
         ic = QRectF(r.center().x() - 22, r.center().y() - 44, 44, 44)
@@ -1076,149 +1136,6 @@ class WordPage(QWidget):
         info = WORD_BY_KEY[word]
         self.title.setText(f"{info['label']} · {info['ko']}")
         self.answer.set_word(word, video_available)
-
-
-# ---------------------------------------------------------------- usage page (after 3 correct tries)
-YOUTUBE_LINK = re.compile(r"(?:youtu\.be/|youtube(?:-nocookie)?\.com/(?:watch\?(?:.*&)?v=|embed/|shorts/|live/))"
-                          r"([A-Za-z0-9_-]{11})")
-EMBED_HTML = """<!doctype html><html><head><meta charset="utf-8"><style>
-html,body{{margin:0;height:100%;overflow:hidden;background:{bg}}}iframe{{border:0;width:100%;height:100%}}
-</style></head><body><iframe src="https://www.youtube.com/embed/{vid}?rel=0&playsinline=1&autoplay=1&hl=en"
-title="Usage video" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen
-referrerpolicy="strict-origin-when-cross-origin"></iframe></body></html>"""
-EMBED_ORIGIN = QUrl("https://localhost/")   # YouTube refuses embeds that send no referrer (error 153)
-
-
-def youtube_id(link):
-    """YouTube link (watch?v=, youtu.be/, shorts/, embed/, live/) or a bare 11-character id -> the id, else None."""
-    link = (link or "").strip()
-    if re.fullmatch(r"[A-Za-z0-9_-]{11}", link):
-        return link
-    m = YOUTUBE_LINK.search(link)
-    return m.group(1) if m else None
-
-
-class UsageVideo(QWidget):
-    """Dark rounded frame with the YouTube player inside (Qt WebEngine, made on first use), or an empty state."""
-
-    def __init__(self):
-        super().__init__()
-        self.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Expanding)
-        self.setAccessibleName("Usage video")
-        self.state = "missing"           # missing (no link yet) / bad_link / no_player / ready
-        self.view = None
-        self.lay = QVBoxLayout(self)
-        self.lay.setContentsMargins(10, 10, 10, 10)
-
-    def set_video(self, link):
-        vid = youtube_id(link)
-        self.state = "missing" if not link.strip() else "bad_link" if vid is None else \
-            "no_player" if QWebEngineView is None else "ready"
-        if self.state == "ready":
-            if self.view is None:
-                self.view = QWebEngineView(self)
-                self.view.settings().setAttribute(QWebEngineSettings.PlaybackRequiresUserGesture, False)
-                self.view.page().setBackgroundColor(qc("camera_bg"))
-                self.lay.addWidget(self.view)
-            self.view.setHtml(EMBED_HTML.format(vid=vid, bg=C["camera_bg"]), EMBED_ORIGIN)
-            self.view.show()
-        elif self.view is not None:
-            self.view.hide()
-        self.update()
-
-    def stop(self):
-        """Leaving the page: stop the player (and its sound)."""
-        if self.view is not None:
-            self.view.setHtml("")
-            self.view.hide()
-
-    def paintEvent(self, _):
-        p = QPainter(self)
-        p.setRenderHint(QPainter.Antialiasing)
-        r = QRectF(self.rect()).adjusted(1, 1, -1, -1)
-        p.setPen(Qt.NoPen)
-        p.setBrush(qc("camera_bg"))
-        p.drawRoundedRect(r, 20, 20)
-        if self.state == "ready":
-            return
-        title, text = {
-            "missing": ("Video coming soon", "A video of this sign used in real signing will go here."),
-            "bad_link": ("This link isn't a YouTube video", "Check usage_video in tools/app/word_info.json."),
-            "no_player": ("Watch it on YouTube", "The video can't play inside the app on this computer."),
-        }[self.state]
-        ic = QRectF(r.center().x() - 26, r.center().y() - 56, 52, 52)
-        p.setBrush(QColor(255, 255, 255, 30))
-        p.drawEllipse(ic.adjusted(-14, -14, 14, 14))
-        icons.paint(p, "video" if self.state == "missing" else "info", "#FFFFFF", ic, 1.8)
-        p.setPen(QColor("#FFFFFF"))
-        p.setFont(font(20, 700))
-        p.drawText(QRectF(r.left(), ic.bottom() + 22, r.width(), 30), Qt.AlignHCenter | Qt.AlignTop, title)
-        p.setPen(QColor(255, 255, 255, 215))
-        p.setFont(font(15, 500))
-        p.drawText(QRectF(r.left() + 24, ic.bottom() + 56, r.width() - 48, 44),
-                   Qt.AlignHCenter | Qt.AlignTop | Qt.TextWordWrap, text)
-
-
-class VideoBox(QWidget):
-    """Keeps its child at 16:9, centred, as large as fits."""
-
-    def __init__(self, child):
-        super().__init__()
-        self.child = child
-        child.setParent(self)
-        self.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Expanding)
-        self.setMinimumSize(320, 180)
-
-    def resizeEvent(self, e):
-        w = min(self.width(), self.height() * 16 / 9)
-        h = w * 9 / 16
-        self.child.setGeometry(int((self.width() - w) / 2), 0, int(w), int(h))
-        super().resizeEvent(e)
-
-
-class UsagePage(QWidget):
-    """Third screen: the word in real use (YouTube), a congratulation, and the way back to the main screen."""
-
-    def __init__(self, on_home):
-        super().__init__()
-        lay = QVBoxLayout(self)
-        lay.setContentsMargins(0, 0, 0, 0)
-        card = Card(pad=26)
-        lay.addWidget(card)
-        self.video = UsageVideo()
-        card.body.addWidget(VideoBox(self.video), 1)
-        card.body.addSpacing(18)
-        row = QHBoxLayout()
-        row.setSpacing(16)
-        col = QVBoxLayout()
-        col.setSpacing(4)
-        self.title = label("", 28, 800)
-        col.addWidget(self.title)
-        self.text = label("", 17, 500, "muted", True)
-        col.addWidget(self.text)
-        row.addLayout(col, 1)
-        self.open_btn = button("Watch on YouTube", "secondary", "external-link", "Open the video in your browser")
-        self.open_btn.clicked.connect(self.open_in_browser)
-        row.addWidget(self.open_btn, 0, Qt.AlignBottom)
-        self.home_btn = button("Back to main", "primary", "home", "Back to the main screen (Esc)")
-        self.home_btn.clicked.connect(on_home)
-        row.addWidget(self.home_btn, 0, Qt.AlignBottom)
-        card.body.addLayout(row)
-        self.link = ""
-
-    def set_word(self, word):
-        info = WORD_BY_KEY[word]
-        self.link = info.get("usage_video", "")
-        self.video.set_video(self.link)
-        self.open_btn.setVisible(youtube_id(self.link) is not None)
-        self.title.setText(f"Congratulations! You can sign “{info['ko']}”.")
-        self.text.setText(f"The video above shows how “{info['ko']}” ({info['label']}) is used in real signing, "
-                          "so you can try it in your own sentences.")
-
-    def open_in_browser(self):
-        vid = youtube_id(self.link)
-        if vid:
-            QDesktopServices.openUrl(QUrl(f"https://www.youtube.com/watch?v={vid}"))
 
 
 # ---------------------------------------------------------------- popups over the main window
@@ -1355,43 +1272,279 @@ class Confetti(QWidget):
 
 
 class Celebration(Popup):
-    """All REPS correct: confetti and congratulations; closes itself after `seconds` (or 'See it now')."""
+    """Confetti and congratulations; closes itself after `seconds` (or the button / Esc). The caller then goes on
+    (after a word: back to the main screen; after the bonus dialogue: the same)."""
 
-    def __init__(self, win, word, seconds=4):
+    def __init__(self, win, text, seconds=4, title="Congratulations!", go="Back to main"):
         super().__init__(win, 600)
-        self.setWindowTitle("Congratulations")
+        self.setWindowTitle(title)
         self.left = seconds
         badge = IconBadge(88)
         badge.set("star", C["primary_deep"], C["almost_soft"])
         self.body.addWidget(badge, 0, Qt.AlignHCenter)
-        self.body.addWidget(label("Congratulations!", 36, 800, align=Qt.AlignHCenter))
-        ko = WORD_BY_KEY[word]["ko"]
-        self.body.addWidget(label(f"You finished all {REPS} practices of “{ko}”.", 19, 600, "ink", True,
-                                  Qt.AlignHCenter))
+        self.body.addWidget(label(title, 36, 800, align=Qt.AlignHCenter))
+        self.body.addWidget(label(text, 19, 600, "ink", True, Qt.AlignHCenter))
         self.note = label("", 15, 500, "muted", align=Qt.AlignHCenter)
         self.body.addWidget(self.note)
-        go = button("See it in use now", "primary", "arrow-right")
-        go.setLayoutDirection(Qt.RightToLeft)
-        go.setDefault(True)
-        go.clicked.connect(self.accept)
-        self.body.addWidget(go, 0, Qt.AlignHCenter)
+        btn = button(go, "primary", "home")
+        btn.setDefault(True)
+        btn.clicked.connect(self.accept)
+        self.body.addWidget(btn, 0, Qt.AlignHCenter)
         self.confetti = Confetti(self)
         self.confetti.raise_()
         self._tick()
         self.timer = QTimer(self, interval=1000, timeout=self._tick)
         self.timer.start()
-        QTimer.singleShot(0, go.setFocus)
+        QTimer.singleShot(0, btn.setFocus)
 
     def _tick(self):
         if self.left <= 0:
             self.timer.stop()
             self.accept()
             return
-        self.note.setText(f"A video of the sign in use opens in {self.left} s.")
+        self.note.setText(f"Back to the main screen in {self.left} s.")
         self.left -= 1
 
-    def reject(self):          # Esc also goes on to the video (there is nothing to cancel)
+    def reject(self):          # Esc also goes on (there is nothing to cancel)
         self.accept()
+
+
+class BonusUnlocked(Popup):
+    """All five words done: offer the bonus stage now. Accepted = start it."""
+
+    def __init__(self, win):
+        super().__init__(win, 600)
+        self.setWindowTitle("Bonus stage unlocked")
+        badge = IconBadge(88)
+        badge.set("gift", C["primary_deep"], C["almost_soft"])
+        self.body.addWidget(badge, 0, Qt.AlignHCenter)
+        self.body.addWidget(label("Bonus stage unlocked!", 34, 800, align=Qt.AlignHCenter))
+        self.body.addWidget(label(f"You practised all {len(WORDS)} words. Now have a short conversation: "
+                                  "read what your partner says and answer in KSL.", 18, 500, "ink", True,
+                                  Qt.AlignHCenter))
+        self.body.addSpacing(8)
+        row = QHBoxLayout()
+        row.setSpacing(12)
+        row.addStretch(1)
+        later = button("Later", "secondary")
+        later.clicked.connect(self.reject)
+        row.addWidget(later)
+        go = button("Start the bonus stage", "primary", "arrow-right")
+        go.setLayoutDirection(Qt.RightToLeft)
+        go.setDefault(True)
+        go.clicked.connect(self.accept)
+        row.addWidget(go)
+        row.addStretch(1)
+        self.body.addLayout(row)
+        QTimer.singleShot(0, go.setFocus)
+
+
+class NameDialog(Popup):
+    """Bonus stage, first step: the user's name (used in the dialogue). Accepted -> self.name."""
+
+    def __init__(self, win, name=""):
+        super().__init__(win, 560)
+        self.setWindowTitle("What's your name?")
+        head = QHBoxLayout()
+        head.setSpacing(16)
+        badge = IconBadge(64)
+        badge.set("message-circle", C["ok"], C["ok_soft"])
+        head.addWidget(badge)
+        head.addWidget(label("What's your name?", 30, 800), 1)
+        self.body.addLayout(head)
+        self.body.addWidget(label("Your partner will use it in the conversation.", 17, 500, "muted", True))
+        self.edit = QLineEdit(name)
+        self.edit.setMaxLength(BONUS_NAME_MAX)
+        self.edit.setPlaceholderText("Your name")
+        self.edit.setAccessibleName("Your name")
+        self.edit.setFont(font(22, 700))
+        self.edit.setMinimumHeight(56)
+        self.edit.setStyleSheet(f"QLineEdit {{ background: {C['surface_alt']}; color: {C['ink']};"
+                                f" border: 2px solid {C['line']}; border-radius: 16px; padding: 4px 16px; }}"
+                                f" QLineEdit:focus {{ border-color: {C['primary_deep']}; }}")
+        self.body.addWidget(self.edit)
+        self.body.addSpacing(8)
+        row = QHBoxLayout()
+        row.setSpacing(12)
+        row.addStretch(1)
+        back = button("Not now", "secondary")
+        back.clicked.connect(self.reject)
+        row.addWidget(back)
+        self.go = button("Start", "primary", "arrow-right")
+        self.go.setLayoutDirection(Qt.RightToLeft)
+        self.go.setDefault(True)
+        self.go.clicked.connect(self.accept)
+        row.addWidget(self.go)
+        self.body.addLayout(row)
+        self.edit.textChanged.connect(lambda t: self.go.setEnabled(bool(t.strip())))
+        self.edit.returnPressed.connect(self.accept)
+        self.go.setEnabled(bool(name.strip()))
+        QTimer.singleShot(0, self.edit.setFocus)
+
+    def accept(self):
+        self.name = self.edit.text().strip()
+        if self.name:
+            super().accept()
+
+
+# ---------------------------------------------------------------- bonus stage
+class BonusButton(QPushButton):
+    """Header, on the home screen: the bonus stage. Locked (lock, "Bonus 3/5") until every word is practised REPS
+    times; a click then only says how to unlock it. Unlocked: the yellow "Bonus stage" button."""
+
+    def __init__(self, on_click):
+        super().__init__()
+        self.setCursor(Qt.PointingHandCursor)
+        self.setIconSize(QSize(20, 20))
+        self.setMinimumHeight(48)
+        self.clicked.connect(on_click)
+        self.unlocked = False
+
+    def set_progress(self, done, total):
+        self.unlocked = done >= total
+        if self.unlocked:
+            self.setText("Bonus stage")
+            self.setIcon(icons.icon("gift", C["ink"], 20))
+            tip = "A short conversation: answer your partner in KSL"
+        else:
+            self.setText(f"Bonus {done}/{total}")
+            self.setIcon(icons.icon("lock", C["muted"], 20))
+            tip = f"Practise every word {REPS} times to unlock the bonus stage ({done} of {total} done)"
+        self.setToolTip(tip)
+        self.setAccessibleName(f"{self.text()}. {tip}")
+        self.setProperty("kind", "primary" if self.unlocked else "secondary")
+        self.style().unpolish(self)
+        self.style().polish(self)
+
+
+class ChatBubble(QWidget):
+    """One line of the bonus dialogue: the partner on the left, the user's signed answer on the right."""
+
+    MAX_WIDTH = 330
+
+    def __init__(self, who, text, mine=False, kind=None):
+        super().__init__()
+        lay = QVBoxLayout(self)
+        lay.setContentsMargins(0, 0, 0, 0)
+        lay.setSpacing(2)
+        align = Qt.AlignRight if mine else Qt.AlignLeft
+        lay.addWidget(label(who, 13, 700, "muted"), 0, align)
+        self.text = label(text, 20, 700, "ink")
+        # Fixed size from the text itself: a QLabel in a scroll area would be squeezed (and cut) otherwise.
+        fm, extra = QFontMetrics(self.text.font()), 2 * 16 + 2 * 2 + 12        # padding, border, slack
+        width = min(fm.horizontalAdvance(text) + extra, self.MAX_WIDTH)
+        self.text.setWordWrap(width >= self.MAX_WIDTH)
+        lines = fm.boundingRect(QRect(0, 0, width - extra, 10000), Qt.TextWordWrap, text).height()
+        self.text.setFixedSize(width, lines + 2 * 10 + 2 * 2 + 4)
+        self.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Fixed)
+        bg, edge = ((C["ok_soft"], C["ok"]) if kind == "ok" else (C["line"], C["line"]) if kind == "skip"
+                    else (C["primary"], C["primary_deep"]) if mine else (C["surface_alt"], C["line"]))
+        self.text.setStyleSheet(f"background: {bg}; color: {C['ink']}; border: 2px solid {edge};"
+                                f" border-radius: 18px; padding: 10px 16px;")
+        lay.addWidget(self.text, 0, align)
+
+
+class ChatCard(Card):
+    """Bonus stage, right column: the conversation so far (newest at the bottom)."""
+
+    def __init__(self):
+        super().__init__(pad=22)
+        self.setFixedWidth(440)
+        self.body.setSpacing(8)
+        self.heading = label("", 13, 700, "muted")
+        self.body.addWidget(self.heading)
+        self.scroll = QScrollArea()
+        self.scroll.setWidgetResizable(True)
+        self.scroll.setFrameShape(QFrame.NoFrame)
+        self.scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        self.scroll.setStyleSheet("QScrollArea, QScrollArea > QWidget > QWidget { background: transparent; }")
+        inner = QWidget()
+        self.lines = QVBoxLayout(inner)
+        self.lines.setContentsMargins(0, 0, 6, 0)
+        self.lines.setSpacing(12)
+        self.lines.setSizeConstraint(QLayout.SetMinimumSize)      # grow past the view (then scroll), never squeeze
+        self.lines.addStretch(1)
+        self.scroll.setWidget(inner)
+        self.body.addWidget(self.scroll, 1)
+
+    def clear(self, partner):
+        self.heading.setText(f"CONVERSATION WITH {partner.upper()}")
+        while self.lines.count() > 1:
+            item = self.lines.takeAt(1)
+            if item.widget():
+                item.widget().deleteLater()
+
+    def add(self, who, text, mine=False, kind=None):
+        self.lines.addWidget(ChatBubble(who, text, mine, kind))
+        bar = self.scroll.verticalScrollBar()
+        QTimer.singleShot(0, lambda: bar.setValue(bar.maximum()))
+
+
+class DialogueCoach(CoachBar):
+    """Bonus stage, under the camera: the CoachBar with "LINE n OF m" and a "Skip this line" button."""
+
+    def __init__(self, on_skip_line):
+        super().__init__(on_skip_line, lambda: None)
+        self.total = 1
+        self.skip_btn.setText("Skip this line")
+        self.skip_btn.setIcon(icons.icon("skip-forward", C["ink"], 20))
+        self.skip_btn.setToolTip("Go on to the next line without answering")
+
+    def _kicker(self, step):
+        return f"LINE {min(self.round, self.total)} OF {self.total} · {step}"
+
+    def show_prepare_line(self, seconds):
+        self._set(self._kicker("GET READY"), "Get ready to answer",
+                  "Read the message on the right. Answer it in KSL when the count ends.", count=seconds)
+
+    def show_ready_line(self):
+        self._set(self._kicker("YOUR TURN"), "Answer in KSL",
+                  "Raise your hands above the yellow line, sign your answer, then pause for a moment.",
+                  badge=("hand", C["almost"], C["almost_soft"]), buttons=("skip",))
+
+
+class BonusPage(QWidget):
+    """Bonus stage: camera + coach on the left, the conversation on the right."""
+
+    def __init__(self, on_home, on_skip_line):
+        super().__init__()
+        lay = QVBoxLayout(self)
+        lay.setContentsMargins(0, 0, 0, 0)
+        lay.setSpacing(4)
+        top = QHBoxLayout()
+        top.setSpacing(16)
+        top.addSpacing(SHADOW)
+        self.title = label("", 28, 800)
+        top.addWidget(self.title)
+        top.addStretch(1)
+        top.addWidget(label("Answer every line in KSL", 16, 700, "muted"))
+        self.stars = RoundStars(1)
+        top.addWidget(self.stars)
+        home = button("Back to main", "secondary", "home", "Leave the bonus stage (Esc)")
+        home.clicked.connect(on_home)
+        top.addWidget(home)
+        top.addSpacing(SHADOW)
+        lay.addLayout(top)
+        content = QHBoxLayout()
+        content.setSpacing(8)
+        left = QVBoxLayout()
+        left.setSpacing(0)
+        self.cam_card = Card(pad=0)
+        self.cam_card.body.setContentsMargins(SHADOW + 10, SHADOW + 8, SHADOW + 10, SHADOW + 12)
+        left.addWidget(self.cam_card, 1)
+        self.coach = DialogueCoach(on_skip_line)
+        left.addWidget(self.coach)
+        content.addLayout(left, 1)
+        self.chat = ChatCard()
+        content.addWidget(self.chat)
+        lay.addLayout(content, 1)
+
+    def start(self, name, script):
+        n = len(script["lines"])
+        self.title.setText(f"Bonus stage · Talk with {script['partner']}")
+        self.coach.total = n
+        self.stars.set_total(n)
+        self.chat.clear(script["partner"])
 
 
 # ---------------------------------------------------------------- settings dialog
@@ -1429,6 +1582,12 @@ class SettingsDialog(QDialog):
                      "If it reads L, turn on “Fix left and right”. It is remembered for this camera.",
                      15, 500, "muted", True)
         lay.addWidget(hint)
+        lay.addSpacing(8)
+        lay.addWidget(label("Practice progress", 17, 700))
+        reset = button("Reset finished words", "secondary", "rotate-ccw",
+                       "Forget which words were practised 3 times (locks the bonus stage again)")
+        reset.clicked.connect(lambda: (win.reset_progress(), reset.setText("Finished words reset")))
+        lay.addWidget(reset, 0, Qt.AlignLeft)
         lay.addSpacing(8)
         done = button("Done", "primary")
         done.setDefault(True)
@@ -1474,7 +1633,7 @@ class MainWindow(QWidget):
 
     FOOT = {"home": "Keys:  1–5 choose a word   ·   R start over   ·   N next word   ·   S camera settings",
             "word": "Keys:  Esc skip practice   ·   P watch the video again   ·   S camera settings",
-            "usage": "Keys:  Esc back to main   ·   S camera settings"}
+            "bonus": "Keys:  Esc back to main   ·   S camera settings"}
 
     def __init__(self, guides_path=None):
         super().__init__()
@@ -1517,6 +1676,9 @@ class MainWindow(QWidget):
         self._Playing = QMediaPlayer.PlayingState
         self.popup = None              # the open Skip / Congratulations popup
         self.round_due = False         # the next round was due while a popup was open
+        self.progress = load_progress()   # words practised REPS times (saved), and the last bonus name
+        self.bonus = None              # bonus dialogue in progress: {"script", "name", "i", "misses"}
+        self.bonus_new = False         # the word just finished was the last one: offer the bonus stage
 
         root = QVBoxLayout(self)
         root.setContentsMargins(36, 24, 36, 16)
@@ -1530,9 +1692,10 @@ class MainWindow(QWidget):
         self.coach = self.word_page.coach
         self.video = self.word_page.answer.video
         self.pages.addWidget(self.word_page)
-        self.usage_page = UsagePage(self.go_home)
-        self.pages.addWidget(self.usage_page)
+        self.bonus_page = BonusPage(self.go_home, self.skip_line)
+        self.pages.addWidget(self.bonus_page)
         root.addWidget(self.pages, 1)
+        self._update_bonus_button()
         self.foot = label(self.FOOT["home"], 14, 500, "muted")
         root.addWidget(self.foot, 0, Qt.AlignHCenter)
 
@@ -1580,6 +1743,8 @@ class MainWindow(QWidget):
         cl.addWidget(self.score)
         row.addWidget(chip)
         self._update_score()
+        self.bonus_btn = BonusButton(self.start_bonus)
+        row.addWidget(self.bonus_btn)
 
         self.steps = StepBar()
         row.addWidget(self.steps)
@@ -1614,6 +1779,8 @@ class MainWindow(QWidget):
             cards.addWidget(c)
         lay.addLayout(cards)
         lay.addSpacing(8)
+        for w in self.progress["done"]:
+            self.cards[w].set_done(True)
         bottom = QHBoxLayout()
         bottom.setSpacing(8)
         self.home_cam = Card(pad=0)
@@ -1627,13 +1794,12 @@ class MainWindow(QWidget):
         return page
 
     def _show_page(self, name):
-        page = {"home": self.home, "word": self.word_page, "usage": self.usage_page}[name]
-        card = {"home": self.home_cam, "word": self.word_page.cam_card}.get(name)
-        if card is not None and self.camera.parent() is not card:
+        page = {"home": self.home, "word": self.word_page, "bonus": self.bonus_page}[name]
+        card = {"home": self.home_cam, "word": self.word_page.cam_card, "bonus": self.bonus_page.cam_card}[name]
+        if self.camera.parent() is not card:
             card.body.addWidget(self.camera)
+        self.bonus_btn.setVisible(name == "home")            # only from the main screen
         if self.pages.currentWidget() is not page:
-            if self.pages.currentWidget() is self.usage_page:
-                self.usage_page.video.stop()
             self.pages.setCurrentWidget(page)
             self.setFocus()            # don't hand focus (and its ring) to whatever control comes first on the page
         self.foot.setText(self.FOOT[name])
@@ -1641,12 +1807,17 @@ class MainWindow(QWidget):
     def on_word_page(self):
         return self.pages.currentWidget() is self.word_page
 
+    def on_bonus_page(self):
+        return self.pages.currentWidget() is self.bonus_page
+
     def _home_key(self, fn, *args):
         """1-5, R and N belong to the home screen; on the word page only Skip practice leaves it."""
         if self.pages.currentWidget() is self.home:
             fn(*args)
 
     def on_escape(self):
+        if self.popup is not None:
+            return
         if self.on_word_page():
             self.ask_skip()
         else:
@@ -1689,6 +1860,8 @@ class MainWindow(QWidget):
         """Back to the main screen with nothing picked (Skip practice, Back to main, Esc)."""
         if self.target is None and self.pages.currentWidget() is self.home:
             return
+        self.bonus = None
+        self.camera.answer_hidden = False
         self._restart()
         self.target = None
         self.engine.active = True
@@ -1792,25 +1965,188 @@ class MainWindow(QWidget):
             self._next_round(self.gen)
 
     def _celebrate(self, gen):
-        """All REPS correct: confetti and congratulations, then (by itself after 4 s) the usage video."""
+        """All REPS correct: confetti and congratulations, then (by itself after 4 s) back to the main screen.
+        If that was the last of the five words, the bonus stage is offered there."""
         if gen != self.gen or not self.on_word_page() or self.popup is not None:
             return
         self.engine.active = False
-        self.popup = Celebration(self, self.target)
+        ko = WORD_BY_KEY[self.target]["ko"]
+        self.popup = Celebration(self, f"You finished all {REPS} practices of “{ko}”.")
+        self.popup.exec()
+        self.popup = None
+        if gen != self.gen:
+            return
+        self.go_home()
+        if self.bonus_new:
+            self.bonus_new = False
+            self.popup = BonusUnlocked(self)
+            start = self.popup.exec() == QDialog.Accepted
+            self.popup = None
+            if start:
+                self.start_bonus()
+
+    # ------------------------------------------------------------ practice progress
+    def bonus_unlocked(self):
+        return all(w["word"] in self.progress["done"] for w in WORDS)
+
+    def _update_bonus_button(self):
+        self.bonus_btn.set_progress(sum(w["word"] in self.progress["done"] for w in WORDS), len(WORDS))
+
+    def _mark_done(self, word):
+        """A word practised REPS times: remember it (saved), and note when it unlocks the bonus stage."""
+        was_unlocked = self.bonus_unlocked()
+        self.cards[word].set_done(True)
+        if word not in self.progress["done"]:
+            self.progress["done"].append(word)
+            save_progress(self.progress)
+        self.bonus_new = self.bonus_unlocked() and not was_unlocked
+        self._update_bonus_button()
+
+    def reset_progress(self):
+        self.progress["done"] = []
+        save_progress(self.progress)
+        for c in self.cards.values():
+            c.set_done(False)
+        self._update_bonus_button()
+
+    # ------------------------------------------------------------ bonus stage
+    def start_bonus(self):
+        """Name first, then the dialogue: the partner's line as text, the user answers each one in KSL."""
+        if self.popup is not None or self.settings_dialog is not None or self.pages.currentWidget() is not self.home:
+            return
+        if not self.bonus_unlocked():
+            done = sum(w["word"] in self.progress["done"] for w in WORDS)
+            self.showing_result = True
+            self.panel.show_result("unknown", "Bonus stage is locked",
+                                   f"Practise every word {REPS} times to unlock it. {done} of {len(WORDS)} words "
+                                   "are done (a check mark on the card).", buttons=False)
+            return
+        if self.pipe_error:
+            self.panel.show_result("unknown", "Recognition isn't available",
+                                   "The sign recognisers could not be loaded, so the bonus stage can't start.",
+                                   self.pipe_error, buttons=False)
+            return
+        active = self.engine.active
+        self.engine.active = False
+        self.popup = NameDialog(self, self.progress.get("name", ""))
+        ok = self.popup.exec() == QDialog.Accepted
+        name = getattr(self.popup, "name", "")
+        self.popup = None
+        if not ok:
+            self.engine.active = active
+            return
+        try:
+            script = load_bonus_script(name)
+        except (OSError, ValueError, KeyError) as exc:
+            self.engine.active = active
+            self.panel.show_result("unknown", "The bonus script couldn't be read", "Check tools/app/bonus_dialogue.json.",
+                                   f"{type(exc).__name__}: {exc}", buttons=False)
+            return
+        self.progress["name"] = name
+        save_progress(self.progress)
+        self.target = None
+        for c in self.cards.values():
+            c.setChecked(False)
+        self._restart()
+        self._set_stage(None)
+        self.bonus = {"script": script, "name": name, "i": 0, "misses": 0}
+        self.bonus_page.start(name, script)
+        self.camera.answer_hidden = True
+        self._show_page("bonus")
+        self.engine.active = True
+        self._bonus_line()
+
+    def _bonus_line(self):
+        """Show the partner's current line and start the countdown for the answer."""
+        b = self.bonus
+        line = b["script"]["lines"][b["i"]]
+        b["misses"] = 0
+        self.bonus_page.coach.round = b["i"] + 1
+        self.bonus_page.chat.add(b["script"]["partner"], line["text"])
+        self.camera.target = line["answer"]
+        self.showing_result = False
+        self.engine.active = True
+        self.engine.request("start_ksl", (self.gen, line["answer"]))
+
+    def _bonus_next(self, gen):
+        if gen != self.gen or self.bonus is None or not self.on_bonus_page():
+            return
+        self.bonus["i"] += 1
+        if self.bonus["i"] < len(self.bonus["script"]["lines"]):
+            self._bonus_line()
+        else:
+            self._bonus_finish()
+
+    def skip_line(self):
+        if self.bonus is None or not self.on_bonus_page() or self.stage not in ("preparing", "ksl"):
+            return
+        self.bonus_page.chat.add(self.bonus["name"], "(skipped)", mine=True, kind="skip")
+        self.gen += 1                              # drop whatever the old line still had in flight
+        self.engine.request("reset", self.gen)
+        self._bonus_next(self.gen)
+
+    def _bonus_finish(self):
+        b = self.bonus
+        if b["script"]["end"]:
+            self.bonus_page.chat.add(b["script"]["partner"], b["script"]["end"])
+        self.engine.active = False
+        self.camera.countdown = None
+        self.bonus_page.coach.show_result("ok", "Conversation complete!",
+                                          f"You talked with {b['script']['partner']} in Korean Sign Language.")
+        gen = self.gen
+        QTimer.singleShot(900 if MOTION else 0, lambda: self._bonus_celebrate(gen))
+
+    def _bonus_celebrate(self, gen):
+        if gen != self.gen or self.bonus is None or self.popup is not None:
+            return
+        self.popup = Celebration(self, f"Great job, {self.bonus['name']}! You finished the conversation in KSL.",
+                                 seconds=6, title="Bonus complete!")
         self.popup.exec()
         self.popup = None
         if gen == self.gen:
-            self._show_usage()
+            self.go_home()
 
-    def _show_usage(self):
-        """Third screen: the word in real use. The pipeline is reset and gets no frames here."""
-        self.gen += 1
-        self.engine.request("reset", self.gen)
-        self.engine.active = False
-        self._stop_video()
-        self.camera.countdown = None
-        self.usage_page.set_word(self.target)
-        self._show_page("usage")
+    def _bonus_step(self, r):
+        """Pipeline results on the bonus page. The answer counts when the word is right (the form check is for
+        practice, so a form_mismatch of the right word is accepted here). A wrong word: try the same line again."""
+        ev, state = r["event"], r["state"]
+        b = self.bonus
+        self._set_stage(state)
+        coach = self.bonus_page.coach
+        answer = b["script"]["lines"][b["i"]]["answer"]
+        seen = (r.get("prediction") or {}).get("label")
+        if ev == "ksl_started":
+            self.showing_result = False
+            coach.show_ready_line()
+        elif ev in ("matched", "form_mismatch") and seen == answer:
+            self.bonus_page.chat.add(b["name"], f"{WORD_BY_KEY[answer]['ko']}  ✓", mine=True, kind="ok")
+            self.bonus_page.stars.set(b["i"] + 1)
+            self.showing_result = True
+            coach.show_result("ok", "Correct!", f"You answered “{WORD_BY_KEY[answer]['ko']}”.")
+            self.engine.active = False             # nothing counts until the next line (form_mismatch keeps
+            QTimer.singleShot(NEXT_LINE_MS, lambda gen=self.gen: self._bonus_next(gen))   # the pipeline listening)
+        elif ev in ("mismatched", "unrecognized", "form_mismatch"):
+            b["misses"] += 1
+            self.showing_result = True
+            hint = f"Hint: answer with “{WORD_BY_KEY[answer]['ko']}”." if b["misses"] >= 2 else \
+                "Read the message again and answer with one of the five words you practised."
+            if r.get("prediction", {}) and r["prediction"].get("reason") == "background_closer":
+                coach.show_result("unknown", "That looked like a preparation movement",
+                                  "Lower your hands, then sign your whole answer again.", hint, buttons=("skip",))
+            elif ev == "unrecognized":
+                coach.show_result("unknown", "Hmm, I couldn't tell",
+                                  "Lower your hands and sign your answer again.", hint, buttons=("skip",))
+            else:
+                ko = WORD_BY_KEY.get(seen, {}).get("ko", "another word")
+                coach.show_result("try", "Not the answer", f"That looked like “{ko}”. Try this line again.", hint,
+                                  buttons=("skip",))
+        if state == "preparing":
+            secs = max(1, math.ceil(r["remaining_seconds"]))
+            self.camera.countdown = secs
+            coach.show_prepare_line(secs)
+        elif self.camera.countdown is not None:
+            self.camera.countdown = None
+        self.camera.update()
 
     # ------------------------------------------------------------ answer video
     def _play_video(self):
@@ -1904,6 +2240,15 @@ class MainWindow(QWidget):
 
     def on_status(self, st):
         self.camera.status = st
+        if self.bonus is not None and self.on_bonus_page():
+            coach = self.bonus_page.coach
+            if self.stage == "ksl":
+                if st["recording"]:
+                    self.showing_result = False
+                    coach.show_watching(st["still"] / self.still_sec, st["elapsed"], self.max_sec)
+                elif not self.showing_result and coach.is_watching():
+                    coach.show_ready_line()
+            return
         if not self.target:
             return
         recording = st["recording"]
@@ -1937,13 +2282,17 @@ class MainWindow(QWidget):
         if ok:
             self.stats["correct"] += 1
         if word_done:
-            self.cards[self.target].set_done(True)
+            self._mark_done(self.target)
         self._update_score()
         self.showing_result = True
 
     def on_step(self, r):
         if r["gen"] != self.gen:
             return                                       # from a round the user already left
+        if self.bonus is not None:
+            if self.on_bonus_page():
+                self._bonus_step(r)
+            return
         if self.target is None:
             if (r["event"] == "guide_requested" and self.pages.currentWidget() is self.home
                     and (r.get("prediction") or {}).get("recognized")
@@ -1970,6 +2319,11 @@ class MainWindow(QWidget):
         elif ev == "ksl_started":
             self.showing_result = False
             self.coach.show_ready(self.target)
+        elif ev == "unrecognized" and state == "asl" and \
+                (r.get("prediction") or {}).get("reason") == "background_closer":
+            self.showing_result = True                   # raising / lowering the hands only: not counted as a try
+            self.panel.show_result("unknown", "That looked like a preparation movement",
+                                   f"Lower your hands, then sign the whole “{info['label']}” in ASL again.")
         elif ev == "unrecognized" and state == "asl":
             self._count(False)
             self.panel.show_result("unknown", "Hmm, I couldn't tell",
@@ -2067,7 +2421,6 @@ class MainWindow(QWidget):
 
     def closeEvent(self, e):
         self._stop_video()
-        self.usage_page.video.stop()
         self.engine.stop()             # the worker finishes its current call, closes the pipeline, then the camera
         super().closeEvent(e)
 

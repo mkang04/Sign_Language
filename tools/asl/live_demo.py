@@ -1,5 +1,5 @@
 """실시간 데모: 웹캠 / 휴대폰 카메라 -> 수어 인식. 두 가지 모드 (k 또는 패널 클릭으로 전환, 기본 KSL):
-    ASL  학습된 모델 models/en_v1 (infer.Recognizer: infer.py와 같은 전처리 + 모델)
+    ASL  학습된 모델 models/en_v2 (5단어 + none 거절, infer.Recognizer: infer.py와 같은 전처리 + 모델)
     KSL  학습 없는 DTW 최근접 단어 (tools/ksl/recognize_dtw.DTWRecognizer: KSL 정답 25개와 DTW 비교)
          data/morpheme과 output/keypoints/kr_* (tools/ksl/prepare_reference.py)가 있어야 한다.
 
@@ -91,7 +91,7 @@ from cameras import (camera_key, default_camera, find_cameras, load_cam_settings
                      print_cameras, save_cam_settings)
 
 WORDS = ("hello", "no", "what", "yes", "you")     # 표현 ID 0..4, 키 1..5 (ASL / KSL 공통)
-MODELS = {"asl": "ASL · 학습 모델 en_v1", "ksl": "KSL · DTW (학습 없음)"}
+MODELS = {"asl": "ASL · 학습 모델 en_v2", "ksl": "KSL · DTW (학습 없음)"}
 
 RAISE_LINE = 0.9          # shoulder widths below the shoulder centre (image y grows downwards)
 PRE_SEC = 5 / 30          # the trimming margin: 5 frames at 30 fps

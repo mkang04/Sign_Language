@@ -52,10 +52,10 @@ ASL의 `prediction.confidence`는 모델 확률이고, KSL의 `prediction.ratio`
 
 ## 안내 영상과 버튼
 
-`sign_guides.json`의 `video`에 프로젝트 루트 기준 MP4 상대 경로 또는 절대 경로를 입력하세요. 현재 모든 영상은 `null`입니다. `yes`의 원본 한국수어 단어명은 ‘맞다’입니다.
+`sign_guides.json`의 `video`에 프로젝트 루트 기준 MP4 상대 경로 또는 절대 경로를 입력하세요. 현재 5개 단어 모두 `data/kr_temp/kr_<단어>.mp4`(출처: 국립국어원 한국수어사전)를 가리킵니다. `data/`는 git에 올라가지 않으므로 팀원은 영상 파일을 따로 받아 같은 위치에 두세요. 파일이 없으면 `available`이 `False`가 되어 개발용 건너뛰기를 쓰게 됩니다. `yes`의 원본 한국수어 단어명은 ‘맞다’입니다.
 
 ```json
-"hello": {"id": 0, "korean": "안녕하세요", "video": "data/guides/hello.mp4"}
+"hello": {"id": 0, "korean": "안녕하세요", "video": "data/kr_temp/kr_hello.mp4"}
 ```
 
 ```python
@@ -90,9 +90,12 @@ pipeline.close()
 |---|---|---|
 | `hand_missing` | 정답에서 쓰는 손이 잘 안 보임 | 예 |
 | `extra_hand` | 한 손 수어인데 다른 손도 올라옴 | 예 |
-| `too_low` / `too_high` | 손 높이가 정답보다 낮음 / 높음 | 예 |
+| `out_of_box` | (맞다만) 손이 얼굴 네모 안에 들어오지 않음 | 예 |
+| `too_low` / `too_high` | 손 높이가 정답보다 낮음 / 높음 (맞다는 대신 `out_of_box`) | 예 |
 | `too_small` / `too_big` | 움직임이 정답보다 작음 / 큼 | 예 |
 | `hand_shape` | 손가락 모양이 다름 (웹캠과 정답 영상 차이가 커서 참고용) | 아니요 |
+
+맞다(`yes`)는 손 위치를 얼굴 네모로 판정합니다. 가로는 양쪽 귀 사이, 세로는 코부터 턱까지입니다(`face_anchors`, 구간 전체의 중앙값). 손의 **검지 끝**(손 점 8번)이 이 네모 안에 들어온 프레임이 2개 이상이면 손 위치는 OK입니다. 맞다는 검지 끝이 턱에 닿고 손목은 턱 아래에 있습니다. 손 점 아무거나로 판정하면 손을 코 위로 올려도 손가락 마디가 걸쳐서 통과하므로 검지 끝만 봅니다. 네모는 `feedback["box"]`(`[x0, y0, x1, y1]` 픽셀)로 받을 수 있습니다. 코·턱·귀가 잡히지 않으면 원래 높이 검사를 씁니다. 다른 단어로 넓히려면 `sign_feedback.FACE_BOX_WORDS`에 추가하세요.
 
 임계값은 한 사람이 찍은 예제(`output/example_evaluate`)로 정한 임시값입니다. 그 예제의 정답 영상은 이 검사로 떨어지지 않습니다.
 
