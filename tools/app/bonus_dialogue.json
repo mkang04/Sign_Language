@@ -1,13 +1,17 @@
 {
-  "_note": "Bonus stage script (opens after all 5 words are practised 3 times). The partner's lines are shown as text; the user answers each one with a KSL sign. answer = one of hello, no, what, yes, you. In text and end you can use {name} (the name the user typed), {partner} and {other_name} (the first of other_names that is not the user's name, for a question like \"Is your name ...?\" whose answer is no). DRAFT: replace the lines with the team's script.",
-  "partner": "Sora",
-  "other_names": ["Mina", "Jisoo"],
+  "_note": "Bonus stage script (opens after all 5 words are practised 3 times). Lines run top to bottom. who = partner (text, left), system (a tip in the middle) or user (the user signs it, right). A user line is split into parts: each part's text starts grey and turns black when its sign is recognised; sign = hello, no, what, yes, you, or a new word listed in sign_app.NEW_SIGNS (no KSL data yet: any finished movement counts). ko / en are both shown. In texts: {name} (the name the user typed), {name_iya} / {other_name_iya} (the name + 이야 or 야), {partner}, {other_name} (the first of other_names that is not the user's name).",
+  "partner": "Monolingo",
+  "other_names": ["이재명", "Mina"],
   "lines": [
-    {"text": "안녕! 나는 {partner}야.", "answer": "hello"},
-    {"text": "네 이름이 {other_name}야?", "answer": "no"},
-    {"text": "아, 네 이름이 {name}구나?", "answer": "yes"},
-    {"text": "슈슈… 쿵따리…", "answer": "what"},
-    {"text": "나랑 같이 수어 공부할 사람은?", "answer": "you"}
+    {"who": "partner", "ko": "안녕하세요", "en": "Hello"},
+    {"who": "user", "en": "Hello", "parts": [{"ko": "안녕하세요", "sign": "hello"}]},
+    {"who": "system", "ko": "새로운 단어를 활용해 먼저 질문해 봅시다.", "en": "Let's use a new word and ask the first question."},
+    {"who": "user", "en": "What is your name?", "parts": [
+      {"ko": "당신의", "sign": "you"}, {"ko": "이름은", "sign": "name"}, {"ko": "무엇?", "sign": "what"}]},
+    {"who": "partner", "ko": "내 이름은 {partner}야. 네 이름은 {other_name_iya}?", "en": "My name is {partner}. Is your name {other_name}?"},
+    {"who": "user", "en": "No.", "parts": [{"ko": "아니.", "sign": "no"}]},
+    {"who": "partner", "ko": "그럼, {name_iya}?", "en": "Then, is your name {name}?"},
+    {"who": "user", "en": "Correct.", "parts": [{"ko": "맞아.", "sign": "yes"}]}
   ],
-  "end": "{name}, 수어로 대화를 끝까지 해냈어요!"
+  "end": {"ko": "{name}, 수어로 대화를 끝까지 해냈어요!", "en": "{name}, you finished the whole conversation in sign language!"}
 }
