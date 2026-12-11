@@ -235,6 +235,12 @@ class BonusStageTests(unittest.TestCase):
         self.assertEqual([d for _, d in bubble.part_texts()], [True, False])
         win._bonus_next_part(win.gen)
         self.assertEqual(self.requested(win)[-1], ('start_ksl', (win.gen, 'what_name')))
+        failed = ksl(win, 'form_mismatch', 'what_name')
+        failed['feedback'] = {'passed': False, 'issues': [
+            {'code': 'out_of_chest', 'hand': 'right', 'value': 0, 'blocking': True}]}
+        win.on_step(failed)
+        self.assertEqual([d for _, d in bubble.part_texts()], [True, False])
+        self.assertEqual(win.bonus['part'], 1)
         bg = ksl(win, 'unrecognized', 'what_name')
         bg['prediction'] |= {'recognized': False, 'reason': 'background_closer'}
         win.on_step(bg)

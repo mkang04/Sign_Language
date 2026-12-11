@@ -51,7 +51,7 @@ SIZE_PAD = 0.1
 SHAPE_DEG = 60.0
 USED_MIN = 0.5          # 정답 템플릿에서 이 비율 이상 보이는 손 = 그 수어에 쓰는 손
 FACE_BOX_WORDS = ("yes",)      # 손 위치를 얼굴 네모(코~턱 x 양쪽 귀)로 판정하는 단어
-CHEST_BAND_WORDS = ("hello", "no", "what", "you")
+CHEST_BAND_WORDS = ("hello", "no", "what", "you", "what_name")
 CHEST_DEPTH = 0.65             # 어깨 중앙 아래, 전체 어깨너비 단위; 좌우 제한 없음
 BOX_MIN_FRAMES = 2              # 이 프레임 수 이상 손이 네모 안에 있어야 OK (한 프레임짜리 검출 튐은 무시)
 BOX_ANCHORS = ("nose", "chin", "ear_left", "ear_right")

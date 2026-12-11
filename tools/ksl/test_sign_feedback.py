@@ -48,7 +48,7 @@ class FeedbackTests(unittest.TestCase):
         rec = SimpleNamespace(templates=[{"word": "yes", "name": "far", "seq": far},
                                          {"word": "yes", "name": "near", "seq": near},
                                          {"word": "no", "name": "other", "seq": near}],
-                              weights={w: dict(rd.DEFAULT_WEIGHTS) for w in rd.WORDS})
+                              weights={w: dict(rd.DEFAULT_WEIGHTS) for w in rd.KSL_WORDS})
         with patch.object(rd, "sequence", return_value={"left": NONE, "right": hand(y=0.8)}):
             result = fb.check(rec, {"frames": []}, "yes")
         self.assertEqual(result["template"], "near")
@@ -144,7 +144,7 @@ class ChestBandTests(unittest.TestCase):
     def test_check_replaces_relative_height_for_chest_words(self):
         one = {'left': NONE, 'right': hand()}
         rec = SimpleNamespace(templates=[{'word': w, 'name': w, 'seq': one} for w in fb.CHEST_BAND_WORDS],
-                              weights={w: dict(rd.DEFAULT_WEIGHTS) for w in rd.WORDS})
+                              weights={w: dict(rd.DEFAULT_WEIGHTS) for w in rd.KSL_WORDS})
         with patch.object(rd, 'sequence', return_value={'left': NONE, 'right': hand(y=0.8)}):
             for word in fb.CHEST_BAND_WORDS:
                 self.assertTrue(fb.check(rec, {'frames': self.frames(300)}, word)['passed'])

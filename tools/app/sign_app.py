@@ -2534,7 +2534,7 @@ class MainWindow(QWidget):
 
     def _bonus_step(self, r):
         """Pipeline results on the bonus page. A part counts when its word is recognised (the form check is for
-        practice, so a form_mismatch of the right word is accepted here). Bonus signs also require a recognised
+        practice, so basic words accept form_mismatch here; what_name requires matched). Bonus signs also require a recognised
         matching label; an arbitrary completed movement is never enough. Otherwise retry the same part."""
         ev, state = r["event"], r["state"]
         b = self.bonus
@@ -2549,7 +2549,8 @@ class MainWindow(QWidget):
         if ev == "ksl_started":
             self.showing_result = False
             coach.show_ready_line(sign, b["part"] + 1, steps)
-        elif finished and (ev in ("matched", "form_mismatch") and pred.get("recognized") and seen == sign):
+        elif finished and (ev in ("matched", "form_mismatch") and pred.get("recognized") and seen == sign
+                           and (sign != "what_name" or ev == "matched")):
             self.showing_result = True
             self.engine.active = False             # nothing counts until the next part / line (form_mismatch
             done = b["part"] + 1                   # keeps the pipeline listening)
@@ -2571,6 +2572,10 @@ class MainWindow(QWidget):
             if background:
                 coach.show_result("unknown", "That looked like a preparation movement",
                                   "Lower your hands, then sign the whole word again.", hint, buttons=("skip",))
+            elif ev == "form_mismatch":
+                hints = fix_hints(r.get("feedback"))
+                title, detail = hints[0] if hints else ("Check your hand position", "Keep your wrist in the chest area and try again.")
+                coach.show_result("try", title, detail, hint, buttons=("skip",))
             elif ev == "unrecognized":
                 coach.show_result("unknown", "Hmm, I couldn't tell",
                                   "Lower your hands and sign the word again.", hint, buttons=("skip",))
