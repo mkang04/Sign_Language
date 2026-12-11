@@ -227,15 +227,20 @@ class SignPipeline:
         label = raw.get("label")
         accepted = bool(raw.get("recognized")) and label in self.guides
         self.prediction["recognized"] = accepted
-        if (language == "ksl" and self.form_check
-                and raw.get("reason") != "background_closer"):
+        if language == "ksl" and self.form_check:
             # 틀린 단어여도 목표 단어와 비교해서 어디가 다른지 알려 줍니다. None = 어깨가 없어 비교 불가.
             from tools.ksl.sign_feedback import check
             self.feedback = check(model, record, self.target["label"])
         if not accepted:
             self.matched = None
             if raw.get("reason") == "background_closer":
-                self.feedback = None
+                # 준비 동작으로 보여도, 양손 수어를 한 손으로 했다면 그것부터 알려 줍니다 (한 손 동작은 손 올리기와 비슷).
+                both = [i for i in (self.feedback or {}).get("issues", []) if i["code"] == "both_hands"]
+                self.feedback = {**self.feedback, "issues": both, "passed": False} if both else None
+                if both:
+                    from tools.ksl.sign_feedback import message_ko
+                    self.message = message_ko(both[0])
+                    return self._snapshot("unrecognized")
                 self.message = "준비·마무리 동작으로 판단했어요. 손을 내린 뒤 수어를 다시 수행해 주세요."
             else:
                 self.message = "인식이 불확실해요. 손을 내린 뒤 다시 시도해 주세요."

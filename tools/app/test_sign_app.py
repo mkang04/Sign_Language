@@ -140,6 +140,19 @@ class HomeRecognitionTests(unittest.TestCase):
         self.assertEqual(self.win.reps, 0)
         self.assertEqual(self.win.stage, 'ksl')
 
+    def test_one_handed_try_of_a_two_handed_sign_asks_for_both_hands(self):
+        self.win.select_word('no')
+        self.win.on_step(self.result(target={'label': 'no'}))
+        feedback = {'passed': False, 'issues': [{'code': 'both_hands', 'hand': 'left', 'value': 1., 'blocking': True}]}
+        for label, reason in (('you', 'background_closer'), ('you', None)):
+            with patch.object(self.win.coach, 'show_result') as show:
+                self.win.on_step(self.result(event='mismatched' if reason is None else 'unrecognized', state='ksl',
+                                            target={'label': 'no'}, matched=None, feedback=feedback,
+                                            prediction={'language': 'ksl', 'recognized': reason is None,
+                                                        'reason': reason, 'label': label}))
+                self.assertEqual(show.call_args.args[1], 'Use both hands')
+                self.assertIn('Raise your left hand too', show.call_args.args[2])
+
     def test_settings_pause_home_recognition_and_discard_inflight_results(self):
         observed = []
         def show_settings():

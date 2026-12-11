@@ -7,6 +7,7 @@ from pathlib import Path
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 
 import numpy as np
 
@@ -132,6 +133,29 @@ class RecognizerTests(unittest.TestCase):
         self.assertGreater(result["margin"], 0.3)
         self.assertTrue(result["recognized"])
 
+    def test_left_handed_sign_is_mirrored_to_the_right_hand_references(self):
+        right = record(line((0, 0.5), (0, -0.8), 20))
+        left = R.mirror_record(right | {"width": 600})
+        self.assertIsNotNone(left["frames"][0]["left_hand"])
+        self.assertIsNone(left["frames"][0]["right_hand"])
+        self.assertEqual(left["frames"][0]["pose"][15][0], 600 - right["frames"][0]["pose"][16][0])  # wrist swapped
+        self.assertTrue(R.left_only(R.sequence(left)) and not R.left_only(R.sequence(right)))
+        plain = R.DTWRecognizer(self.templates, weights_file=None)
+        result = plain.predict_keypoints(left, trimmed=True)
+        self.assertEqual((result["label"], result["recognized"], result["mirrored"]), ("yes", True, True))
+        self.assertEqual(result["ratio"], plain.predict_keypoints(right, trimmed=True)["ratio"])
+        self.assertFalse(plain.predict_keypoints(right, trimmed=True)["mirrored"])
+        both = {"frames": [f | {"left_hand": g["left_hand"], "pose": [*f["pose"][:15], g["pose"][15], *f["pose"][16:]]}
+                           for f, g in zip(right["frames"], left["frames"])]}
+        self.assertFalse(R.left_only(R.sequence(both)))                 # two hands up: never mirrored
+
+    def test_mirror_twice_is_the_original(self):
+        rec = record(line((0, 0), (0.3, -1), 10)) | {"width": 640}
+        rec["frames"][0]["face_anchors"] = {"ear_left": [1, 2], "nose": [3, 4]}
+        again = R.mirror_record(R.mirror_record(rec))
+        self.assertEqual(again, rec)
+        self.assertIn("ear_right", R.mirror_record(rec)["frames"][0]["face_anchors"])
+
     def test_no_shoulders_is_not_recognized(self):
         attempt = record(line((0, 0), (0, -1), 10))
         for f in attempt["frames"]:
@@ -185,6 +209,28 @@ class BonusVocabularyTests(unittest.TestCase):
         self.assertTrue(result["recognized"])
         with self.assertRaises(ValueError):
             R.DTWRecognizer(templates, words=("unknown",), weights_file=None)
+
+
+class OwnReferenceTests(unittest.TestCase):
+    def test_add_reference_keeps_the_sign_interval_and_replaces_the_nia_templates(self):
+        import add_reference
+        clip = record(line((0, 0.5), (0, -0.8), 20)) | {"width": 600, "height": 400, "fps": 10}
+        with tempfile.TemporaryDirectory() as tmp,                 patch.object(R, 'segment', return_value=(3, 12)),                 patch.object(add_reference.ew, 'read_record', return_value=clip):
+            written = add_reference.add('no', [Path(tmp) / 'no_normal_20261207_011018.json'], tmp)
+            self.assertEqual([p.name for p in written], ['OWN_no_011018_F.json'])
+            ref = json.loads(written[0].read_text(encoding='utf-8'))
+            self.assertEqual((ref['range'], len(ref['frames']), ref['source']), ([0, 9], 10, 'no_normal_20261207_011018'))
+            nia = {"word": "no", "name": "NIA_no", "phase": "sign", "range": [0, 1], "seq": None}
+            with patch.object(R, 'OWN_REF_ROOT', Path(tmp)), patch.object(R, 'REF_ROOT', Path(tmp) / 'none'):
+                templates = R.load_templates(("no",))
+        self.assertEqual([t["name"] for t in templates], ['OWN_no_011018_F'])     # no NIA 아니 template
+        self.assertNotIn(nia["name"], [t["name"] for t in templates])
+        self.assertEqual(templates[0]["source"], 'no_normal_20261207_011018')
+
+    def test_missing_own_reference_is_an_error(self):
+        with tempfile.TemporaryDirectory() as tmp, patch.object(R, 'OWN_REF_ROOT', Path(tmp)):
+            with self.assertRaises(ValueError):
+                R.load_templates(("no",))
 
 
 class WeightTests(unittest.TestCase):

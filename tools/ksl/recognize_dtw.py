@@ -2,6 +2,7 @@
 
 정답 템플릿: output/keypoints/kr_<word>/*.json (prepare_reference.py 결과, OpenPose -> MediaPipe 순서),
              동작 구간은 evaluate_wrist.annotated_reference_range (data/morpheme + evaluation_ranges.json).
+             + tools/ksl/references/kr_<word>/*.json (우리 촬영, add_reference.py). 아니는 이것만 쓴다 (양손 버전).
 촬영 영상:  keypoints.py 형식 (MediaPipe). 반전되지 않은 영상이어야 한다 (사람의 오른손 = right_hand).
 
 처리 (정답과 촬영에 똑같이):
@@ -43,6 +44,7 @@
     rec.predict_keypoints(kp)   # -> {"id", "label", "distance", "ratio", "margin", "recognized",
                                 #     "distances", "nearest", "segment"}
 """
+import copy
 import json
 import math
 import sys
@@ -63,6 +65,11 @@ BONUS_WORDS = ("what_name",)
 PART_WORDS = {"name": ("what_name", 0, 3)}
 KSL_WORDS = WORDS + BONUS_WORDS + tuple(PART_WORDS)     # 표현 ID = 이 순서 (what_name 5, name 6)
 REF_ROOT = ROOT / "output" / "keypoints"
+# Our own reference recordings (add_reference.py; in git): kr_<word>/*.json with "range" and "source".
+# OWN_ONLY_WORDS use only these as sign templates: the NIA 아니 is a one-handed variant, the app teaches the
+# two-handed one (answer video). The NIA recordings still give the before / after background templates.
+OWN_REF_ROOT = Path(__file__).resolve().parent / "references"
+OWN_ONLY_WORDS = ("no",)
 EXAMPLE_ROOT = ROOT / "output" / "example_evaluate" / "keypoint"
 
 L = 32              # 다시 뽑는 프레임 수
@@ -76,6 +83,12 @@ DEFAULT_WEIGHTS = {"pos": W_POS, "tip": W_TIP, "shape": W_SHAPE, "dir": W_DIR, "
 WEIGHT_RANGE = (0.0, 5.0)
 WEIGHTS_FILE = HERE / "dtw_weights.json"
 REST_Y = 1.0        # 어깨 중심에서 어깨 너비의 이 배수보다 아래 = 쉬는 손 (live_demo 노란 선은 0.9)
+# 왼손잡이: 왼손만 움직인 동작은 좌우 반전해서 (오른손) 정답과 비교한다. 템플릿은 그대로라 기준 거리도 그대로.
+# 한쪽 손이 보이는 비율(손목, 쉬는 손 제외)로 판단: 왼손 >= LEFT_ONLY_MIN, 오른손 < RIGHT_ONLY_MAX.
+# 임시값 (2026-12-11): 반전한 정답 녹화의 한 손 단어는 모두 반전, 원래 녹화는 하나도 반전되지 않음.
+LEFT_ONLY_MIN = 0.5
+RIGHT_ONLY_MAX = 0.2
+MIRROR_POSE_PAIRS = [(1, 4), (2, 5), (3, 6), (7, 8), (9, 10)] + [(i, i + 1) for i in range(11, 33, 2)]  # MediaPipe pose
 MISSING = 1.0       # 한쪽만 손이 보일 때 그 손의 거리
 MAX_RATIO = 2.5     # 임시값: 촬영 예제의 normal 중 맞힌 것은 모두 2.5 이하 (2026-12-09, 한 사람 데이터)
 MIN_MARGIN = 0.05   # 임시값: (2등 거리 - 1등 거리) / 2등 거리
@@ -176,6 +189,52 @@ def sequence(record, bounds=None):
             seq[name] = _resample(_interp(rows, MAX_GAP))
         out[hand] = seq
     return out
+
+
+def mirror_record(record):
+    """좌우 반전한 사본: x -> width - x, 왼손 <-> 오른손, pose의 좌우 관절과 face_anchors의 _left/_right를 맞바꾼다.
+    width가 없으면 0 기준 (x가 음수가 돼도 sequence는 어깨 기준으로 정규화하므로 같은 결과)."""
+    width = float(record.get("width") or 0)
+    out = copy.deepcopy(record)
+
+    def flip(points):
+        return [p if p is None or len(p) < 2 else [width - p[0], *p[1:]] for p in points] if points else points
+
+    for f in out["frames"]:
+        for key in ("pose", "face", "left_hand", "right_hand"):
+            if f.get(key):
+                f[key] = flip(f[key])
+        f["left_hand"], f["right_hand"] = f.get("right_hand"), f.get("left_hand")
+        pose = f.get("pose")
+        if pose:
+            for a, b in MIRROR_POSE_PAIRS:
+                if b < len(pose):
+                    pose[a], pose[b] = pose[b], pose[a]
+        anchors = f.get("face_anchors")
+        if anchors:
+            flipped = {k: flip([v])[0] for k, v in anchors.items()}
+            f["face_anchors"] = {(k.replace("_left", "_right") if k.endswith("_left") else
+                                  k.replace("_right", "_left") if k.endswith("_right") else k): v
+                                 for k, v in flipped.items()}
+    return out
+
+
+def _seen(seq, hand):
+    pos = seq[hand]["pos"]
+    return 0.0 if pos is None else float(np.mean(~np.isnan(pos[:, 0])))
+
+
+def left_only(seq):
+    """True = 왼손만 썼다 (오른손은 거의 안 보이거나 쉬는 위치)."""
+    return _seen(seq, "left") >= LEFT_ONLY_MIN and _seen(seq, "right") < RIGHT_ONLY_MAX
+
+
+def canonical(record, bounds=None):
+    """(seq, mirrored): 왼손만 쓴 동작이면 반전한 기록의 sequence. 정답 템플릿은 모두 오른손 기준이다."""
+    seq = sequence(record, bounds)
+    if left_only(seq):
+        return sequence(mirror_record(record), bounds), True
+    return seq, False
 
 
 def _resample(a):
@@ -309,6 +368,17 @@ def _part_templates(word):
     return out
 
 
+def _own_templates(word):
+    out = []
+    for path in sorted((OWN_REF_ROOT / f"kr_{word}").glob("*.json")):
+        record = json.loads(path.read_text(encoding="utf-8"))
+        out.append({"word": word, "name": path.stem, "phase": "sign", "range": list(record["range"]),
+                    "source": record.get("source"), "seq": sequence(record, tuple(record["range"]))})
+    if word in OWN_ONLY_WORDS and not out:
+        raise ValueError(f"Own reference missing for {word}: {OWN_REF_ROOT / f'kr_{word}'} (add_reference.py)")
+    return out
+
+
 def load_templates(words=WORDS, *, background=False):
     templates = []
     for word in words:
@@ -316,7 +386,11 @@ def load_templates(words=WORDS, *, background=False):
             if not background:                 # the phrase's own backgrounds already cover before / after
                 templates += _part_templates(word)
             continue
+        if not background:
+            templates += _own_templates(word)
         paths = sorted((REF_ROOT / f"kr_{word}").glob("*.json"))
+        if word in OWN_ONLY_WORDS and not background:
+            continue
         if word in BONUS_WORDS and not paths:
             raise ValueError(f"Bonus reference missing: kr_{word}; run tools/ksl/prepare_reference.py")
         for path in paths:
@@ -429,15 +503,15 @@ class DTWRecognizer:
                 "distances": {w: round(nearest[w][0], 4) for w in ranked},
                 "nearest": {w: nearest[w][1] for w in ranked}}
 
-    def predict_keypoints(self, record, trimmed=False):
+    def predict_keypoints(self, record, trimmed=False, exclude=None):
         bounds = None if trimmed else segment(record)
         if not trimmed and bounds is None:
             return self._none("no hand detected")
         try:
-            seq = sequence(record, bounds)
+            seq, mirrored = canonical(record, bounds)
         except ValueError as e:
             return self._none(str(e))
-        return self.predict_sequence(seq) | {"segment": list(bounds) if bounds else None}
+        return self.predict_sequence(seq, exclude) | {"segment": list(bounds) if bounds else None, "mirrored": mirrored}
 
     def predict_file(self, path, trimmed=False, unmirror=False):
         path = Path(path)
@@ -451,7 +525,7 @@ class DTWRecognizer:
     @staticmethod
     def _none(reason):
         return {"id": None, "label": None, "distance": None, "ratio": None, "margin": 0.0, "recognized": False,
-                "distances": {}, "nearest": {}, "segment": None, "reason": reason}
+                "distances": {}, "nearest": {}, "segment": None, "reason": reason, "mirrored": False}
 
 
 # ---------------------------------------------------------------- check
@@ -496,7 +570,7 @@ def check(example_root=EXAMPLE_ROOT):
     rows, by_class = [], {}
     for p in files:
         word, cls = p.parts[-3], p.parts[-2]
-        r = rec.predict_keypoints(ew.read_record(p))
+        r = rec.predict_keypoints(ew.read_record(p), exclude=lambda u, s=p.stem: u.get("source") == s)  # not itself
         rows.append((word, r))
         by_class.setdefault(cls, []).append(r["label"] == word)
         if r["label"] != word:

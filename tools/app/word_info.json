@@ -7,7 +7,7 @@
   },
   "no": {
     "description": "Says that something is not so, or answers “no” to a question.",
-    "hands": "One hand"
+    "hands": "Both hands"
   },
   "what": {
     "description": "Asks about something you don't know, as in “What is it?”",

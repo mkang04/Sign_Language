@@ -38,7 +38,10 @@ class FeedbackTests(unittest.TestCase):
 
     def test_missing_and_extra_hands(self):
         both = {"left": hand(), "right": hand()}
-        self.assertEqual(codes(both, {"left": hand(), "right": NONE}), [("hand_missing", "right")])
+        # a two-handed sign with one hand down: "use both hands"; with both down: show each hand
+        self.assertEqual(codes(both, {"left": hand(), "right": NONE}), [("both_hands", "right")])
+        self.assertEqual(codes(both, {"left": NONE, "right": NONE}), [("hand_missing", "left"), ("hand_missing", "right")])
+        self.assertIn("양손", fb.message_ko({"code": "both_hands", "hand": "left"}))
         one = {"left": NONE, "right": hand()}
         self.assertEqual(codes(one, {"left": hand(), "right": hand()}), [("extra_hand", "left")])
 
@@ -57,6 +60,15 @@ class FeedbackTests(unittest.TestCase):
         self.assertIn("높여", fb.message_ko(result["issues"][0]))
         with patch.object(rd, "sequence", side_effect=ValueError("no shoulders in the clip")):
             self.assertIsNone(fb.check(rec, {"frames": []}, "yes"))
+
+    def test_size_is_not_checked_for_size_free_words(self):
+        tiny = {"left": hand(swing=0.01), "right": hand(swing=0.01)}
+        ref = {"left": hand(), "right": hand()}
+        rec = SimpleNamespace(templates=[{"word": w, "name": w, "seq": ref} for w in ("no", "you")],
+                              weights={w: dict(rd.DEFAULT_WEIGHTS) for w in rd.WORDS})
+        with patch.object(rd, "sequence", return_value=tiny), patch.object(fb, "chest_band", return_value=None):
+            self.assertNotIn("too_small", [i["code"] for i in fb.check(rec, {"frames": []}, "no")["issues"]])
+            self.assertIn("too_small", [i["code"] for i in fb.check(rec, {"frames": []}, "you")["issues"]])
 
     def test_hand_shape_alone_does_not_fail(self):
         ref = {"left": NONE, "right": hand()}
@@ -110,6 +122,20 @@ class FaceBoxTests(unittest.TestCase):
         # Hand raised above the nose: a knuckle is in the box, the index fingertip is not.
         result = self.run_check(face_frames((110, 40), knuckle_xy=(110, 150)))
         self.assertEqual([(i["code"], i["hand"]) for i in result["issues"]], [("out_of_box", "right")])
+
+    def test_left_handed_attempt_is_checked_mirrored_and_reported_for_the_left_hand(self):
+        frames = face_frames((110, 260), 4) + face_frames((110, 190), 1)
+        left = rd.mirror_record({"width": 200, "frames": frames})
+        real = rd.sequence
+        def seq(record, bounds=None):        # the attempt is right-handed only after mirroring back
+            return {"left": NONE, "right": hand(y=0.8)} if record["frames"][0]["right_hand"] else                    {"left": hand(y=0.8), "right": NONE}
+        with patch.object(rd, "sequence", side_effect=seq):
+            result = fb.check(self.rec, left, "yes")
+        self.assertTrue(result["mirrored"])
+        self.assertEqual([(i["code"], i["hand"]) for i in result["issues"]], [("out_of_box", "left")])
+        self.assertIn("왼손", fb.message_ko(result["issues"][0]))
+        self.assertEqual(result["box"], [50.0, 100.0, 150.0, 200.0])       # back in the user's picture
+        self.assertIs(rd.sequence, real)
 
     def test_other_words_and_missing_faces_keep_the_height_check(self):
         self.assertEqual(self.run_check(face_frames((110, 190)), "no")["issues"][0]["code"], "too_low")
