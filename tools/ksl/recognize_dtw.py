@@ -7,7 +7,7 @@
 처리 (정답과 촬영에 똑같이):
     1. 정규화   원점 = 어깨 중심, 단위 = 어깨 너비 (둘 다 구간 전체의 중앙값)
     2. 특징     손마다: 손목 위치 (pose 15/16), 검지 끝 위치, 손가락 관절 각도 10개 (좌우 반전 / 크기와 무관),
-               손 방향 (손목 -> 중지 뿌리)
+               손 방향 (손목 -> 중지 뿌리), 엄지 MCP -> 끝의 손바닥 축 대비 부호 있는 상대 방향
     3. 쉬는 손   손목이 어깨에서 REST_Y(어깨 너비) 아래보다 낮거나 손이 안 보이면 "쉬는 손"으로 본다.
                (정답 영상은 전신이라 내린 손도 찍히고, 웹캠은 화면 밖이라 안 찍힘 -> 둘 다 같은 "쉬는 손")
                양쪽 다 쉬면 거리 0, 한쪽만 쉬면 MISSING. 짧은 검출 공백은 보간
@@ -24,7 +24,8 @@
     준비·복귀 동작도 포함하며, 모든 비수어를 대표하지 않는다. --check와 별도로 check_background.py로 검증.
 
 단어별 가중치 (tools/ksl/dtw_weights.json, 없으면 기본값 DEFAULT_WEIGHTS):
-    프레임 거리 = 손마다 (pos x 손목 위치 차이 + tip x 검지 끝 차이 + shape x 손가락 각도 차이 + dir x 손 방향 차이)
+    프레임 거리 = 손마다 (pos x 손목 위치 차이 + tip x 검지 끝 차이 + shape x 손가락 각도 차이
+                         + dir x 손 방향 차이 + thumb x 엄지 상대 방향 차이)
     단어 X의 정답과 비교할 때는 단어 X의 가중치를 쓴다. 0이면 그 특징은 무시.
     단어의 기준 거리(ratio의 분모)도 같은 가중치로 다시 계산하므로 ratio 기준값은 그대로 쓸 수 있다.
     주의: 한 단어의 가중치를 전부 올리면 그 단어와의 거리가 커져서 1등이 되기 어려워진다 (낮추면 반대).
@@ -62,9 +63,10 @@ L = 32              # 다시 뽑는 프레임 수
 BAND = 8            # DTW 밴드 (프레임): 한쪽이 다른 쪽보다 최대 BAND 프레임 앞서거나 늦을 수 있음
 MAX_GAP = 5         # 이 길이(원래 프레임) 이하의 손 검출 공백은 보간
 W_POS, W_TIP, W_SHAPE, W_DIR = 1.0, 1.0, 1.0, 0.5
-FEATURES = ("pos", "tip", "shape", "dir")
-FEATURE_NAMES = {"pos": "손목 위치", "tip": "검지 끝 위치", "shape": "손가락 모양", "dir": "손 방향"}
-DEFAULT_WEIGHTS = {"pos": W_POS, "tip": W_TIP, "shape": W_SHAPE, "dir": W_DIR}
+FEATURES = ("pos", "tip", "shape", "dir", "thumb")
+FEATURE_NAMES = {"pos": "손목 위치", "tip": "검지 끝 위치", "shape": "손가락 모양", "dir": "손 방향",
+                 "thumb": "엄지 방향"}
+DEFAULT_WEIGHTS = {"pos": W_POS, "tip": W_TIP, "shape": W_SHAPE, "dir": W_DIR, "thumb": 0.5}
 WEIGHT_RANGE = (0.0, 5.0)
 WEIGHTS_FILE = HERE / "dtw_weights.json"
 REST_Y = 1.0        # 어깨 중심에서 어깨 너비의 이 배수보다 아래 = 쉬는 손 (live_demo 노란 선은 0.9)
@@ -92,6 +94,22 @@ def _angles(hand):
     return out
 
 
+def _thumb_direction(hand):
+    """[cos(angle), sin(angle)] of thumb MCP(2)->tip(4) relative to wrist(0)->middle MCP(9).
+
+    Preserves the signed side and avoids the -pi/pi discontinuity. This is 2D, not a palm normal.
+    """
+    if not hand or len(hand) < 21 or not all(_finite(hand[i]) for i in (0, 2, 4, 9)):
+        return None
+    axis = np.subtract(hand[9][:2], hand[0][:2])
+    thumb = np.subtract(hand[4][:2], hand[2][:2])
+    axis_length, thumb_length = float(np.linalg.norm(axis)), float(np.linalg.norm(thumb))
+    if min(axis_length, thumb_length) < 1e-6:
+        return None
+    axis, thumb = axis / axis_length, thumb / thumb_length
+    return np.array([axis @ thumb, axis[0] * thumb[1] - axis[1] * thumb[0]])
+
+
 def _interp(rows, max_gap):
     """rows: list of 1-D arrays or None -> (n, d) array with NaN rows where still missing.
     Gaps of <= max_gap frames between two present frames are interpolated linearly."""
@@ -110,7 +128,7 @@ def _interp(rows, max_gap):
 
 
 def sequence(record, bounds=None):
-    """keypoint record (+ inclusive frame range) -> {hand: {"pos", "shape", "dir"}} arrays of shape (L, d), NaN = missing."""
+    """Record -> per-hand pos/tip/shape/dir/thumb arrays (L, d); NaN/None = missing."""
     start, end, frames = ew.frames_in_range(record, bounds)
     frames = list(frames)
     shoulders = [(ew.pose_point(f, 11), ew.pose_point(f, 12)) for f in frames]
@@ -122,7 +140,7 @@ def sequence(record, bounds=None):
 
     out = {}
     for hand in ("left", "right"):
-        pos, tip, shape, direction = [], [], [], []
+        pos, tip, shape, direction, thumb = [], [], [], [], []
         for f in frames:
             lm = f.get(f"{hand}_hand") or None
             if lm and len(lm) < 21:
@@ -143,8 +161,9 @@ def sequence(record, bounds=None):
                 norm = float(np.hypot(*v))
                 dv = v / norm if norm > 0 else None
             direction.append(dv)
+            thumb.append(_thumb_direction(lm))
         seq = {}
-        for name, rows in (("pos", pos), ("tip", tip), ("shape", shape), ("dir", direction)):
+        for name, rows in (("pos", pos), ("tip", tip), ("shape", shape), ("dir", direction), ("thumb", thumb)):
             if all(r is None for r in rows):
                 seq[name] = None
                 continue
@@ -176,7 +195,7 @@ def _part(a, b, fn, missing):
 
 
 def frame_costs(s, t, weights=None):
-    """(L, L) frame-to-frame distance. weights: {"pos", "tip", "shape", "dir"} (default DEFAULT_WEIGHTS)."""
+    """(L, L) weighted feature distance; thumb uses signed-angle unit-vector chord distance / 2."""
     w = DEFAULT_WEIGHTS if weights is None else weights
     cost = np.zeros((L, L))
     for hand in ("left", "right"):
@@ -192,6 +211,9 @@ def frame_costs(s, t, weights=None):
         if w["dir"]:
             cost += w["dir"] * _part(s[hand]["dir"], t[hand]["dir"],
                                      lambda a, b: np.linalg.norm(a - b, axis=-1) / 2, MISSING / 2)
+        if w.get("thumb", 0):
+            cost += w["thumb"] * _part(s[hand].get("thumb"), t[hand].get("thumb"),
+                                       lambda a, b: np.linalg.norm(a - b, axis=-1) / 2, MISSING / 2)
     return cost
 
 
@@ -302,7 +324,8 @@ class DTWRecognizer:
         self.background_templates = background_templates
         self.max_ratio, self.min_margin = max_ratio, min_margin
         self.weights_file = weights_file
-        self.weights = load_weights(weights_file) if weights is None else {w: dict(v) for w, v in weights.items()}
+        self.weights = (load_weights(weights_file) if weights is None
+                        else {w: {**DEFAULT_WEIGHTS, **v} for w, v in weights.items()})
         self.spread = {}                                 # 단어별 기준 거리: 정답끼리 DTW 거리의 중앙값
         for word in WORDS:
             self._update_spread(word)

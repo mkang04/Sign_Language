@@ -531,7 +531,7 @@ def draw_weights_panel(h, text, st, rec):
     t.text(ix0, yy, "전체 단어", "caption", "muted")
     yy += cap_h + S
     col_x = [ix0 + 64 + k * (ix1 - ix0 - 64) // len(FEATURES) for k in range(len(FEATURES))]
-    short = {"pos": "손목", "tip": "검지", "shape": "모양", "dir": "방향"}
+    short = {"pos": "손목", "tip": "검지", "shape": "모양", "dir": "방향", "thumb": "엄지"}
     for f, cx in zip(FEATURES, col_x):
         t.text(cx + (ix1 - ix0 - 64) // len(FEATURES) - 4, yy + S, short[f], "caption", "muted", anchor="rm")
     yy += row_h

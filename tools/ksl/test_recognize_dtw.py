@@ -54,6 +54,64 @@ class DTWTests(unittest.TestCase):
         self.assertEqual(float(np.sum(R._part(None, None, None, 1.0))), 0.0)
 
 
+class ThumbTests(unittest.TestCase):
+    def hand(self):
+        hand = [[0., 0.] for _ in range(21)]
+        hand[9], hand[2], hand[4] = [0., -1.], [-.5, -.1], [-1., -.1]
+        return hand
+
+    def test_relative_direction_is_translation_scale_and_rotation_invariant(self):
+        hand = self.hand()
+        expected = R._thumb_direction(hand)
+        np.testing.assert_allclose(expected, [0, -1])
+        transformed = [[3 - 2 * y, 4 + 2 * x] for x, y in hand]
+        np.testing.assert_allclose(R._thumb_direction(transformed), expected)
+
+    def test_signed_direction_distinguishes_mirrored_side(self):
+        hand = self.hand()
+        mirrored = [[-x, y] for x, y in hand]
+        np.testing.assert_allclose(R._thumb_direction(mirrored), [0, 1])
+        self.assertGreater(np.linalg.norm(R._thumb_direction(hand) - R._thumb_direction(mirrored)), 1.9)
+
+    def test_missing_or_degenerate_is_not_a_direction(self):
+        hand = self.hand()
+        hand[4] = hand[2]
+        self.assertIsNone(R._thumb_direction(hand))
+        hand = self.hand()
+        hand[9] = hand[0]
+        self.assertIsNone(R._thumb_direction(hand))
+        hand = self.hand()
+        hand[4] = None
+        self.assertIsNone(R._thumb_direction(hand))
+        self.assertIsNone(R._thumb_direction(None))
+        hand = self.hand()
+        hand[20] = None  # unrelated finger missing: thumb direction remains measurable
+        self.assertIsNotNone(R._thumb_direction(hand))
+
+    def test_feature_weight_can_disable_direction_difference(self):
+        from copy import deepcopy
+        first = record([(0, .5)] * 10)
+        second = deepcopy(first)
+        for f in second['frames']:
+            h = f['right_hand']
+            h[4] = [h[2][0] + 10, h[2][1]]
+        a, b = R.sequence(first), R.sequence(second)
+        weights = {key: 0 for key in R.FEATURES}
+        self.assertEqual(float(np.sum(R.frame_costs(a, b, weights))), 0)
+        weights['thumb'] = .5
+        self.assertGreater(float(np.sum(R.frame_costs(a, b, weights))), 0)
+        self.assertIsNone(a['left']['thumb'])
+
+    def test_legacy_weights_get_the_new_default(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / 'weights.json'
+            path.write_text(json.dumps({'hello': {'pos': 2, 'dir': .25}}), encoding='utf-8')
+            weights = R.load_weights(path)
+        self.assertEqual(weights['hello']['thumb'], .5)
+        self.assertEqual(weights['hello']['pos'], 2)
+        self.assertEqual(weights['hello']['dir'], .25)
+
+
 class RecognizerTests(unittest.TestCase):
     def setUp(self):
         templates = []
@@ -140,7 +198,7 @@ class WeightTests(unittest.TestCase):
     def test_clipped_and_never_all_zero(self):
         rec = R.DTWRecognizer(self.templates, weights_file=None)
         self.assertEqual(rec.set_weight("yes", "pos", 99), R.WEIGHT_RANGE[1])
-        for f in ("pos", "tip", "shape"):
+        for f in ("pos", "tip", "shape", "thumb"):
             rec.set_weight("yes", f, 0)
         self.assertEqual(rec.set_weight("yes", "dir", 0), R.DEFAULT_WEIGHTS["dir"])   # refused: last non-zero
 
