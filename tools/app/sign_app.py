@@ -848,6 +848,7 @@ class MeterRow(QWidget):
 FIX = {   # code -> (title, sentence); {who} = "Your right hand" / "Both hands", {it} = it / them
     "out_of_chest": ("Keep your hands near your chest", "Bring {whose} wrists below your chin and into the chest area."),
     "hand_missing": ("Show {whom}", "Keep {whom} up in the picture while you sign."),
+    "both_hands": ("Use both hands", "This sign uses both hands. Raise your {hand} too, like your {other}."),
     "extra_hand": ("Use one hand", "This sign uses only your {other}. Keep your {hand} down."),
     "out_of_box": ("Up to your face", "{who} didn't reach the space between your nose and chin. "
                                             "Bring {it} up in front of your face."),
@@ -875,6 +876,12 @@ def fix_hints(feedback):
         title, sentence = FIX[code]
         hints.append((title.format(**words), sentence.format(**words)))
     return hints
+
+
+def both_hands_hint(r):
+    """(title, sentence) when the form check says a two-handed sign was done with one hand, else None."""
+    issues = [i for i in ((r.get("feedback") or {}).get("issues") or []) if i["code"] == "both_hands"]
+    return fix_hints({"issues": issues})[0] if issues else None
 
 
 class RoundStars(QWidget):
@@ -2706,7 +2713,9 @@ class MainWindow(QWidget):
             self.showing_result = True
             hint = f"Hint: sign “{sign_ko(sign)}”." if b["misses"] >= 2 else \
                 "Sign the underlined grey word of your line."
-            if background:
+            if both_hands_hint(r):                  # a two-handed sign done with one hand
+                coach.show_result("try", *both_hands_hint(r), hint, buttons=("skip",))
+            elif background:
                 coach.show_result("unknown", "That looked like a preparation movement",
                                   "Lower your hands, then sign the whole word again.", hint, buttons=("skip",))
             elif ev == "form_mismatch":
@@ -2936,7 +2945,7 @@ class MainWindow(QWidget):
     def _show_fix(self, r):
         """A KSL try that did not count: what to fix (from the form check), and what the recogniser saw."""
         ev, info = r["event"], WORD_BY_KEY[self.target]
-        if (r.get("prediction") or {}).get("reason") == "background_closer":
+        if (r.get("prediction") or {}).get("reason") == "background_closer" and not both_hands_hint(r):
             self.coach.show_result("unknown", "That looked like a preparation movement",
                                    "Lower your hands, then perform the whole sign again.", buttons=("again",))
             return

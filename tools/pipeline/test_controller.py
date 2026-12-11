@@ -157,6 +157,27 @@ class PipelineTests(unittest.TestCase):
         self.assertEqual(result['event'], 'matched')
         self.assertTrue(result['matched'])
 
+    def test_one_hand_on_a_two_handed_sign_is_reported_even_as_a_preparation_movement(self):
+        from tools.ksl import sign_feedback
+        self.pipeline.form_check = True
+        one_hand = {'passed': False, 'template': 't', 'issues': [
+            {'code': 'both_hands', 'hand': 'left', 'value': 1., 'blocking': True},
+            {'code': 'too_low', 'hand': 'right', 'value': .4, 'blocking': True}]}
+        plain = {'passed': False, 'template': 't', 'issues': [
+            {'code': 'too_low', 'hand': 'right', 'value': .4, 'blocking': True}]}
+        with patch.object(sign_feedback, 'check', side_effect=[one_hand, plain]):
+            self.to_ksl()
+            self.ksl.predict_keypoints.return_value = {'label': 'you', 'recognized': False,
+                                                      'reason': 'background_closer', 'ratio': 1.0}
+            self.pipeline._seg.push.return_value = {'frames': [KP] * 4, 'fps': 10., 'seconds': .3}
+            result = self.pipeline.process_keypoints(KP, now=5)
+            self.assertEqual(result['event'], 'unrecognized')
+            self.assertEqual([i['code'] for i in result['feedback']['issues']], ['both_hands'])
+            self.assertIn('양손', result['message'])
+            result = self.pipeline.process_keypoints(KP, now=6)               # other issues: still "preparation"
+            self.assertIsNone(result['feedback'])
+            self.assertIn('준비', result['message'])
+
     def test_form_check_without_shoulders_falls_back_to_the_word(self):
         from tools.ksl import sign_feedback
         self.pipeline.form_check = True

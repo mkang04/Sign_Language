@@ -4,6 +4,7 @@ recognize_dtw와 같은 특징(sequence: 어깨 중심 / 어깨너비 단위)으
 템플릿을 DTW 경로로 맞춘 뒤, 손마다 비교한다. 위쪽 항목이 먼저 표시된다.
 
     hand_missing  정답에서 쓰는 손이 경로의 MISS_MAX 이상 안 보임 (내린 손 포함)        -> 손을 올려 보이게
+    both_hands    hand_missing인데 정답이 양손 수어 (아니, 안녕하세요)                    -> 양손으로 하기
     extra_hand    정답에서 쉬는 손이 경로의 EXTRA_MAX 이상 올라와 있음 (한 손 수어)       -> 그 손은 내리기
     too_low       손목 높이 차이 평균 dy >= LOW_DY  (dy: 시도 - 정답, 아래쪽 양수)         -> 높이기
     too_high      dy <= HIGH_DY                                                             -> 낮추기
@@ -52,11 +53,16 @@ SHAPE_DEG = 60.0
 USED_MIN = 0.5          # 정답 템플릿에서 이 비율 이상 보이는 손 = 그 수어에 쓰는 손
 FACE_BOX_WORDS = ("yes",)      # 손 위치를 얼굴 네모(코~턱 x 양쪽 귀)로 판정하는 단어
 CHEST_BAND_WORDS = ("hello", "no", "what", "you", "what_name")
+# 크기 검사(too_small / too_big)를 하지 않는 단어: 크기 = 구간 전체 손목 범위라 노란 선에서 손을 올리는 이동이
+# 대부분이고, 작게 흔드는 아니·안녕하세요는 수어 자체의 크기를 거의 반영하지 못한다. 2026-12-11 우리 예제로 확인:
+# 아니 정상 3개 중 1개가 too_small, 일부러 작게 한 3개 중 2개는 통과 (안녕하세요도 비슷). 무엇은 정상 5/5 통과,
+# 작게 3/3 검출이라 그대로 둔다. 정답 중앙값과 비교해도 나아지지 않았다.
+SIZE_FREE_WORDS = ("hello", "no")
 CHEST_DEPTH = 0.65             # 어깨 중앙 아래, 전체 어깨너비 단위; 좌우 제한 없음
 BOX_MIN_FRAMES = 2              # 이 프레임 수 이상 손이 네모 안에 있어야 OK (한 프레임짜리 검출 튐은 무시)
 BOX_ANCHORS = ("nose", "chin", "ear_left", "ear_right")
 INDEX_TIP = 8                   # 손 21점 중 검지 끝 (MediaPipe와 OpenPose 번호가 같다)
-ORDER = ("hand_missing", "extra_hand", "out_of_box", "out_of_chest", "too_low", "too_high", "too_small", "too_big", "hand_shape")
+ORDER = ("hand_missing", "both_hands", "extra_hand", "out_of_box", "out_of_chest", "too_low", "too_high", "too_small", "too_big", "hand_shape")
 HANDS = ("left", "right")
 KO_HAND = {"left": "왼손", "right": "오른손"}
 
@@ -116,7 +122,9 @@ def issues(measures):
                 found.append(("extra_hand", hand, m["extra"]))
             continue
         if m["miss"] >= MISS_MAX:
-            found.append(("hand_missing", hand, m["miss"]))
+            other = measures.get("left" if hand == "right" else "right", {})
+            one_up = other.get("used") and other["miss"] < MISS_MAX       # the other hand of a two-handed sign is up
+            found.append(("both_hands" if one_up else "hand_missing", hand, m["miss"]))
             continue                         # the hand was mostly not there: its height / size say little
         if "dy" in m and m["dy"] >= LOW_DY:
             found.append(("too_low", hand, m["dy"]))
@@ -197,11 +205,24 @@ def box_issues(found, measures, record, box, point_index=INDEX_TIP, code="out_of
 
 def check(recognizer, record, target):
     """record: keypoints.py 형식의 동작 구간 (반전되지 않은 영상, 사람의 오른손 = right_hand).
-    target의 정답 템플릿 중 DTW로 가장 가까운 것과 비교한다. 어깨가 없어 비교할 수 없으면 None."""
+    target의 정답 템플릿 중 DTW로 가장 가까운 것과 비교한다. 어깨가 없어 비교할 수 없으면 None.
+    왼손만 쓴 동작은 반전해서 검사하고 (인식기와 같은 기준), 결과의 손과 네모는 사용자 기준으로 되돌린다."""
     try:
         seq = rd.sequence(record)
     except ValueError:
         return None
+    if rd.left_only(seq):
+        result = check(recognizer, rd.mirror_record(record), target)
+        if result is not None:
+            width = float(record.get("width") or 0)
+            for issue in result["issues"]:
+                issue["hand"] = "left" if issue["hand"] == "right" else "right"
+            result["issues"].sort(key=lambda i: (ORDER.index(i["code"]), HANDS.index(i["hand"])))
+            if result["box"] is not None:
+                x0, y0, x1, y1 = result["box"]
+                result["box"] = [round(width - x1, 1), y0, round(width - x0, 1), y1]
+            result["mirrored"] = True
+        return result
     templates = [t for t in recognizer.templates if t["word"] == target]
     if not templates:
         raise ValueError(f"정답 템플릿이 없는 단어입니다: {target}")
@@ -209,6 +230,8 @@ def check(recognizer, record, target):
     best = min(templates, key=lambda t: rd.dtw(rd.frame_costs(t["seq"], seq, weights)))
     measures = measure(best["seq"], seq, weights)
     found = issues(measures)
+    if target in SIZE_FREE_WORDS:
+        found = [i for i in found if i["code"] not in ("too_small", "too_big")]
     box = face_box(record) if target in FACE_BOX_WORDS else None
     if box is not None:
         found = box_issues(found, measures, record, box)
@@ -217,7 +240,7 @@ def check(recognizer, record, target):
         found = box_issues(found, measures, record, [-math.inf, band[0], math.inf, band[1]],
                            point_index=0, code="out_of_chest")
     return {"passed": not any(i["blocking"] for i in found), "issues": found,
-            "template": best["name"], "box": box, "chest_band": band}
+            "template": best["name"], "box": box, "chest_band": band, "mirrored": False}
 
 
 def message_ko(issue):
@@ -226,6 +249,7 @@ def message_ko(issue):
     other = KO_HAND["left" if issue["hand"] == "right" else "right"]
     return {
         "hand_missing": f"{hand}이 화면에 보이도록 올려 주세요.",
+        "both_hands": f"이 수어는 양손으로 해요. {hand}도 {other}처럼 올려 주세요.",
         "extra_hand": f"이 수어는 {other}만 써요. {hand}은 내려 주세요.",
         "out_of_box": f"{hand}을 얼굴 앞, 코와 턱 사이로 가져와 주세요.",
         "out_of_chest": f"{hand}의 손목을 턱 아래부터 가슴 부근 범위로 가져와 주세요.",
