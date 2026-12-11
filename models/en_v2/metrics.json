@@ -1,0 +1,641 @@
+{
+ "cv": {
+  "logreg": {
+   "fold_acc": [
+    0.7799145299145299,
+    0.8105902777777777,
+    0.8216931216931217,
+    0.9276041666666667,
+    0.7307291666666668
+   ],
+   "mean": 0.8141062525437526,
+   "std": 0.06491919826677721
+  },
+  "gru": {
+   "fold_acc": [
+    0.8641025641025641,
+    0.8331597222222222,
+    0.9322751322751323,
+    0.9249999999999999,
+    0.8387152777777778
+   ],
+   "mean": 0.8786505392755393,
+   "std": 0.04218945985083661,
+   "best_epochs": 113,
+   "final_epoch_mean": 0.8424258496133495
+  },
+  "cnn": {
+   "fold_acc": [
+    0.8871794871794871,
+    0.7824652777777777,
+    0.9375661375661375,
+    0.8046875,
+    0.8105902777777777
+   ],
+   "mean": 0.844497736060236,
+   "std": 0.05842269377627613,
+   "best_epochs": 76,
+   "final_epoch_mean": 0.840473137973138
+  }
+ },
+ "selected": "gru",
+ "test": {
+  "model": "gru",
+  "n": 221,
+  "correct": 183,
+  "accuracy": 0.828,
+  "ci95": [
+   0.773,
+   0.872
+  ],
+  "per_class": {
+   "hello": {
+    "precision": 0.6,
+    "recall": 1.0,
+    "f1-score": 0.75,
+    "n": 15
+   },
+   "no": {
+    "precision": 0.8,
+    "recall": 0.923,
+    "f1-score": 0.857,
+    "n": 13
+   },
+   "what": {
+    "precision": 0.6,
+    "recall": 1.0,
+    "f1-score": 0.75,
+    "n": 12
+   },
+   "yes": {
+    "precision": 0.565,
+    "recall": 1.0,
+    "f1-score": 0.722,
+    "n": 13
+   },
+   "you": {
+    "precision": 0.684,
+    "recall": 1.0,
+    "f1-score": 0.812,
+    "n": 13
+   },
+   "none": {
+    "precision": 0.992,
+    "recall": 0.761,
+    "f1-score": 0.861,
+    "n": 155
+   }
+  },
+  "macro_f1": 0.792,
+  "confusion": [
+   [
+    15,
+    0,
+    0,
+    0,
+    0,
+    0
+   ],
+   [
+    0,
+    12,
+    0,
+    0,
+    0,
+    1
+   ],
+   [
+    0,
+    0,
+    12,
+    0,
+    0,
+    0
+   ],
+   [
+    0,
+    0,
+    0,
+    13,
+    0,
+    0
+   ],
+   [
+    0,
+    0,
+    0,
+    0,
+    13,
+    0
+   ],
+   [
+    10,
+    3,
+    8,
+    10,
+    6,
+    118
+   ]
+  ],
+  "by_dataset": {
+   "ASL Citizen": {
+    "n": 184,
+    "acc": 0.842
+   },
+   "WLASL": {
+    "n": 37,
+    "acc": 0.757
+   }
+  },
+  "by_hand": {
+   "both": {
+    "n": 24,
+    "acc": 0.792
+   },
+   "left": {
+    "n": 48,
+    "acc": 0.833
+   },
+   "right": {
+    "n": 149,
+    "acc": 0.832
+   }
+  },
+  "confidence": {
+   "correct_mean": 0.592,
+   "wrong_mean": 0.614
+  },
+  "background": {
+   "signs": 66,
+   "sign_correct": 65,
+   "sign_accepted_correct": 59,
+   "sign_rejected_as_none": 1,
+   "background": 155,
+   "background_rejected": 133,
+   "background_as_none": 118,
+   "by_kind": {
+    "after": {
+     "n": 41,
+     "rejected": 41
+    },
+    "raise_hold": {
+     "n": 57,
+     "rejected": 37
+    },
+    "raise_lower": {
+     "n": 57,
+     "rejected": 55
+    }
+   },
+   "background_accepted": [
+    {
+     "video": "16501735528077632-HELLO",
+     "kind": "raise_hold",
+     "pred": "hello",
+     "conf": 0.905
+    },
+    {
+     "video": "16501735528077632-HELLO",
+     "kind": "raise_lower",
+     "pred": "hello",
+     "conf": 0.575
+    },
+    {
+     "video": "1789715889624135-HELLO",
+     "kind": "raise_hold",
+     "pred": "hello",
+     "conf": 0.766
+    },
+    {
+     "video": "5339916560192981-HELLO",
+     "kind": "raise_hold",
+     "pred": "hello",
+     "conf": 0.736
+    },
+    {
+     "video": "9441415075906014-HELLO",
+     "kind": "raise_hold",
+     "pred": "hello",
+     "conf": 0.858
+    },
+    {
+     "video": "wlasl_27173-HELLO",
+     "kind": "raise_hold",
+     "pred": "hello",
+     "conf": 0.902
+    },
+    {
+     "video": "wlasl_27173-HELLO",
+     "kind": "raise_lower",
+     "pred": "hello",
+     "conf": 0.604
+    },
+    {
+     "video": "3247833356457248-NO",
+     "kind": "raise_hold",
+     "pred": "no",
+     "conf": 0.568
+    },
+    {
+     "video": "5328649685588343-NO",
+     "kind": "raise_hold",
+     "pred": "no",
+     "conf": 0.634
+    },
+    {
+     "video": "15957405560017013-WHAT 1",
+     "kind": "raise_hold",
+     "pred": "what",
+     "conf": 0.856
+    },
+    {
+     "video": "22798502572928414-WHAT 1",
+     "kind": "raise_hold",
+     "pred": "what",
+     "conf": 0.87
+    },
+    {
+     "video": "5039089573715827-WHAT 1",
+     "kind": "raise_hold",
+     "pred": "what",
+     "conf": 0.92
+    },
+    {
+     "video": "5754797022070959-WHAT 1",
+     "kind": "raise_hold",
+     "pred": "what",
+     "conf": 0.878
+    },
+    {
+     "video": "805120769524823-WHAT 1",
+     "kind": "raise_hold",
+     "pred": "what",
+     "conf": 0.929
+    },
+    {
+     "video": "920513750448132-WHAT 1",
+     "kind": "raise_hold",
+     "pred": "what",
+     "conf": 0.739
+    },
+    {
+     "video": "wlasl_62964-WHAT",
+     "kind": "raise_hold",
+     "pred": "what",
+     "conf": 0.55
+    },
+    {
+     "video": "541403296602635-YES",
+     "kind": "raise_hold",
+     "pred": "yes",
+     "conf": 0.907
+    },
+    {
+     "video": "9782863224987515-YES",
+     "kind": "raise_hold",
+     "pred": "yes",
+     "conf": 0.672
+    },
+    {
+     "video": "wlasl_64284-YES",
+     "kind": "raise_hold",
+     "pred": "you",
+     "conf": 0.741
+    },
+    {
+     "video": "2585581282288061-YOU",
+     "kind": "raise_hold",
+     "pred": "no",
+     "conf": 0.714
+    },
+    {
+     "video": "6198968659630029-YOU",
+     "kind": "raise_hold",
+     "pred": "you",
+     "conf": 0.87
+    },
+    {
+     "video": "6436088371555648-YOU",
+     "kind": "raise_hold",
+     "pred": "you",
+     "conf": 0.87
+    }
+   ]
+  },
+  "errors": [
+   {
+    "video": "16501735528077632-HELLO",
+    "true": "none",
+    "pred": "hello",
+    "conf": 0.905,
+    "dataset": "ASL Citizen",
+    "hand": "right"
+   },
+   {
+    "video": "16501735528077632-HELLO",
+    "true": "none",
+    "pred": "hello",
+    "conf": 0.575,
+    "dataset": "ASL Citizen",
+    "hand": "right"
+   },
+   {
+    "video": "1789715889624135-HELLO",
+    "true": "none",
+    "pred": "hello",
+    "conf": 0.766,
+    "dataset": "ASL Citizen",
+    "hand": "left"
+   },
+   {
+    "video": "1789715889624135-HELLO",
+    "true": "none",
+    "pred": "hello",
+    "conf": 0.432,
+    "dataset": "ASL Citizen",
+    "hand": "left"
+   },
+   {
+    "video": "5339916560192981-HELLO",
+    "true": "none",
+    "pred": "hello",
+    "conf": 0.736,
+    "dataset": "ASL Citizen",
+    "hand": "left"
+   },
+   {
+    "video": "9203138462369036-HELLO",
+    "true": "none",
+    "pred": "hello",
+    "conf": 0.382,
+    "dataset": "ASL Citizen",
+    "hand": "right"
+   },
+   {
+    "video": "9441415075906014-HELLO",
+    "true": "none",
+    "pred": "hello",
+    "conf": 0.858,
+    "dataset": "ASL Citizen",
+    "hand": "right"
+   },
+   {
+    "video": "9441415075906014-HELLO",
+    "true": "none",
+    "pred": "hello",
+    "conf": 0.36,
+    "dataset": "ASL Citizen",
+    "hand": "right"
+   },
+   {
+    "video": "wlasl_27173-HELLO",
+    "true": "none",
+    "pred": "hello",
+    "conf": 0.902,
+    "dataset": "WLASL",
+    "hand": "right"
+   },
+   {
+    "video": "wlasl_27173-HELLO",
+    "true": "none",
+    "pred": "hello",
+    "conf": 0.604,
+    "dataset": "WLASL",
+    "hand": "right"
+   },
+   {
+    "video": "3247833356457248-NO",
+    "true": "none",
+    "pred": "no",
+    "conf": 0.568,
+    "dataset": "ASL Citizen",
+    "hand": "left"
+   },
+   {
+    "video": "5328649685588343-NO",
+    "true": "none",
+    "pred": "no",
+    "conf": 0.634,
+    "dataset": "ASL Citizen",
+    "hand": "right"
+   },
+   {
+    "video": "wlasl_38539-NO",
+    "true": "no",
+    "pred": "none",
+    "conf": 0.405,
+    "dataset": "WLASL",
+    "hand": "right"
+   },
+   {
+    "video": "156881627862701-WHAT 1",
+    "true": "none",
+    "pred": "what",
+    "conf": 0.416,
+    "dataset": "ASL Citizen",
+    "hand": "both"
+   },
+   {
+    "video": "15957405560017013-WHAT 1",
+    "true": "none",
+    "pred": "what",
+    "conf": 0.856,
+    "dataset": "ASL Citizen",
+    "hand": "right"
+   },
+   {
+    "video": "22798502572928414-WHAT 1",
+    "true": "none",
+    "pred": "what",
+    "conf": 0.87,
+    "dataset": "ASL Citizen",
+    "hand": "both"
+   },
+   {
+    "video": "5039089573715827-WHAT 1",
+    "true": "none",
+    "pred": "what",
+    "conf": 0.92,
+    "dataset": "ASL Citizen",
+    "hand": "both"
+   },
+   {
+    "video": "5754797022070959-WHAT 1",
+    "true": "none",
+    "pred": "what",
+    "conf": 0.878,
+    "dataset": "ASL Citizen",
+    "hand": "both"
+   },
+   {
+    "video": "805120769524823-WHAT 1",
+    "true": "none",
+    "pred": "what",
+    "conf": 0.929,
+    "dataset": "ASL Citizen",
+    "hand": "both"
+   },
+   {
+    "video": "920513750448132-WHAT 1",
+    "true": "none",
+    "pred": "what",
+    "conf": 0.739,
+    "dataset": "ASL Citizen",
+    "hand": "right"
+   },
+   {
+    "video": "wlasl_62964-WHAT",
+    "true": "none",
+    "pred": "what",
+    "conf": 0.55,
+    "dataset": "WLASL",
+    "hand": "right"
+   },
+   {
+    "video": "029563612799205163-YES",
+    "true": "none",
+    "pred": "yes",
+    "conf": 0.296,
+    "dataset": "ASL Citizen",
+    "hand": "right"
+   },
+   {
+    "video": "05574938180658928-YES",
+    "true": "none",
+    "pred": "you",
+    "conf": 0.466,
+    "dataset": "ASL Citizen",
+    "hand": "left"
+   },
+   {
+    "video": "41279108584600577-YES",
+    "true": "none",
+    "pred": "yes",
+    "conf": 0.444,
+    "dataset": "ASL Citizen",
+    "hand": "right"
+   },
+   {
+    "video": "5327840336837257-YES",
+    "true": "none",
+    "pred": "yes",
+    "conf": 0.297,
+    "dataset": "ASL Citizen",
+    "hand": "left"
+   },
+   {
+    "video": "541403296602635-YES",
+    "true": "none",
+    "pred": "yes",
+    "conf": 0.907,
+    "dataset": "ASL Citizen",
+    "hand": "right"
+   },
+   {
+    "video": "7199652013477922-YES",
+    "true": "none",
+    "pred": "yes",
+    "conf": 0.48,
+    "dataset": "ASL Citizen",
+    "hand": "right"
+   },
+   {
+    "video": "7442618628569746-YES",
+    "true": "none",
+    "pred": "yes",
+    "conf": 0.327,
+    "dataset": "ASL Citizen",
+    "hand": "right"
+   },
+   {
+    "video": "9782863224987515-YES",
+    "true": "none",
+    "pred": "yes",
+    "conf": 0.672,
+    "dataset": "ASL Citizen",
+    "hand": "left"
+   },
+   {
+    "video": "wlasl_64280-YES",
+    "true": "none",
+    "pred": "yes",
+    "conf": 0.403,
+    "dataset": "WLASL",
+    "hand": "right"
+   },
+   {
+    "video": "wlasl_64284-YES",
+    "true": "none",
+    "pred": "you",
+    "conf": 0.741,
+    "dataset": "WLASL",
+    "hand": "right"
+   },
+   {
+    "video": "wlasl_64296-YES",
+    "true": "none",
+    "pred": "yes",
+    "conf": 0.279,
+    "dataset": "WLASL",
+    "hand": "right"
+   },
+   {
+    "video": "2585581282288061-YOU",
+    "true": "none",
+    "pred": "no",
+    "conf": 0.714,
+    "dataset": "ASL Citizen",
+    "hand": "right"
+   },
+   {
+    "video": "39734251970462897-YOU",
+    "true": "none",
+    "pred": "yes",
+    "conf": 0.455,
+    "dataset": "ASL Citizen",
+    "hand": "right"
+   },
+   {
+    "video": "6198968659630029-YOU",
+    "true": "none",
+    "pred": "you",
+    "conf": 0.87,
+    "dataset": "ASL Citizen",
+    "hand": "right"
+   },
+   {
+    "video": "6436088371555648-YOU",
+    "true": "none",
+    "pred": "you",
+    "conf": 0.87,
+    "dataset": "ASL Citizen",
+    "hand": "left"
+   },
+   {
+    "video": "wlasl_64379-YOU",
+    "true": "none",
+    "pred": "you",
+    "conf": 0.441,
+    "dataset": "WLASL",
+    "hand": "right"
+   },
+   {
+    "video": "wlasl_64387-YOU",
+    "true": "none",
+    "pred": "you",
+    "conf": 0.379,
+    "dataset": "WLASL",
+    "hand": "right"
+   }
+  ]
+ },
+ "settings": {
+  "folds": 5,
+  "epochs_max": 200,
+  "batch": 16,
+  "lr": 0.001,
+  "weight_decay": 0.001,
+  "ensemble_seeds": 5,
+  "data": "data/processed/en_T32_bg"
+ }
+}

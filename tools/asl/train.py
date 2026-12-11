@@ -11,7 +11,11 @@
 
 사용법:
     .venv\\Scripts\\python.exe tools\\asl\\train.py
-출력: models/en_v1/
+    .venv\\Scripts\\python.exe tools\\asl\\train.py --background
+        # data/processed/en_T32_bg (preprocess.py --background)로 6클래스 (5단어 + none = 거절) -> models/en_v2/
+        # 손 올리기 / 손 내리기 / 준비 동작을 none으로 배운다. 클래스 가중치 (역빈도), 선택 기준은 balanced accuracy.
+        # test에는 수어 정확도와 함께 수어가 아닌 동작을 거절한 비율 (metrics.json test.background)을 쓴다.
+출력: models/en_v1/ (--background: models/en_v2/)
     model.pt          모든 시드의 가중치 + 구조, 클래스 맵, 전처리 설정 (추론에 필요한 모든 것)
     class_map.json    표현 id <-> 라벨 (2026-12-04 확정: 알파벳 순서로 0-4)
     metrics.json      모든 후보의 CV 결과 + test 결과
@@ -37,10 +41,12 @@ ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)
 sys.path[:0] = [os.path.join(ROOT, "tools", "asl"), os.path.join(ROOT, "tools")]
 from nets import ARCHS  # noqa: E402
 
-DATA = "data/processed/en_T32"
-OUT = "models/en_v1"
-LABELS = ["hello", "no", "what", "yes", "you"]          # expression ids = list index (confirmed, do not reorder)
-ASL = {"hello": "HELLO", "no": "NO", "what": "WHAT", "yes": "YES", "you": "YOU"}
+WORDS = ["hello", "no", "what", "yes", "you"]           # expression ids = list index (confirmed, do not reorder)
+BACKGROUND = "--background" in sys.argv                  # + class "none" (거절, no expression id), see the docstring
+DATA = "data/processed/en_T32_bg" if BACKGROUND else "data/processed/en_T32"
+OUT = "models/en_v2" if BACKGROUND else "models/en_v1"
+LABELS = WORDS + (["none"] if BACKGROUND else [])        # model output order; "none" is always last
+ASL = {"hello": "HELLO", "no": "NO", "what": "WHAT", "yes": "YES", "you": "YOU", "none": "(none)"}
 N_FOLDS, SEED, N_SEEDS = 5, 0, 5
 EPOCHS, BATCH, LR, WD = 200, 16, 1e-3, 1e-3
 N_COORD = 102                                            # 51 points x (x, y); then left / right present flags
@@ -88,14 +94,31 @@ def set_seed(s):
     torch.manual_seed(s)
 
 
+def class_weights(y):
+    """--background: inverse class frequency (there are ~2.5x more "none" clips than signs). Else None."""
+    if not BACKGROUND:
+        return None
+    n = np.bincount(y, minlength=len(LABELS)).astype(np.float64)
+    return len(y) / (len(LABELS) * np.maximum(n, 1))
+
+
+def score(pred, y):
+    """Model selection metric: accuracy; with --background the mean per-class recall (balanced accuracy)."""
+    if not BACKGROUND:
+        return float((pred == y).mean())
+    return float(np.mean([(pred[y == c] == c).mean() for c in np.unique(y)]))
+
+
 def train_net(arch, Xtr, ytr, epochs, seed, Xva=None, yva=None):
-    """Returns the net and (if val given) the val accuracy after every epoch."""
+    """Returns the net and (if val given) the val score() after every epoch."""
     set_seed(seed)
     rng = np.random.default_rng(seed)
     net = ARCHS[arch](Xtr.shape[2], len(LABELS))
     opt = torch.optim.AdamW(net.parameters(), lr=LR, weight_decay=WD)
     sched = torch.optim.lr_scheduler.CosineAnnealingLR(opt, epochs)
-    lossf = nn.CrossEntropyLoss(label_smoothing=0.1)
+    cw = class_weights(ytr)
+    lossf = nn.CrossEntropyLoss(weight=None if cw is None else torch.tensor(cw, dtype=torch.float32),
+                                label_smoothing=0.1)
     curve = []
     for ep in range(epochs):
         net.train()
@@ -109,7 +132,7 @@ def train_net(arch, Xtr, ytr, epochs, seed, Xva=None, yva=None):
             opt.step()
         sched.step()
         if Xva is not None:
-            curve.append(float((predict_proba([net], Xva).argmax(1) == yva).mean()))
+            curve.append(score(predict_proba([net], Xva).argmax(1), yva))
     return net, curve
 
 
@@ -129,7 +152,8 @@ def stats_features(X):
 
 
 def make_lr():
-    return make_pipeline(StandardScaler(), LogisticRegression(C=0.1, max_iter=5000))
+    return make_pipeline(StandardScaler(), LogisticRegression(C=0.1, max_iter=5000,
+                                                              class_weight="balanced" if BACKGROUND else None))
 
 
 def wilson(k, n, z=1.96):
@@ -160,7 +184,7 @@ def main():
     accs = []
     for tr, va in folds:
         m = make_lr().fit(stats_features(Xd[tr]), yd[tr])
-        accs.append(float((m.predict(stats_features(Xd[va])) == yd[va]).mean()))
+        accs.append(score(m.predict(stats_features(Xd[va])), yd[va]))
     results["logreg"] = {"fold_acc": accs, "mean": float(np.mean(accs)), "std": float(np.std(accs))}
     print(f"logreg  CV {np.mean(accs):.3f} +- {np.std(accs):.3f}   {[round(a, 2) for a in accs]}")
     # neural nets: one seed per fold for selection (same folds, same seed for both archs)
@@ -213,6 +237,7 @@ def main():
                 "by_dataset": sub("dataset"), "by_hand": sub("hand"),
                 "confidence": {"correct_mean": round(float(conf[pred == yt].mean()), 3) if k else None,
                                "wrong_mean": round(float(conf[pred != yt].mean()), 3) if k < n else None},
+                "background": background_report(pred, yt, proba, mt) if BACKGROUND else None,
                 "errors": [{"video": m["video"], "true": LABELS[t], "pred": LABELS[p], "conf": round(float(c), 3),
                             "dataset": m["dataset"], "hand": m["hand"]}
                            for m, t, p, c in zip(mt, yt, pred, conf) if t != p]}
@@ -221,8 +246,10 @@ def main():
                             "ensemble_seeds": N_SEEDS, "data": DATA}},
               open(f"{OUT}/metrics.json", "w", encoding="utf-8"), ensure_ascii=False, indent=1)
     json.dump({"provisional": False, "confirmed": "2026-12-04",
-               "note": "표현 ID 확정 (0~4, 알파벳 순서). 한국어 모델도 같은 ID를 사용",
-               "classes": [{"id": i, "label": w, "asl": ASL[w]} for i, w in enumerate(LABELS)]},
+               "note": "표현 ID 확정 (0~4, 알파벳 순서). 한국어 모델도 같은 ID를 사용"
+                       + (". none = 거절 (수어가 아닌 동작), 표현 ID 없음" if BACKGROUND else ""),
+               "classes": [{"id": i if w != "none" else None, "label": w, "asl": ASL[w] if w != "none" else None}
+                           for i, w in enumerate(LABELS)]},
               open(f"{OUT}/class_map.json", "w", encoding="utf-8"), ensure_ascii=False, indent=1)
     save_confusion(cm, f"{OUT}/confusion_test.png", f"{best} · test acc {k}/{n} = {k / n:.1%}")
     print(f"TEST {best}: {k}/{n} = {k / n:.3f}  95% CI {wilson(k, n)}  macro F1 {test_res['macro_f1']}")
@@ -231,7 +258,29 @@ def main():
         print(f"  {w:6s} {row.tolist()}")
     print("by dataset", test_res["by_dataset"], "\nby hand", test_res["by_hand"])
     print("confidence", test_res["confidence"])
+    if BACKGROUND:
+        print("background", json.dumps(test_res["background"], ensure_ascii=False))
     print("errors:", [(e["video"], e["true"], "->", e["pred"], e["conf"]) for e in test_res["errors"]])
+
+
+def background_report(pred, yt, proba, mt):
+    """--background test summary. A sign is accepted when the top class is that word with confidence >= 0.5
+    (infer.THRESHOLD); a background clip is rejected when the top class is none or the confidence is below 0.5."""
+    none = LABELS.index("none")
+    conf = proba.max(1)
+    sign, bg = yt != none, yt == none
+    accepted = (pred != none) & (conf >= 0.5)
+    kinds = sorted({m["kind"] for m, b in zip(mt, bg) if b})
+    return {"signs": int(sign.sum()), "sign_correct": int((pred[sign] == yt[sign]).sum()),
+            "sign_accepted_correct": int(((pred == yt) & accepted)[sign].sum()),
+            "sign_rejected_as_none": int((pred[sign] == none).sum()),
+            "background": int(bg.sum()), "background_rejected": int((~accepted)[bg].sum()),
+            "background_as_none": int((pred[bg] == none).sum()),
+            "by_kind": {k: {"n": int(sum(m["kind"] == k for m in mt)),
+                            "rejected": int(sum(m["kind"] == k and not a for m, a in zip(mt, accepted)))}
+                        for k in kinds},
+            "background_accepted": [{"video": m["video"], "kind": m["kind"], "pred": LABELS[p], "conf": round(float(c), 3)}
+                                    for m, p, c, a, b in zip(mt, pred, conf, accepted, bg) if a and b]}
 
 
 def save_confusion(cm, path, title):

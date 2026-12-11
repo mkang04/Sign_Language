@@ -100,6 +100,15 @@ class SignPipeline:
         self.prediction, self.matched, self.feedback = None, None, None
         return self._to_guide()
 
+    def start_ksl(self, word, now=None):
+        """ASL·안내 영상 없이 바로 KSL: word를 목표로 준비(카운트다운) 단계를 시작합니다. 어느 상태에서든 부를 수
+        있고(보너스 대화의 다음 문장), 이전 동작 버퍼는 버립니다. 이후 흐름은 guide_finished 뒤와 같습니다."""
+        self._check_open()
+        if word not in self.guides:
+            raise ValueError(f"알 수 없는 단어입니다: {word}")
+        self.target = {"id": self.guides[word]["id"], "label": word, "korean": self.guides[word]["korean"]}
+        return self._prepare(now)
+
     def _to_guide(self):
         self.state = "guide"
         self._seg = self._new_segmenter()
