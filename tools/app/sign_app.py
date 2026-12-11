@@ -6,6 +6,7 @@ Run (or press the VS Code run button on this file):
 Two screens, one round per word, run by tools/pipeline (SignPipeline):
     Home  "Choose one of the words below and sign it": five word cards, the camera and a coaching panel.
           1 ASL    pick a word (click or 1-5) and sign it in ASL; it must be recognised as the word you picked
+          (이름, key 6, appears after the bonus stage: no ASL model, so it starts at the answer video)
                    Or sign without picking: confirm "Did you sign ...?" to open that word's KSL page.
     Word  one page per word (filled from word_info.json + sign_guides.json):
           camera (top left), feedback on your KSL sign (bottom left), about the word (top right),
@@ -22,7 +23,7 @@ Two screens, one round per word, run by tools/pipeline (SignPipeline):
           (tools/app/bonus_dialogue.json): the partner's line is text, you answer each line in KSL. A wrong
           answer repeats the line (a hint after two misses); "Skip this line" goes on.
 Raise your hands above the yellow line, sign, then pause for a moment: that ends a sign.
-Keys: Home 1-5 pick a word, R start over, N next word; Word P watch the video again, Esc skip practice;
+Keys: Home 1-5 (6 = 이름 after the bonus) pick a word, R start over, N next word; Word P watch the video again, Esc skip practice;
 Bonus Esc back to main; S camera settings everywhere.
 
 The GUI owns the camera, the display and the video player; engine.py feeds the left/right corrected camera
@@ -50,7 +51,7 @@ ROOT = os.path.dirname(os.path.dirname(HERE))
 sys.path.insert(0, HERE)
 import icons  # noqa: E402
 import theme  # noqa: E402
-from theme import C, WORDS, WORD_BY_KEY, font, qc  # noqa: E402
+from theme import C, EXTRA_WORDS, WORDS, WORD_BY_KEY, font, qc  # noqa: E402
 
 SHADOW = 14          # room around a Card for its soft shadow
 CAMERA_MIN_H = 320   # camera view minimum height (lower inside the bonus chat bubble)
@@ -82,7 +83,7 @@ def load_word_texts(guides_path=GUIDES, info_path=WORD_INFO):
     except (OSError, ValueError) as exc:
         print("word_info.json not read:", exc)
         info = {}
-    for w in WORDS:
+    for w in WORDS + EXTRA_WORDS:
         entry = info.get(w["word"], {})
         w["description"] = entry.get("description", "")
         w["hands"] = entry.get("hands", "")
@@ -90,22 +91,34 @@ def load_word_texts(guides_path=GUIDES, info_path=WORD_INFO):
 
 load_word_texts()
 
+EXTRA_WORDS_KEYS = {w["word"] for w in EXTRA_WORDS}   # learnt without an ASL step (start_guide)
 PROGRESS = os.path.join(ROOT, "data", "app_progress.json")   # local to this PC (data/ is not in git)
 BONUS_SCRIPT = os.path.join(HERE, "bonus_dialogue.json")
 BONUS_NAME_MAX = 12
+# Admin mode (Settings): opens the bonus stage without finishing every word. Only the PIN's SHA-256 is kept here.
+ADMIN_PIN_SHA256 = "7377a71607a8dabc029ab10e7a6a895b92e87762538b10ce8b10c4c9ddc74448"
+ADMIN_PIN_LEN = 4
+
+
+def admin_pin_ok(pin):
+    import hashlib
+    import hmac
+    return hmac.compare_digest(hashlib.sha256(pin.encode("utf-8")).hexdigest(), ADMIN_PIN_SHA256)
 NEXT_LINE_MS = 1600      # bonus: time to read "Correct!" before the partner's next line
 NEXT_PART_MS = 900       # bonus: time between two words of the user's line
 
 
 def load_progress(path=None):
-    """{"done": [words practised REPS times], "name": last bonus name}. Missing or broken file = fresh start."""
+    """{"done": [words practised REPS times], "name": last bonus name, "bonus_done": bonus stage finished once
+    (adds 이름 to the home screen)}. Missing or broken file = fresh start."""
     try:
         with open(path or PROGRESS, encoding="utf-8-sig") as f:
             data = json.load(f)
         done = [w for w in data.get("done", []) if w in WORD_BY_KEY]
-        return {"done": done, "name": str(data.get("name", ""))[:BONUS_NAME_MAX]}
+        return {"done": done, "name": str(data.get("name", ""))[:BONUS_NAME_MAX],
+                "bonus_done": data.get("bonus_done") is True}
     except (OSError, ValueError, AttributeError):
-        return {"done": [], "name": ""}
+        return {"done": [], "name": "", "bonus_done": False}
 
 
 def save_progress(progress, path=None):
@@ -695,7 +708,7 @@ class FeedbackPanel(Card):
         lay.addWidget(badge, 0, Qt.AlignHCenter)
         lay.addSpacing(8)
         lay.addWidget(label("Pick a word", 28, 800, align=Qt.AlignHCenter))
-        lay.addWidget(label("Choose one of the five cards above.\nYou can also press 1 to 5.", 17, 500, "muted",
+        lay.addWidget(label("Choose one of the cards above.\nYou can also press its number key.", 17, 500, "muted",
                             True, Qt.AlignHCenter))
         lay.addStretch(1)
         self.pick = w
@@ -1430,6 +1443,69 @@ class NameDialog(Popup):
             super().accept()
 
 
+class AdminPinDialog(QDialog):
+    """Settings -> Admin mode: a 4-digit PIN (shown as dots). Accepted only with the right PIN."""
+
+    def __init__(self, parent):
+        super().__init__(parent)
+        self.setWindowTitle("Admin mode")
+        self.setModal(True)
+        self.setMinimumWidth(420)
+        lay = QVBoxLayout(self)
+        lay.setContentsMargins(28, 24, 28, 24)
+        lay.setSpacing(10)
+        lay.addWidget(label("Admin mode", 26, 800))
+        lay.addWidget(label(f"Enter the {ADMIN_PIN_LEN}-digit password.", 16, 500, "muted", True))
+        self.edit = QLineEdit()
+        self.edit.setEchoMode(QLineEdit.Password)
+        self.edit.setMaxLength(ADMIN_PIN_LEN)
+        self.edit.setAlignment(Qt.AlignCenter)
+        self.edit.setAccessibleName("Admin password")
+        self.edit.setFont(font(26, 800))
+        self.edit.setMinimumHeight(60)
+        self.edit.setStyleSheet(f"QLineEdit {{ background: {C['surface_alt']}; color: {C['ink']};"
+                                f" border: 2px solid {C['line']}; border-radius: 16px; letter-spacing: 8px; }}"
+                                f" QLineEdit:focus {{ border-color: {C['primary_deep']}; }}")
+        lay.addWidget(self.edit)
+        self.error = label("", 14, 700, "try")
+        self.error.setVisible(False)
+        lay.addWidget(self.error)
+        row = QHBoxLayout()
+        row.addStretch(1)
+        cancel = button("Cancel", "secondary")
+        cancel.clicked.connect(self.reject)
+        row.addWidget(cancel)
+        self.go = button("Unlock", "primary", "lock")
+        self.go.setDefault(True)
+        self.go.setEnabled(False)
+        self.go.clicked.connect(self.accept)
+        row.addWidget(self.go)
+        lay.addLayout(row)
+        self.edit.textChanged.connect(self._typed)
+        self.edit.returnPressed.connect(self.accept)
+        QTimer.singleShot(0, self.edit.setFocus)
+
+    def _typed(self, text):
+        digits = "".join(c for c in text if c.isdigit())
+        if digits != text:                        # digits only
+            self.edit.setText(digits)
+            return
+        if digits:                                # keep "Wrong password" until the next digit is typed
+            self.error.setVisible(False)
+        self.go.setEnabled(len(digits) == ADMIN_PIN_LEN)
+
+    def accept(self):
+        if len(self.edit.text()) != ADMIN_PIN_LEN:
+            return
+        if admin_pin_ok(self.edit.text()):
+            super().accept()
+            return
+        self.error.setText("Wrong password. Try again.")
+        self.error.setVisible(True)
+        self.edit.clear()
+        self.edit.setFocus()
+
+
 # ---------------------------------------------------------------- bonus stage
 class BonusButton(QPushButton):
     """Header, on the home screen: the bonus stage. Locked (lock, "Bonus 3/5") until every word is practised REPS
@@ -1443,12 +1519,12 @@ class BonusButton(QPushButton):
         self.clicked.connect(on_click)
         self.unlocked = False
 
-    def set_progress(self, done, total):
-        self.unlocked = done >= total
+    def set_progress(self, done, total, admin=False):
+        self.unlocked = admin or done >= total
         if self.unlocked:
             self.setText("Bonus stage")
             self.setIcon(icons.icon("gift", C["ink"], 20))
-            tip = "A short conversation: answer your partner in KSL"
+            tip = "A short conversation: answer your partner in KSL" + (" (open in admin mode)" if admin else "")
         else:
             self.setText(f"Bonus {done}/{total}")
             self.setIcon(icons.icon("lock", C["muted"], 20))
@@ -1969,12 +2045,34 @@ class SettingsDialog(QDialog):
         reset.clicked.connect(lambda: (win.reset_progress(), reset.setText("Finished words reset")))
         lay.addWidget(reset, 0, Qt.AlignLeft)
         lay.addSpacing(8)
+        lay.addWidget(label("Admin mode", 17, 700))
+        self.admin_state = label("", 15, 500, "muted", True)
+        lay.addWidget(self.admin_state)
+        self.admin_btn = button("", "secondary", "lock")
+        self.admin_btn.clicked.connect(self.toggle_admin)
+        lay.addWidget(self.admin_btn, 0, Qt.AlignLeft)
+        self._show_admin()
+        lay.addSpacing(8)
         done = button("Done", "primary")
         done.setDefault(True)
         done.clicked.connect(self.accept)
         lay.addWidget(done, 0, Qt.AlignRight)
         self.refresh()
         QTimer.singleShot(0, done.setFocus)
+
+    def _show_admin(self):
+        on = self.win.admin
+        self.admin_state.setText("On: the bonus stage is open without finishing every word." if on else
+                                 "Off. Enter the password to open the bonus stage for testing.")
+        self.admin_btn.setText("Turn off admin mode" if on else "Admin mode")
+        self.admin_btn.setIcon(icons.icon("x" if on else "lock", C["ink"], 20))
+
+    def toggle_admin(self):
+        if self.win.admin:
+            self.win.set_admin(False)
+        elif AdminPinDialog(self).exec() == QDialog.Accepted:
+            self.win.set_admin(True)
+        self._show_admin()
 
     def refresh(self):
         while self.list.count():
@@ -2059,6 +2157,8 @@ class MainWindow(QWidget):
         self.progress = load_progress()   # words practised REPS times (saved), and the last bonus name
         self.bonus = None              # bonus dialogue in progress: {"script", "name", "i", "misses"}
         self.bonus_new = False         # the word just finished was the last one: offer the bonus stage
+        self.admin = False             # admin mode (Settings, PIN): bonus stage always open; not saved
+        self.bonus_new_word = False    # the bonus just finished for the first time: 이름 was added
 
         root = QVBoxLayout(self)
         root.setContentsMargins(36, 24, 36, 16)
@@ -2076,11 +2176,11 @@ class MainWindow(QWidget):
         self.pages.addWidget(self.bonus_page)
         root.addWidget(self.pages, 1)
         self._update_bonus_button()
-        self.foot = label(self.FOOT["home"], 14, 500, "muted")
+        self.foot = label(self.FOOT["home"].replace("1–5", f"1–{len(self.word_order())}"), 14, 500, "muted")
         root.addWidget(self.foot, 0, Qt.AlignHCenter)
 
-        for n, info in enumerate(WORDS, 1):
-            QShortcut(QKeySequence(str(n)), self, activated=lambda w=info["word"]: self._home_key(self.select_word, w))
+        for n, info in enumerate(WORDS + EXTRA_WORDS, 1):
+            QShortcut(QKeySequence(str(n)), self, activated=lambda w=info["word"]: self._home_key(self.pick_key, w))
         QShortcut(QKeySequence("R"), self, activated=lambda: self._home_key(self.try_again))
         QShortcut(QKeySequence("N"), self, activated=lambda: self._home_key(self.next_word))
         QShortcut(QKeySequence("S"), self, activated=self.open_settings)
@@ -2152,7 +2252,7 @@ class MainWindow(QWidget):
         cards = QHBoxLayout()
         cards.setSpacing(12)
         self.cards = {}
-        for n, info in enumerate(WORDS, 1):
+        for n, info in enumerate(WORDS + EXTRA_WORDS, 1):
             c = WordCard(info, n)
             c.clicked.connect(lambda _=False, w=info["word"]: self.select_word(w))
             self.cards[info["word"]] = c
@@ -2161,6 +2261,7 @@ class MainWindow(QWidget):
         lay.addSpacing(8)
         for w in self.progress["done"]:
             self.cards[w].set_done(True)
+        self._show_extra_words()
         bottom = QHBoxLayout()
         bottom.setSpacing(8)
         self.home_cam = Card(pad=0)
@@ -2184,7 +2285,7 @@ class MainWindow(QWidget):
         if self.pages.currentWidget() is not page:
             self.pages.setCurrentWidget(page)
             self.setFocus()            # don't hand focus (and its ring) to whatever control comes first on the page
-        self.foot.setText(self.FOOT[name])
+        self.foot.setText(self.FOOT[name].replace("1–5", f"1–{len(self.word_order())}"))
 
     def on_word_page(self):
         return self.pages.currentWidget() is self.word_page
@@ -2225,6 +2326,20 @@ class MainWindow(QWidget):
         self._set_stage("asl")
         self._show_page("home")
 
+    def word_order(self):
+        """The cards on the home screen, in order: the five words, then 이름 once the bonus stage is finished."""
+        return [w["word"] for w in WORDS] + ([w["word"] for w in EXTRA_WORDS] if self.progress["bonus_done"] else [])
+
+    def _show_extra_words(self):
+        for w in EXTRA_WORDS:
+            self.cards[w["word"]].setVisible(self.progress["bonus_done"])
+        if hasattr(self, "foot") and self.pages.currentWidget() is self.home:
+            self._show_page("home")                    # the key hint: 1–5 or 1–6
+
+    def pick_key(self, word):
+        if word in self.word_order():                  # key 6 does nothing until 이름 is on the screen
+            self.select_word(word)
+
     def select_word(self, word):
         self.target = word
         for w, c in self.cards.items():
@@ -2234,6 +2349,8 @@ class MainWindow(QWidget):
         self._restart()
         if self.pipe_error:
             self._show_pipe_error()
+        elif word in EXTRA_WORDS_KEYS:                 # no ASL model for it: straight to the answer video
+            self.engine.request("start_guide", (self.gen, word))
         else:
             self.panel.show_ready(word)
         self.camera.update()
@@ -2264,7 +2381,7 @@ class MainWindow(QWidget):
             self.select_word(self.target)
 
     def next_word(self):
-        order = [w["word"] for w in WORDS]
+        order = self.word_order()
         start = order.index(self.target) + 1 if self.target else 0
         rest = order[start:] + order[:start]
         pending = [w for w in rest if not self.cards[w].done]
@@ -2373,10 +2490,15 @@ class MainWindow(QWidget):
 
     # ------------------------------------------------------------ practice progress
     def bonus_unlocked(self):
-        return all(w["word"] in self.progress["done"] for w in WORDS)
+        return self.admin or all(w["word"] in self.progress["done"] for w in WORDS)
 
     def _update_bonus_button(self):
-        self.bonus_btn.set_progress(sum(w["word"] in self.progress["done"] for w in WORDS), len(WORDS))
+        self.bonus_btn.set_progress(sum(w["word"] in self.progress["done"] for w in WORDS), len(WORDS), self.admin)
+
+    def set_admin(self, on):
+        """Admin mode (this run of the app only): the bonus stage opens without finishing every word."""
+        self.admin = bool(on)
+        self._update_bonus_button()
 
     def _mark_done(self, word):
         """A word practised REPS times: remember it (saved), and note when it unlocks the bonus stage."""
@@ -2390,9 +2512,11 @@ class MainWindow(QWidget):
 
     def reset_progress(self):
         self.progress["done"] = []
+        self.progress["bonus_done"] = False
         save_progress(self.progress)
         for c in self.cards.values():
             c.set_done(False)
+        self._show_extra_words()
         self._update_bonus_button()
 
     # ------------------------------------------------------------ bonus stage
@@ -2411,6 +2535,12 @@ class MainWindow(QWidget):
             self.panel.show_result("unknown", "Recognition isn't available",
                                    "The sign recognisers could not be loaded, so the bonus stage can't start.",
                                    self.pipe_error, buttons=False)
+            return
+        bonus_error = getattr(self.engine, "bonus_error", None)
+        if bonus_error:
+            self.panel.show_result("unknown", "The bonus recogniser isn't ready",
+                                   "Its reference signs are missing. Run tools/ksl/prepare_reference.py, then restart.",
+                                   bonus_error, buttons=False)
             return
         active = self.engine.active
         self.engine.active = False
@@ -2516,6 +2646,11 @@ class MainWindow(QWidget):
             self.bonus_page.chat.add(b["script"]["partner"], end["ko"], end["en"])
         self.engine.active = False
         self.camera.countdown = None
+        self.bonus_new_word = not self.progress["bonus_done"]
+        if self.bonus_new_word:                    # first time through: 이름 joins the words on the home screen
+            self.progress["bonus_done"] = True
+            save_progress(self.progress)
+            self._show_extra_words()
         self.bonus_page.coach.show_result("ok", "Conversation complete!",
                                           f"You talked with {b['script']['partner']} in Korean Sign Language.")
         gen = self.gen
@@ -2524,8 +2659,10 @@ class MainWindow(QWidget):
     def _bonus_celebrate(self, gen):
         if gen != self.gen or self.bonus is None or self.popup is not None:
             return
-        self.popup = Celebration(self, f"Great job, {self.bonus['name']}! You finished the conversation in KSL.",
-                                 seconds=6, title="Bonus complete!")
+        extra = (" New word unlocked: “이름” (Name) is now on the main screen."
+                 if getattr(self, "bonus_new_word", False) else "")
+        self.popup = Celebration(self, f"Great job, {self.bonus['name']}! You finished the conversation in KSL."
+                                 + extra, seconds=6, title="Bonus complete!")
         self.popup.exec()
         self.popup = None
         if gen == self.gen:
@@ -2827,6 +2964,12 @@ class MainWindow(QWidget):
                                self.pipe_error, buttons=False)
 
     def on_pipeline_error(self, message):
+        if self.bonus is not None and self.on_bonus_page():
+            self.showing_result = True
+            self.bonus_page.coach.show_result("unknown", "Something went wrong",
+                                              "Skip this line, or go back to the main screen.", message,
+                                              buttons=("skip",))
+            return
         if not self.target:
             return
         self.showing_result = True
