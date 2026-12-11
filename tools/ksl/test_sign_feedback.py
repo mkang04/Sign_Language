@@ -118,5 +118,41 @@ class FaceBoxTests(unittest.TestCase):
         self.assertEqual(no_face["issues"][0]["code"], "too_low")
 
 
+class ChestBandTests(unittest.TestCase):
+    def frames(self, y, n=4):
+        frames = face_frames((100, y - 60), n)
+        for frame in frames:
+            frame['pose'] = [None] * 33
+            frame['pose'][11], frame['pose'][12] = [0, 250], [200, 250]
+            frame['right_hand'][0] = [1000, y]  # 좌우 제한 없음
+        return frames
+
+    def test_chin_to_shoulder_depth_and_two_wrist_frames(self):
+        record = {'frames': self.frames(380, 2) + self.frames(390, 3)}
+        band = fb.chest_band(record)
+        self.assertEqual(band, [200, 380])
+        measures = {'right': {'used': True}, 'left': {'used': False}}
+        self.assertEqual(fb.box_issues([], measures, record, [-np.inf, band[0], np.inf, band[1]],
+                                       point_index=0, code='out_of_chest'), [])
+        for y in (199, 381):
+            record = {'frames': self.frames(y, 3) + self.frames(300, 1)}
+            found = fb.box_issues([], measures, record, [-np.inf, 200, np.inf, 380],
+                                  point_index=0, code='out_of_chest')
+            self.assertEqual(found[0]['code'], 'out_of_chest')
+            self.assertTrue(found[0]['blocking'])
+
+    def test_check_replaces_relative_height_for_chest_words(self):
+        one = {'left': NONE, 'right': hand()}
+        rec = SimpleNamespace(templates=[{'word': w, 'name': w, 'seq': one} for w in fb.CHEST_BAND_WORDS],
+                              weights={w: dict(rd.DEFAULT_WEIGHTS) for w in rd.WORDS})
+        with patch.object(rd, 'sequence', return_value={'left': NONE, 'right': hand(y=0.8)}):
+            for word in fb.CHEST_BAND_WORDS:
+                self.assertTrue(fb.check(rec, {'frames': self.frames(300)}, word)['passed'])
+                result = fb.check(rec, {'frames': self.frames(400)}, word)
+                self.assertFalse(result['passed'])
+                self.assertEqual(result['issues'][0]['code'], 'out_of_chest')
+        self.assertIsNone(fb.chest_band({'frames': face_frames((100, 200))}))
+
+
 if __name__ == "__main__":
     unittest.main()

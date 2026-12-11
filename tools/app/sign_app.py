@@ -833,6 +833,7 @@ class MeterRow(QWidget):
 
 # ---------------------------------------------------------------- word page: what to fix (KSL form check)
 FIX = {   # code -> (title, sentence); {who} = "Your right hand" / "Both hands", {it} = it / them
+    "out_of_chest": ("Keep your hands near your chest", "Bring {whose} wrists below your chin and into the chest area."),
     "hand_missing": ("Show {whom}", "Keep {whom} up in the picture while you sign."),
     "extra_hand": ("Use one hand", "This sign uses only your {other}. Keep your {hand} down."),
     "out_of_box": ("Up to your face", "{who} didn't reach the space between your nose and chin. "

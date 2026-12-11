@@ -20,6 +20,9 @@ recognize_dtw와 같은 특징(sequence: 어깨 중심 / 어깨너비 단위)으
     코·턱·귀가 안 잡혀 네모를 못 만들면 원래 높이 검사(too_low / too_high)를 쓴다.
 
 hand_shape는 참고용(blocking=False): 웹캠과 정답 영상의 손가락 검출 차이가 커서 정답 영상도 자주 걸린다.
+가슴 범위 단어(hello/no/what/you)는 턱~어깨 중앙 아래 0.65 어깨너비 사이에
+사용하는 손 각각의 손목이 2프레임 이상 들어와야 한다(좌우 제한 없음).
+구간 중앙값으로 범위를 만들고 기존 높이 차이 검사를 대체한다. 턱/어깨 누락 시 기존 높이 검사 유지.
 나머지가 하나라도 있으면 passed=False. 손 방향·이동 경로 길이는 같은 이유로 쓰지 않는다.
 
 임계값은 임시값: 2026-12-10, output/example_evaluate의 한 사람 예제 123개(ksl_capture.py 촬영)로 정했다.
@@ -48,10 +51,12 @@ SIZE_PAD = 0.1
 SHAPE_DEG = 60.0
 USED_MIN = 0.5          # 정답 템플릿에서 이 비율 이상 보이는 손 = 그 수어에 쓰는 손
 FACE_BOX_WORDS = ("yes",)      # 손 위치를 얼굴 네모(코~턱 x 양쪽 귀)로 판정하는 단어
+CHEST_BAND_WORDS = ("hello", "no", "what", "you")
+CHEST_DEPTH = 0.65             # 어깨 중앙 아래, 전체 어깨너비 단위; 좌우 제한 없음
 BOX_MIN_FRAMES = 2              # 이 프레임 수 이상 손이 네모 안에 있어야 OK (한 프레임짜리 검출 튐은 무시)
 BOX_ANCHORS = ("nose", "chin", "ear_left", "ear_right")
 INDEX_TIP = 8                   # 손 21점 중 검지 끝 (MediaPipe와 OpenPose 번호가 같다)
-ORDER = ("hand_missing", "extra_hand", "out_of_box", "too_low", "too_high", "too_small", "too_big", "hand_shape")
+ORDER = ("hand_missing", "extra_hand", "out_of_box", "out_of_chest", "too_low", "too_high", "too_small", "too_big", "hand_shape")
 HANDS = ("left", "right")
 KO_HAND = {"left": "왼손", "right": "오른손"}
 
@@ -152,26 +157,41 @@ def face_box(record):
     return [round(float(v), 1) for v in (x0, y0, x1, y1)]
 
 
-def frames_in_box(record, box, hand):
+def chest_band(record):
+    """턱 ~ 어깨 중앙 + 0.65 어깨너비의 세로 범위(px); 누락 시 기존 높이 검사 사용."""
+    bounds = []
+    for frame in record["frames"]:
+        chin = _anchors(frame).get("chin")
+        left, right = rd.ew.pose_point(frame, 11), rd.ew.pose_point(frame, 12)
+        if chin is None or left is None or right is None:
+            continue
+        width = math.dist(left, right)
+        low = (left[1] + right[1]) / 2 + CHEST_DEPTH * width
+        if width >= 1 and math.isfinite(chin[1]) and math.isfinite(low) and chin[1] < low:
+            bounds.append((chin[1], low))
+    return np.median(bounds, axis=0).tolist() if bounds else None
+
+
+def frames_in_box(record, box, hand, point_index=INDEX_TIP):
     """손(left/right)의 검지 끝이 네모 안에 들어온 프레임 수."""
     x0, y0, x1, y1 = box
     count = 0
     for frame in record["frames"]:
         points = frame.get(f"{hand}_hand") or []
-        tip = points[INDEX_TIP] if len(points) > INDEX_TIP else None
+        tip = points[point_index] if len(points) > point_index else None
         count += bool(tip and x0 <= tip[0] <= x1 and y0 <= tip[1] <= y1)
     return count
 
 
-def box_issues(found, measures, record, box):
+def box_issues(found, measures, record, box, point_index=INDEX_TIP, code="out_of_box"):
     """얼굴 네모 단어: 높이 항목(too_low / too_high)을 네모 판정(out_of_box)으로 바꾼다."""
     found = [i for i in found if i["code"] not in ("too_low", "too_high")]
     missing = {i["hand"] for i in found if i["code"] == "hand_missing"}
     for hand, m in measures.items():
         if m["used"] and hand not in missing:
-            inside = frames_in_box(record, box, hand)
+            inside = frames_in_box(record, box, hand, point_index)
             if inside < BOX_MIN_FRAMES:
-                found.append({"code": "out_of_box", "hand": hand, "value": float(inside), "blocking": True})
+                found.append({"code": code, "hand": hand, "value": float(inside), "blocking": True})
     return sorted(found, key=lambda i: (ORDER.index(i["code"]), HANDS.index(i["hand"])))
 
 
@@ -192,7 +212,12 @@ def check(recognizer, record, target):
     box = face_box(record) if target in FACE_BOX_WORDS else None
     if box is not None:
         found = box_issues(found, measures, record, box)
-    return {"passed": not any(i["blocking"] for i in found), "issues": found, "template": best["name"], "box": box}
+    band = chest_band(record) if target in CHEST_BAND_WORDS else None
+    if band is not None:
+        found = box_issues(found, measures, record, [-math.inf, band[0], math.inf, band[1]],
+                           point_index=0, code="out_of_chest")
+    return {"passed": not any(i["blocking"] for i in found), "issues": found,
+            "template": best["name"], "box": box, "chest_band": band}
 
 
 def message_ko(issue):
@@ -203,6 +228,7 @@ def message_ko(issue):
         "hand_missing": f"{hand}이 화면에 보이도록 올려 주세요.",
         "extra_hand": f"이 수어는 {other}만 써요. {hand}은 내려 주세요.",
         "out_of_box": f"{hand}을 얼굴 앞, 코와 턱 사이로 가져와 주세요.",
+        "out_of_chest": f"{hand}의 손목을 턱 아래부터 가슴 부근 범위로 가져와 주세요.",
         "too_low": f"{hand}을 조금 더 높여 주세요.",
         "too_high": f"{hand}을 조금 더 낮춰 주세요.",
         "too_small": "동작을 조금 더 크게 해 주세요.",
