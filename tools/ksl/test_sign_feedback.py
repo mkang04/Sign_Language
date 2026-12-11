@@ -64,5 +64,59 @@ class FeedbackTests(unittest.TestCase):
         self.assertFalse(any(i["blocking"] for i in found))
 
 
+FACE = {"nose": [100, 100], "chin": [102, 200], "ear_left": [150, 110], "ear_right": [50, 110]}
+
+
+def face_frames(tip_xy, n=4, face=FACE, knuckle_xy=(0, 0)):
+    """n frames, the right index fingertip (8) at tip_xy, the wrist 60 px below it and the middle knuckle (9)
+    at knuckle_xy; left hand down."""
+    hand = [None] * 21
+    hand[0], hand[8], hand[9] = [tip_xy[0], tip_xy[1] + 60], list(tip_xy), list(knuckle_xy)
+    return [{"face_anchors": face, "left_hand": None, "right_hand": hand} for _ in range(n)]
+
+
+class FaceBoxTests(unittest.TestCase):
+    def setUp(self):
+        one = {"left": NONE, "right": hand()}
+        self.rec = SimpleNamespace(templates=[{"word": w, "name": w, "seq": one} for w in ("yes", "no")],
+                                   weights={w: dict(rd.DEFAULT_WEIGHTS) for w in rd.WORDS})
+
+    def run_check(self, frames, word="yes"):
+        # The DTW features say "too low": the face box must decide the hand position for yes on its own.
+        with patch.object(rd, "sequence", return_value={"left": NONE, "right": hand(y=0.8)}):
+            return fb.check(self.rec, {"frames": frames}, word)
+
+    def test_box_spans_the_ears_and_nose_to_chin(self):
+        mirrored = {**FACE, "ear_left": FACE["ear_right"], "ear_right": FACE["ear_left"]}
+        covered = {**FACE, "chin": None}                       # hand over the chin in one frame
+        box = [50.0, 100.0, 150.0, 200.0]
+        self.assertEqual(fb.face_box({"frames": face_frames((0, 0), 3) + face_frames((0, 0), 1, covered)}), box)
+        self.assertEqual(fb.face_box({"frames": face_frames((0, 0), 3, mirrored)}), box)
+
+    def test_the_index_fingertip_in_the_box_is_enough(self):
+        frames = face_frames((300, 300), 3) + face_frames((110, 190), 2)    # wrist stays below the chin
+        result = self.run_check(frames)
+        self.assertTrue(result["passed"])
+        self.assertEqual(result["issues"], [])
+        self.assertEqual(result["box"], [50.0, 100.0, 150.0, 200.0])
+
+    def test_hand_outside_the_box_fails(self):
+        result = self.run_check(face_frames((110, 260), 4) + face_frames((110, 190), 1))   # 1 frame < BOX_MIN_FRAMES
+        self.assertFalse(result["passed"])
+        self.assertEqual([(i["code"], i["hand"]) for i in result["issues"]], [("out_of_box", "right")])
+        self.assertIn("코와 턱 사이", fb.message_ko(result["issues"][0]))
+
+    def test_other_hand_points_in_the_box_do_not_count(self):
+        # Hand raised above the nose: a knuckle is in the box, the index fingertip is not.
+        result = self.run_check(face_frames((110, 40), knuckle_xy=(110, 150)))
+        self.assertEqual([(i["code"], i["hand"]) for i in result["issues"]], [("out_of_box", "right")])
+
+    def test_other_words_and_missing_faces_keep_the_height_check(self):
+        self.assertEqual(self.run_check(face_frames((110, 190)), "no")["issues"][0]["code"], "too_low")
+        no_face = self.run_check(face_frames((110, 190), face={**FACE, "nose": None}))
+        self.assertIsNone(no_face["box"])
+        self.assertEqual(no_face["issues"][0]["code"], "too_low")
+
+
 if __name__ == "__main__":
     unittest.main()

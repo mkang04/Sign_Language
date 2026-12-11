@@ -748,6 +748,8 @@ class MeterRow(QWidget):
 FIX = {   # code -> (title, sentence); {who} = "Your right hand" / "Both hands", {it} = it / them
     "hand_missing": ("Show {whom}", "Keep {whom} up in the picture while you sign."),
     "extra_hand": ("Use one hand", "This sign uses only your {other}. Keep your {hand} down."),
+    "out_of_box": ("Up to your face", "{who} didn't reach the space between your nose and chin. "
+                                            "Bring {it} up in front of your face."),
     "too_low": ("A little higher", "{who} {was} lower than in the video. Raise {it} a little."),
     "too_high": ("A little lower", "{who} {was} higher than in the video. Lower {it} a little."),
     "too_small": ("Bigger movement", "Your movement was smaller than in the video. Make it bigger."),

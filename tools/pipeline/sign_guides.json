@@ -1,15 +1,7 @@
 {
-<<<<<<< HEAD
   "hello": {"id": 0, "korean": "안녕하세요", "video": "data/kr_temp/kr_hello.mp4"},
   "no": {"id": 1, "korean": "아니", "video": "data/kr_temp/kr_no.mp4"},
   "what": {"id": 2, "korean": "무엇", "video": "data/kr_temp/kr_what.mp4"},
   "yes": {"id": 3, "korean": "맞다", "video": "data/kr_temp/kr_yes.mp4"},
   "you": {"id": 4, "korean": "당신", "video": "data/kr_temp/kr_you.mp4"}
-=======
-  "hello": {"id": 0, "korean": "안녕하세요", "video": "data/video_ex/hello.mp4"},
-  "no": {"id": 1, "korean": "아니", "video": null},
-  "what": {"id": 2, "korean": "무엇", "video": null},
-  "yes": {"id": 3, "korean": "맞다", "video": null},
-  "you": {"id": 4, "korean": "당신", "video": null}
->>>>>>> 7f412e50bd3e7d5d93f6e9c4afffac53033b6c07
 }
