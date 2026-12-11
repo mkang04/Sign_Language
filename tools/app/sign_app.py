@@ -1,4 +1,4 @@
-"""Sign Practice: friendly desktop app to practise five signs (Yes, No, You, Hello, What) with a webcam.
+"""Sign Practice: friendly desktop app to practise five signs (Correct, No, You, Hello, What) with a webcam.
 
 Run (or press the VS Code run button on this file):
     .venv\\Scripts\\python.exe tools\\app\\sign_app.py
@@ -93,6 +93,7 @@ PROGRESS = os.path.join(ROOT, "data", "app_progress.json")   # local to this PC 
 BONUS_SCRIPT = os.path.join(HERE, "bonus_dialogue.json")
 BONUS_NAME_MAX = 12
 NEXT_LINE_MS = 1600      # bonus: time to read "Correct!" before the partner's next line
+NEXT_PART_MS = 900       # bonus: time between two words of the user's line
 
 
 def load_progress(path=None):
@@ -116,22 +117,58 @@ def save_progress(progress, path=None):
         print("practice progress not saved:", exc)
 
 
+# Words the bonus script may ask for that have no KSL reference data yet (no recogniser, no answer video).
+# Until the data is added, any finished movement (except a preparation movement) counts for them. stand_in = one of the
+# five words handed to the pipeline so it listens for one movement; its result is not used.
+NEW_SIGNS = {"name": {"ko": "이름", "en": "name", "stand_in": "you"}}
+
+
+def sign_ko(sign):
+    return WORD_BY_KEY[sign]["ko"] if sign in WORD_BY_KEY else NEW_SIGNS[sign]["ko"]
+
+
+def with_iya(name):
+    """name + 이야 / 야 (Korean "is it ...?"): 이야 after a final consonant. Latin names: 야 after a vowel letter."""
+    last = name.strip()[-1:] or "a"
+    if "가" <= last <= "힣":
+        return name + ("이야" if (ord(last) - 0xAC00) % 28 else "야")
+    return name + ("야" if last.lower() in "aeiouy" else "이야")
+
+
 def load_bonus_script(name, path=None):
-    """bonus_dialogue.json with {name}/{partner}/{other_name} filled in: {"partner", "lines": [{"text", "answer"}],
-    "end"}. A line whose answer is not one of the five words is an error (the script must be fixed)."""
+    """bonus_dialogue.json with the names filled in (see its _note):
+    {"partner", "lines": [{"who": partner|system|user, "ko", "en", "parts": [{"ko", "sign"}] (user only)}],
+     "end": {"ko", "en"}}. A user line whose sign is not one of the five words or NEW_SIGNS is an error."""
     with open(path or BONUS_SCRIPT, encoding="utf-8-sig") as f:
         data = json.load(f)
     partner = data.get("partner") or "Sora"
     others = [n for n in data.get("other_names", []) if n.strip().lower() != name.strip().lower()] or ["Mina"]
-    fill = {"name": name, "partner": partner, "other_name": others[0]}
+    fill = {"name": name, "partner": partner, "other_name": others[0], "name_iya": with_iya(name),
+            "other_name_iya": with_iya(others[0])}
     lines = []
     for n, line in enumerate(data["lines"], 1):
-        if line.get("answer") not in WORD_BY_KEY:
-            raise ValueError(f"bonus_dialogue.json line {n}: answer must be one of {', '.join(WORD_BY_KEY)}")
-        lines.append({"text": line["text"].format(**fill), "answer": line["answer"]})
-    if not lines:
-        raise ValueError("bonus_dialogue.json has no lines")
-    return {"partner": partner, "lines": lines, "end": data.get("end", "").format(**fill)}
+        who = line.get("who", "partner")
+        if who not in ("partner", "system", "user"):
+            raise ValueError(f"bonus_dialogue.json line {n}: who must be partner, system or user")
+        out = {"who": who, "en": line.get("en", "").format(**fill)}
+        if who == "user":
+            parts = line.get("parts") or []
+            if not parts or any(p.get("sign") not in WORD_BY_KEY and p.get("sign") not in NEW_SIGNS for p in parts):
+                raise ValueError(f"bonus_dialogue.json line {n}: every part needs a sign "
+                                 f"({', '.join(list(WORD_BY_KEY) + list(NEW_SIGNS))})")
+            out["parts"] = [{"ko": p.get("ko", "").format(**fill), "sign": p["sign"]} for p in parts]
+            out["ko"] = " ".join(p["ko"] for p in out["parts"])
+        else:
+            out["ko"] = line.get("ko", "").format(**fill)
+        lines.append(out)
+    if not any(line["who"] == "user" for line in lines):
+        raise ValueError("bonus_dialogue.json has no user line")
+    end = data.get("end") or {}
+    if isinstance(end, str):
+        end = {"ko": end, "en": ""}
+    return {"partner": partner, "lines": lines,
+            "end": {"ko": end.get("ko", "").format(**fill), "en": end.get("en", "").format(**fill)}}
+
 
 # ---------------------------------------------------------------- building blocks
 class Card(QWidget):
@@ -1418,30 +1455,78 @@ class BonusButton(QPushButton):
 
 
 class ChatBubble(QWidget):
-    """One line of the bonus dialogue: the partner on the left, the user's signed answer on the right."""
+    """One line of the bonus dialogue, Korean on top and English under it. The partner is on the left, the user on
+    the right, a system tip in the middle. A user line is built from parts: each part is grey until its sign is
+    recognised (set_done), then black; the part being signed now is underlined."""
 
-    MAX_WIDTH = 330
+    MAX_WIDTH = 340
+    PENDING = "#9A94A8"            # grey of a part not signed yet (on the yellow bubble)
 
-    def __init__(self, who, text, mine=False, kind=None):
+    def __init__(self, who, ko, en="", mine=False, kind=None, parts=None):
         super().__init__()
+        self.parts, self.done = parts, 0
         lay = QVBoxLayout(self)
         lay.setContentsMargins(0, 0, 0, 0)
         lay.setSpacing(2)
-        align = Qt.AlignRight if mine else Qt.AlignLeft
-        lay.addWidget(label(who, 13, 700, "muted"), 0, align)
-        self.text = label(text, 20, 700, "ink")
-        # Fixed size from the text itself: a QLabel in a scroll area would be squeezed (and cut) otherwise.
-        fm, extra = QFontMetrics(self.text.font()), 2 * 16 + 2 * 2 + 12        # padding, border, slack
-        width = min(fm.horizontalAdvance(text) + extra, self.MAX_WIDTH)
-        self.text.setWordWrap(width >= self.MAX_WIDTH)
-        lines = fm.boundingRect(QRect(0, 0, width - extra, 10000), Qt.TextWordWrap, text).height()
-        self.text.setFixedSize(width, lines + 2 * 10 + 2 * 2 + 4)
+        align = Qt.AlignHCenter if kind == "system" else Qt.AlignRight if mine else Qt.AlignLeft
+        if who:
+            lay.addWidget(label(who, 13, 700, "muted"), 0, align)
+        self.frame = QFrame()
+        self.frame.setObjectName("Bubble")
+        inner = QVBoxLayout(self.frame)
+        pad_x, pad_y = 16, 10
+        inner.setContentsMargins(pad_x, pad_y, pad_x, pad_y)
+        inner.setSpacing(2)
+        big = 17 if kind == "system" else 20
+        self.ko = label(ko, big, 700, "ink")
+        self.en = label(en, 14, 500, "muted") if en else None
+        # Fixed sizes from the text itself: a QLabel in a scroll area would be squeezed (and cut) otherwise.
+        extra = 2 * pad_x + 2 * 2 + 12
+        fk = QFontMetrics(self.ko.font())
+        fe = QFontMetrics(self.en.font()) if self.en else None
+        need = max(fk.horizontalAdvance(ko), fe.horizontalAdvance(en) if fe else 0) + extra
+        width = min(need, self.MAX_WIDTH)
+        height = 2 * pad_y + 2 * 2
+        for lab, fm, text in ((self.ko, fk, ko), (self.en, fe, en)):
+            if lab is None:
+                continue
+            lab.setWordWrap(True)
+            h = fm.boundingRect(QRect(0, 0, width - extra, 10000), Qt.TextWordWrap, text).height() + 2
+            lab.setFixedSize(width - extra + 12, h)
+            lab.setStyleSheet("background: transparent;")
+            inner.addWidget(lab)
+            height += h + inner.spacing()
+        self.frame.setFixedSize(width, height + 2)
         self.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Fixed)
+        lay.addWidget(self.frame, 0, align)
+        self.mine = mine
+        self.set_kind(kind)
+        if parts:
+            self.ko.setTextFormat(Qt.RichText)
+            self.set_done(0)
+
+    def set_kind(self, kind):
         bg, edge = ((C["ok_soft"], C["ok"]) if kind == "ok" else (C["line"], C["line"]) if kind == "skip"
-                    else (C["primary"], C["primary_deep"]) if mine else (C["surface_alt"], C["line"]))
-        self.text.setStyleSheet(f"background: {bg}; color: {C['ink']}; border: 2px solid {edge};"
-                                f" border-radius: 18px; padding: 10px 16px;")
-        lay.addWidget(self.text, 0, align)
+                    else (C["bg"], C["line"]) if kind == "system"
+                    else (C["primary"], C["primary_deep"]) if self.mine else (C["surface_alt"], C["line"]))
+        style = "dashed" if kind == "system" else "solid"
+        self.frame.setStyleSheet(f"QFrame#Bubble {{ background: {bg}; border: 2px {style} {edge};"
+                                 f" border-radius: 18px; }}")
+
+    def set_done(self, n, current=True):
+        """n parts are signed (black); the next one is underlined while current."""
+        import html
+        self.done = n
+        out = []
+        for i, p in enumerate(self.parts):
+            colour = C["ink"] if i < n else self.PENDING
+            deco = "text-decoration: underline;" if current and i == n else ""
+            out.append(f'<span style="color:{colour};{deco}">{html.escape(p["ko"])}</span>')
+        self.ko.setText(" ".join(out))
+
+    def part_texts(self):
+        """[(text, signed?)] for tests and screen readers."""
+        return [(p["ko"], i < self.done) for i, p in enumerate(self.parts or [])]
 
 
 class ChatCard(Card):
@@ -1474,10 +1559,12 @@ class ChatCard(Card):
             if item.widget():
                 item.widget().deleteLater()
 
-    def add(self, who, text, mine=False, kind=None):
-        self.lines.addWidget(ChatBubble(who, text, mine, kind))
+    def add(self, who, ko, en="", mine=False, kind=None, parts=None):
+        bubble = ChatBubble(who, ko, en, mine, kind, parts)
+        self.lines.addWidget(bubble)
         bar = self.scroll.verticalScrollBar()
         QTimer.singleShot(0, lambda: bar.setValue(bar.maximum()))
+        return bubble
 
 
 class DialogueCoach(CoachBar):
@@ -1494,12 +1581,21 @@ class DialogueCoach(CoachBar):
         return f"LINE {min(self.round, self.total)} OF {self.total} · {step}"
 
     def show_prepare_line(self, seconds):
-        self._set(self._kicker("GET READY"), "Get ready to answer",
-                  "Read the message on the right. Answer it in KSL when the count ends.", count=seconds)
+        self._set(self._kicker("GET READY"), "Get ready to sign",
+                  "Read the conversation on the right. Sign your grey line in KSL when the count ends.", count=seconds)
 
-    def show_ready_line(self):
-        self._set(self._kicker("YOUR TURN"), "Answer in KSL",
-                  "Raise your hands above the yellow line, sign your answer, then pause for a moment.",
+    def show_ready_line(self, sign=None, step=1, steps=1):
+        """Your turn: sign the underlined (grey) word of your line. A new word without data gets its own text."""
+        which = f"word {step} of {steps}: " if steps > 1 else ""
+        if sign in NEW_SIGNS:
+            w = NEW_SIGNS[sign]
+            self._set(self._kicker("NEW WORD"), f"New word: “{w['ko']}” ({w['en']})",
+                      f"Sign {which}“{w['ko']}”, then pause for a moment.",
+                      "There is no answer video for this word yet, so any clear movement counts for now.",
+                      badge=("star", C["almost"], C["almost_soft"]), buttons=("skip",))
+            return
+        self._set(self._kicker("YOUR TURN"), "Sign your line in KSL",
+                  f"Sign {which}the underlined grey word on the right. It turns black when it is right.",
                   badge=("hand", C["almost"], C["almost_soft"]), buttons=("skip",))
 
 
@@ -1540,7 +1636,7 @@ class BonusPage(QWidget):
         lay.addLayout(content, 1)
 
     def start(self, name, script):
-        n = len(script["lines"])
+        n = sum(line["who"] == "user" for line in script["lines"])
         self.title.setText(f"Bonus stage · Talk with {script['partner']}")
         self.coach.total = n
         self.stars.set_total(n)
@@ -2049,7 +2145,7 @@ class MainWindow(QWidget):
             c.setChecked(False)
         self._restart()
         self._set_stage(None)
-        self.bonus = {"script": script, "name": name, "i": 0, "misses": 0}
+        self.bonus = {"script": script, "name": name, "i": 0, "part": 0, "misses": 0, "answered": 0, "bubble": None}
         self.bonus_page.start(name, script)
         self.camera.answer_hidden = True
         self._show_page("bonus")
@@ -2057,38 +2153,70 @@ class MainWindow(QWidget):
         self._bonus_line()
 
     def _bonus_line(self):
-        """Show the partner's current line and start the countdown for the answer."""
+        """Show the partner / system lines up to the next user line, then the user line (grey) and its first sign."""
         b = self.bonus
-        line = b["script"]["lines"][b["i"]]
+        lines = b["script"]["lines"]
+        while b["i"] < len(lines) and lines[b["i"]]["who"] != "user":
+            line = lines[b["i"]]
+            if line["who"] == "system":
+                self.bonus_page.chat.add("", line["ko"], line["en"], kind="system")
+            else:
+                self.bonus_page.chat.add(b["script"]["partner"], line["ko"], line["en"])
+            b["i"] += 1
+        if b["i"] >= len(lines):
+            self._bonus_finish()
+            return
+        line = lines[b["i"]]
+        b["part"] = 0
+        b["bubble"] = self.bonus_page.chat.add(b["name"], line["ko"], line["en"], mine=True, parts=line["parts"])
+        self.bonus_page.coach.round = b["answered"] + 1
+        self._bonus_part()
+
+    def _bonus_part(self):
+        """Listen for the current part's sign (a NEW_SIGNS word: its stand-in, any movement counts)."""
+        b = self.bonus
+        sign = b["script"]["lines"][b["i"]]["parts"][b["part"]]["sign"]
+        listen = NEW_SIGNS[sign]["stand_in"] if sign in NEW_SIGNS else sign
         b["misses"] = 0
-        self.bonus_page.coach.round = b["i"] + 1
-        self.bonus_page.chat.add(b["script"]["partner"], line["text"])
-        self.camera.target = line["answer"]
+        b["bubble"].set_done(b["part"])
+        self.camera.target = listen
         self.showing_result = False
         self.engine.active = True
-        self.engine.request("start_ksl", (self.gen, line["answer"]))
+        self.engine.request("start_ksl", (self.gen, listen))
+
+    def _bonus_sign(self):
+        b = self.bonus
+        return b["script"]["lines"][b["i"]]["parts"][b["part"]]["sign"]
 
     def _bonus_next(self, gen):
+        """After a user line: on to the next line (or the end)."""
         if gen != self.gen or self.bonus is None or not self.on_bonus_page():
             return
         self.bonus["i"] += 1
-        if self.bonus["i"] < len(self.bonus["script"]["lines"]):
-            self._bonus_line()
-        else:
-            self._bonus_finish()
+        self._bonus_line()
+
+    def _bonus_next_part(self, gen):
+        if gen != self.gen or self.bonus is None or not self.on_bonus_page():
+            return
+        self.bonus["part"] += 1
+        self._bonus_part()
 
     def skip_line(self):
+        """Skip the rest of the user's line."""
         if self.bonus is None or not self.on_bonus_page() or self.stage not in ("preparing", "ksl"):
             return
-        self.bonus_page.chat.add(self.bonus["name"], "(skipped)", mine=True, kind="skip")
+        b = self.bonus
+        b["bubble"].set_done(b["part"], current=False)
+        b["bubble"].set_kind("skip")
         self.gen += 1                              # drop whatever the old line still had in flight
         self.engine.request("reset", self.gen)
         self._bonus_next(self.gen)
 
     def _bonus_finish(self):
         b = self.bonus
-        if b["script"]["end"]:
-            self.bonus_page.chat.add(b["script"]["partner"], b["script"]["end"])
+        end = b["script"]["end"]
+        if end["ko"] or end["en"]:
+            self.bonus_page.chat.add(b["script"]["partner"], end["ko"], end["en"])
         self.engine.active = False
         self.camera.countdown = None
         self.bonus_page.coach.show_result("ok", "Conversation complete!",
@@ -2107,38 +2235,52 @@ class MainWindow(QWidget):
             self.go_home()
 
     def _bonus_step(self, r):
-        """Pipeline results on the bonus page. The answer counts when the word is right (the form check is for
-        practice, so a form_mismatch of the right word is accepted here). A wrong word: try the same line again."""
+        """Pipeline results on the bonus page. A part counts when its word is recognised (the form check is for
+        practice, so a form_mismatch of the right word is accepted here); a NEW_SIGNS word counts for any finished
+        movement except a preparation movement. Otherwise the same part is tried again."""
         ev, state = r["event"], r["state"]
         b = self.bonus
         self._set_stage(state)
         coach = self.bonus_page.coach
-        answer = b["script"]["lines"][b["i"]]["answer"]
-        seen = (r.get("prediction") or {}).get("label")
+        line = b["script"]["lines"][b["i"]]
+        sign, steps = self._bonus_sign(), len(line["parts"])
+        pred = r.get("prediction") or {}
+        seen = pred.get("label")
+        background = pred.get("reason") == "background_closer"
+        finished = ev in ("matched", "mismatched", "form_mismatch", "unrecognized")
         if ev == "ksl_started":
             self.showing_result = False
-            coach.show_ready_line()
-        elif ev in ("matched", "form_mismatch") and seen == answer:
-            self.bonus_page.chat.add(b["name"], f"{WORD_BY_KEY[answer]['ko']}  ✓", mine=True, kind="ok")
-            self.bonus_page.stars.set(b["i"] + 1)
+            coach.show_ready_line(sign, b["part"] + 1, steps)
+        elif finished and ((sign in NEW_SIGNS and not background)
+                           or (ev in ("matched", "form_mismatch") and seen == sign)):
             self.showing_result = True
-            coach.show_result("ok", "Correct!", f"You answered “{WORD_BY_KEY[answer]['ko']}”.")
-            self.engine.active = False             # nothing counts until the next line (form_mismatch keeps
-            QTimer.singleShot(NEXT_LINE_MS, lambda gen=self.gen: self._bonus_next(gen))   # the pipeline listening)
-        elif ev in ("mismatched", "unrecognized", "form_mismatch"):
+            self.engine.active = False             # nothing counts until the next part / line (form_mismatch
+            done = b["part"] + 1                   # keeps the pipeline listening)
+            if done < steps:
+                b["bubble"].set_done(done, current=False)
+                coach.show_result("ok", "Good!", f"“{sign_ko(sign)}” done. Next: “{line['parts'][done]['ko']}”.")
+                QTimer.singleShot(NEXT_PART_MS, lambda gen=self.gen: self._bonus_next_part(gen))
+            else:
+                b["bubble"].set_done(done, current=False)
+                b["bubble"].set_kind("ok")
+                b["answered"] += 1
+                self.bonus_page.stars.set(b["answered"])
+                coach.show_result("ok", "Correct!", f"You signed “{line['ko']}”.")
+                QTimer.singleShot(NEXT_LINE_MS, lambda gen=self.gen: self._bonus_next(gen))
+        elif finished:
             b["misses"] += 1
             self.showing_result = True
-            hint = f"Hint: answer with “{WORD_BY_KEY[answer]['ko']}”." if b["misses"] >= 2 else \
-                "Read the message again and answer with one of the five words you practised."
-            if r.get("prediction", {}) and r["prediction"].get("reason") == "background_closer":
+            hint = f"Hint: sign “{sign_ko(sign)}”." if b["misses"] >= 2 else \
+                "Sign the underlined grey word of your line."
+            if background:
                 coach.show_result("unknown", "That looked like a preparation movement",
-                                  "Lower your hands, then sign your whole answer again.", hint, buttons=("skip",))
+                                  "Lower your hands, then sign the whole word again.", hint, buttons=("skip",))
             elif ev == "unrecognized":
                 coach.show_result("unknown", "Hmm, I couldn't tell",
-                                  "Lower your hands and sign your answer again.", hint, buttons=("skip",))
+                                  "Lower your hands and sign the word again.", hint, buttons=("skip",))
             else:
                 ko = WORD_BY_KEY.get(seen, {}).get("ko", "another word")
-                coach.show_result("try", "Not the answer", f"That looked like “{ko}”. Try this line again.", hint,
+                coach.show_result("try", "Not that word", f"That looked like “{ko}”. Try this word again.", hint,
                                   buttons=("skip",))
         if state == "preparing":
             secs = max(1, math.ceil(r["remaining_seconds"]))

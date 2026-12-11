@@ -203,35 +203,52 @@ class BonusStageTests(unittest.TestCase):
         self.start(win)
         self.assertTrue(win.on_bonus_page())
         self.assertEqual(win.progress['name'], 'Mihyun')
-        script = win.bonus['script']
-        first = script['lines'][0]['answer']
-        self.assertEqual(self.requested(win), [('start_ksl', (win.gen, first))])
+        b = win.bonus
+        self.assertEqual(b['script']['lines'][b['i']]['who'], 'user')                # partner line shown, now the user
+        self.assertEqual(self.requested(win), [('start_ksl', (win.gen, 'hello'))])
+        self.assertEqual(b['bubble'].part_texts(), [('안녕하세요', False)])            # grey until signed
         self.assertTrue(win.camera.answer_hidden)
-        win.camera.ready, win.camera.status = True, {'hands': True}
-        self.assertNotIn(ui.WORD_BY_KEY[first]['ko'], win.camera._pill_text()[0])     # the answer stays hidden
-        wrong = next(w['word'] for w in ui.WORDS if w['word'] != first)
-        win.on_step(ksl(win, 'mismatched', wrong))
-        win.on_step(ksl(win, 'mismatched', wrong))
-        self.assertEqual(win.bonus['i'], 0)
+        win.on_step(ksl(win, 'mismatched', 'no'))
+        win.on_step(ksl(win, 'mismatched', 'no'))
+        self.assertEqual(b['bubble'].part_texts(), [('안녕하세요', False)])
         self.assertIn('Hint', win.bonus_page.coach.detail.text())                     # after two misses
-        win.on_step(ksl(win, 'matched', first, state='success'))
+        win.on_step(ksl(win, 'matched', 'hello', state='success'))
+        self.assertEqual(b['bubble'].part_texts(), [('안녕하세요', True)])             # black
         self.assertFalse(win.engine.active)                                            # nothing counts in between
         win._bonus_next(win.gen)
-        self.assertEqual(win.bonus['i'], 1)
-        self.assertEqual(self.requested(win)[-1], ('start_ksl', (win.gen, script['lines'][1]['answer'])))
-        self.assertTrue(win.engine.active)
+        # system tip, then "당신의 이름은 무엇?": three signs, one by one; 이름 (no data yet) takes any movement
+        bubble = b['bubble']
+        self.assertEqual([t for t, _ in bubble.part_texts()], ['당신의', '이름은', '무엇?'])
+        self.assertEqual(self.requested(win)[-1], ('start_ksl', (win.gen, 'you')))
+        win.on_step(ksl(win, 'matched', 'you', state='success'))
+        self.assertEqual([d for _, d in bubble.part_texts()], [True, False, False])
+        win._bonus_next_part(win.gen)
+        self.assertEqual(self.requested(win)[-1], ('start_ksl', (win.gen, ui.NEW_SIGNS['name']['stand_in'])))
+        bg = ksl(win, 'unrecognized', 'yes')
+        bg['prediction'] |= {'recognized': False, 'reason': 'background_closer'}
+        win.on_step(bg)                                                                # raising the hands only
+        self.assertEqual([d for _, d in bubble.part_texts()], [True, False, False])
+        win.on_step(ksl(win, 'unrecognized', 'yes'))                                   # any real movement
+        self.assertEqual([d for _, d in bubble.part_texts()], [True, True, False])
+        win._bonus_next_part(win.gen)
+        win.on_step(ksl(win, 'matched', 'what', state='success'))
+        self.assertEqual(b['answered'], 2)
+        win._bonus_next(win.gen)
+        self.assertEqual(self.requested(win)[-1], ('start_ksl', (win.gen, 'no')))
         win.skip_line()                                                                # stage is not ksl yet
-        self.assertEqual(win.bonus['i'], 1)
+        self.assertEqual(self.requested(win)[-1][1][1], 'no')
         win.on_step(ksl(win, 'ksl_started', 'x'))
         win.skip_line()
-        self.assertEqual(win.bonus['i'], 2)
+        self.assertEqual(self.requested(win)[-1][1][1], 'yes')
 
     def test_last_answer_celebrates_then_goes_home(self):
         win = self.make_window([w['word'] for w in ui.WORDS])
         self.start(win)
-        win.bonus['i'] = len(win.bonus['script']['lines']) - 1
+        win.bonus['i'] = len(win.bonus['script']['lines']) - 2
         with patch.object(ui, 'Celebration') as party:
             party.return_value.exec.return_value = ui.QDialog.Accepted
+            win._bonus_next(win.gen)                                                   # the last user line
+            win.on_step(ksl(win, 'matched', 'yes', state='success'))
             win._bonus_next(win.gen)
             win._bonus_celebrate(win.gen)
             party.assert_called_once()
@@ -240,14 +257,19 @@ class BonusStageTests(unittest.TestCase):
         self.assertFalse(win.camera.answer_hidden)
 
     def test_script_fills_names_and_checks_answers(self):
-        script = ui.load_bonus_script('Mina')
-        texts = ' '.join(line['text'] for line in script['lines'])
+        script = ui.load_bonus_script('Mihyun')
+        texts = ' '.join(line['ko'] + line['en'] for line in script['lines'])
         self.assertNotIn('{', texts)
-        self.assertNotIn('네 이름이 Mina야', texts)            # the "is your name ...?" line never uses the real name
+        self.assertIn('그럼, Mihyun이야?', texts)
+        self.assertIn('Is your name 이재명?', texts)
+        same = ' '.join(l['ko'] for l in ui.load_bonus_script('이재명')['lines'])
+        self.assertIn('네 이름은 Mina야?', same)                 # the "is your name ...?" line never uses the real name
+        self.assertEqual([ui.with_iya(n) for n in ('민수', '지아', 'Mina', 'Tom')], ['민수야', '지아야', 'Mina야', 'Tom이야'])
+        self.assertEqual(ui.with_iya('미현'), '미현이야')
         with tempfile.TemporaryDirectory() as tmp:
             bad = os.path.join(tmp, 'bad.json')
             with open(bad, 'w', encoding='utf-8') as f:
-                json.dump({'lines': [{'text': 'hi', 'answer': 'apple'}]}, f)
+                json.dump({'lines': [{'who': 'user', 'parts': [{'ko': 'hi', 'sign': 'apple'}]}]}, f)
             with self.assertRaises(ValueError):
                 ui.load_bonus_script('A', bad)
 
