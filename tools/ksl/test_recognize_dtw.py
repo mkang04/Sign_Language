@@ -54,6 +54,64 @@ class DTWTests(unittest.TestCase):
         self.assertEqual(float(np.sum(R._part(None, None, None, 1.0))), 0.0)
 
 
+class ThumbTests(unittest.TestCase):
+    def hand(self):
+        hand = [[0., 0.] for _ in range(21)]
+        hand[9], hand[2], hand[4] = [0., -1.], [-.5, -.1], [-1., -.1]
+        return hand
+
+    def test_relative_direction_is_translation_scale_and_rotation_invariant(self):
+        hand = self.hand()
+        expected = R._thumb_direction(hand)
+        np.testing.assert_allclose(expected, [0, -1])
+        transformed = [[3 - 2 * y, 4 + 2 * x] for x, y in hand]
+        np.testing.assert_allclose(R._thumb_direction(transformed), expected)
+
+    def test_signed_direction_distinguishes_mirrored_side(self):
+        hand = self.hand()
+        mirrored = [[-x, y] for x, y in hand]
+        np.testing.assert_allclose(R._thumb_direction(mirrored), [0, 1])
+        self.assertGreater(np.linalg.norm(R._thumb_direction(hand) - R._thumb_direction(mirrored)), 1.9)
+
+    def test_missing_or_degenerate_is_not_a_direction(self):
+        hand = self.hand()
+        hand[4] = hand[2]
+        self.assertIsNone(R._thumb_direction(hand))
+        hand = self.hand()
+        hand[9] = hand[0]
+        self.assertIsNone(R._thumb_direction(hand))
+        hand = self.hand()
+        hand[4] = None
+        self.assertIsNone(R._thumb_direction(hand))
+        self.assertIsNone(R._thumb_direction(None))
+        hand = self.hand()
+        hand[20] = None  # unrelated finger missing: thumb direction remains measurable
+        self.assertIsNotNone(R._thumb_direction(hand))
+
+    def test_feature_weight_can_disable_direction_difference(self):
+        from copy import deepcopy
+        first = record([(0, .5)] * 10)
+        second = deepcopy(first)
+        for f in second['frames']:
+            h = f['right_hand']
+            h[4] = [h[2][0] + 10, h[2][1]]
+        a, b = R.sequence(first), R.sequence(second)
+        weights = {key: 0 for key in R.FEATURES}
+        self.assertEqual(float(np.sum(R.frame_costs(a, b, weights))), 0)
+        weights['thumb'] = .5
+        self.assertGreater(float(np.sum(R.frame_costs(a, b, weights))), 0)
+        self.assertIsNone(a['left']['thumb'])
+
+    def test_legacy_weights_get_the_new_default(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / 'weights.json'
+            path.write_text(json.dumps({'hello': {'pos': 2, 'dir': .25}}), encoding='utf-8')
+            weights = R.load_weights(path)
+        self.assertEqual(weights['hello']['thumb'], .5)
+        self.assertEqual(weights['hello']['pos'], 2)
+        self.assertEqual(weights['hello']['dir'], .25)
+
+
 class RecognizerTests(unittest.TestCase):
     def setUp(self):
         templates = []
@@ -81,6 +139,52 @@ class RecognizerTests(unittest.TestCase):
         result = self.rec.predict_keypoints(attempt, trimmed=True)
         self.assertIsNone(result["label"])
         self.assertFalse(result["recognized"])
+
+    def test_background_closer_rejects_even_an_accepted_word(self):
+        attempt = R.sequence(record(line((0, .5), (0, -.8), 12)))
+        self.assertTrue(self.rec.predict_sequence(attempt)['recognized'])
+        self.rec.background_templates = [{'word': 'you', 'name': 'X_bg_REAL03_F',
+                                          'phase': 'before', 'range': [0, 10], 'seq': attempt}]
+        result = self.rec.predict_sequence(attempt)
+        self.assertFalse(result['recognized'])
+        self.assertEqual(result['reason'], 'background_closer')
+        self.assertEqual(result['label'], 'yes')
+        self.assertEqual(result['background_distance'], 0)
+        result = self.rec.predict_sequence(attempt, exclude=lambda t: 'REAL03' in t['name'])
+        self.assertTrue(result['recognized'])
+
+    def test_original_motion_interval_is_excluded_from_background(self):
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / 'kr_yes').mkdir()
+            (root / 'kr_yes/demo_REAL01_F.json').write_text('{}', encoding='utf-8')
+            source = record(line((0, .5), (0, -.8), 30))
+            with patch.object(R, 'REF_ROOT', root), patch.object(R.ew, 'read_record', return_value=source), \
+                    patch.object(R.ew, 'annotated_reference_range', return_value=(8, 20)) as interval:
+                bank = R.load_templates(('yes',), background=True)
+            interval.assert_called_once_with(source, use_overrides=False)
+            self.assertEqual([t['range'] for t in bank], [[0, 7], [21, 29]])
+            self.assertEqual([t['phase'] for t in bank], ['before', 'after'])
+
+
+class BonusVocabularyTests(unittest.TestCase):
+    def test_bonus_id_and_vocabulary_are_separate_from_basic_five(self):
+        self.assertEqual(len(R.WORDS), 5)
+        self.assertNotIn("what_name", R.WORDS)
+        self.assertEqual(R.KSL_WORDS.index("what_name"), 5)
+        templates = []
+        for word, curl in (("what", 0.), ("what_name", 1.)):
+            for k in range(2):
+                seq = R.sequence(record(line((k * .02, .5), (k * .02, -.5), 30), curl))
+                templates.append({"word": word, "name": f"{word}_{k}", "seq": seq})
+        rec = R.DTWRecognizer(templates, words=R.KSL_WORDS, weights_file=None)
+        result = rec.predict_sequence(templates[2]["seq"])
+        self.assertEqual(result["label"], "what_name")
+        self.assertEqual(result["id"], 5)
+        self.assertTrue(result["recognized"])
+        with self.assertRaises(ValueError):
+            R.DTWRecognizer(templates, words=("unknown",), weights_file=None)
 
 
 class WeightTests(unittest.TestCase):
@@ -113,7 +217,7 @@ class WeightTests(unittest.TestCase):
     def test_clipped_and_never_all_zero(self):
         rec = R.DTWRecognizer(self.templates, weights_file=None)
         self.assertEqual(rec.set_weight("yes", "pos", 99), R.WEIGHT_RANGE[1])
-        for f in ("pos", "tip", "shape"):
+        for f in ("pos", "tip", "shape", "thumb"):
             rec.set_weight("yes", f, 0)
         self.assertEqual(rec.set_weight("yes", "dir", 0), R.DEFAULT_WEIGHTS["dir"])   # refused: last non-zero
 

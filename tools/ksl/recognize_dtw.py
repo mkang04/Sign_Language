@@ -7,7 +7,7 @@
 처리 (정답과 촬영에 똑같이):
     1. 정규화   원점 = 어깨 중심, 단위 = 어깨 너비 (둘 다 구간 전체의 중앙값)
     2. 특징     손마다: 손목 위치 (pose 15/16), 검지 끝 위치, 손가락 관절 각도 10개 (좌우 반전 / 크기와 무관),
-               손 방향 (손목 -> 중지 뿌리)
+               손 방향 (손목 -> 중지 뿌리), 엄지 MCP -> 끝의 손바닥 축 대비 부호 있는 상대 방향
     3. 쉬는 손   손목이 어깨에서 REST_Y(어깨 너비) 아래보다 낮거나 손이 안 보이면 "쉬는 손"으로 본다.
                (정답 영상은 전신이라 내린 손도 찍히고, 웹캠은 화면 밖이라 안 찍힘 -> 둘 다 같은 "쉬는 손")
                양쪽 다 쉬면 거리 0, 한쪽만 쉬면 MISSING. 짧은 검출 공백은 보간
@@ -18,8 +18,14 @@
                단어마다 거리 크기가 달라서 (양손 hello는 크고, 한 손 yes는 작음) 거리 대신 ratio로 자른다.
 촬영 영상은 live_demo.Segmenter(손이 노란 선 위로 올라간 구간)로 수어 구간을 잘라낸다 (--trimmed면 전체 사용).
 
+준비·마무리 거절: 각 원본 동작 구간(use_overrides=False)의 시작 전/종료 후를 거절용 템플릿으로 읽는다.
+    후보 단어보다 이 앞뒤 구간에 더 가깝거나 동률이면 recognized=False, reason=background_closer.
+    평가 구간을 좁히며 제외한 정상 동작 부분은 거절 자료에 넣지 않는다. 앞뒤 자료는 순수 정지가 아닌
+    준비·복귀 동작도 포함하며, 모든 비수어를 대표하지 않는다. --check와 별도로 check_background.py로 검증.
+
 단어별 가중치 (tools/ksl/dtw_weights.json, 없으면 기본값 DEFAULT_WEIGHTS):
-    프레임 거리 = 손마다 (pos x 손목 위치 차이 + tip x 검지 끝 차이 + shape x 손가락 각도 차이 + dir x 손 방향 차이)
+    프레임 거리 = 손마다 (pos x 손목 위치 차이 + tip x 검지 끝 차이 + shape x 손가락 각도 차이
+                         + dir x 손 방향 차이 + thumb x 엄지 상대 방향 차이)
     단어 X의 정답과 비교할 때는 단어 X의 가중치를 쓴다. 0이면 그 특징은 무시.
     단어의 기준 거리(ratio의 분모)도 같은 가중치로 다시 계산하므로 ratio 기준값은 그대로 쓸 수 있다.
     주의: 한 단어의 가중치를 전부 올리면 그 단어와의 거리가 커져서 1등이 되기 어려워진다 (낮추면 반대).
@@ -50,6 +56,8 @@ sys.path[:0] = [str(HERE), str(ROOT / "tools"), str(ROOT / "tools" / "asl")]
 import evaluate_wrist as ew  # noqa: E402
 
 WORDS = ("hello", "no", "what", "yes", "you")           # 표현 ID 0..4 (models/en_v1/class_map.json과 같음)
+BONUS_WORDS = ("what_name",)
+KSL_WORDS = WORDS + BONUS_WORDS
 REF_ROOT = ROOT / "output" / "keypoints"
 EXAMPLE_ROOT = ROOT / "output" / "example_evaluate" / "keypoint"
 
@@ -57,9 +65,10 @@ L = 32              # 다시 뽑는 프레임 수
 BAND = 8            # DTW 밴드 (프레임): 한쪽이 다른 쪽보다 최대 BAND 프레임 앞서거나 늦을 수 있음
 MAX_GAP = 5         # 이 길이(원래 프레임) 이하의 손 검출 공백은 보간
 W_POS, W_TIP, W_SHAPE, W_DIR = 1.0, 1.0, 1.0, 0.5
-FEATURES = ("pos", "tip", "shape", "dir")
-FEATURE_NAMES = {"pos": "손목 위치", "tip": "검지 끝 위치", "shape": "손가락 모양", "dir": "손 방향"}
-DEFAULT_WEIGHTS = {"pos": W_POS, "tip": W_TIP, "shape": W_SHAPE, "dir": W_DIR}
+FEATURES = ("pos", "tip", "shape", "dir", "thumb")
+FEATURE_NAMES = {"pos": "손목 위치", "tip": "검지 끝 위치", "shape": "손가락 모양", "dir": "손 방향",
+                 "thumb": "엄지 방향"}
+DEFAULT_WEIGHTS = {"pos": W_POS, "tip": W_TIP, "shape": W_SHAPE, "dir": W_DIR, "thumb": 0.5}
 WEIGHT_RANGE = (0.0, 5.0)
 WEIGHTS_FILE = HERE / "dtw_weights.json"
 REST_Y = 1.0        # 어깨 중심에서 어깨 너비의 이 배수보다 아래 = 쉬는 손 (live_demo 노란 선은 0.9)
@@ -87,6 +96,22 @@ def _angles(hand):
     return out
 
 
+def _thumb_direction(hand):
+    """[cos(angle), sin(angle)] of thumb MCP(2)->tip(4) relative to wrist(0)->middle MCP(9).
+
+    Preserves the signed side and avoids the -pi/pi discontinuity. This is 2D, not a palm normal.
+    """
+    if not hand or len(hand) < 21 or not all(_finite(hand[i]) for i in (0, 2, 4, 9)):
+        return None
+    axis = np.subtract(hand[9][:2], hand[0][:2])
+    thumb = np.subtract(hand[4][:2], hand[2][:2])
+    axis_length, thumb_length = float(np.linalg.norm(axis)), float(np.linalg.norm(thumb))
+    if min(axis_length, thumb_length) < 1e-6:
+        return None
+    axis, thumb = axis / axis_length, thumb / thumb_length
+    return np.array([axis @ thumb, axis[0] * thumb[1] - axis[1] * thumb[0]])
+
+
 def _interp(rows, max_gap):
     """rows: list of 1-D arrays or None -> (n, d) array with NaN rows where still missing.
     Gaps of <= max_gap frames between two present frames are interpolated linearly."""
@@ -105,7 +130,7 @@ def _interp(rows, max_gap):
 
 
 def sequence(record, bounds=None):
-    """keypoint record (+ inclusive frame range) -> {hand: {"pos", "shape", "dir"}} arrays of shape (L, d), NaN = missing."""
+    """Record -> per-hand pos/tip/shape/dir/thumb arrays (L, d); NaN/None = missing."""
     start, end, frames = ew.frames_in_range(record, bounds)
     frames = list(frames)
     shoulders = [(ew.pose_point(f, 11), ew.pose_point(f, 12)) for f in frames]
@@ -117,7 +142,7 @@ def sequence(record, bounds=None):
 
     out = {}
     for hand in ("left", "right"):
-        pos, tip, shape, direction = [], [], [], []
+        pos, tip, shape, direction, thumb = [], [], [], [], []
         for f in frames:
             lm = f.get(f"{hand}_hand") or None
             if lm and len(lm) < 21:
@@ -138,8 +163,9 @@ def sequence(record, bounds=None):
                 norm = float(np.hypot(*v))
                 dv = v / norm if norm > 0 else None
             direction.append(dv)
+            thumb.append(_thumb_direction(lm))
         seq = {}
-        for name, rows in (("pos", pos), ("tip", tip), ("shape", shape), ("dir", direction)):
+        for name, rows in (("pos", pos), ("tip", tip), ("shape", shape), ("dir", direction), ("thumb", thumb)):
             if all(r is None for r in rows):
                 seq[name] = None
                 continue
@@ -171,7 +197,7 @@ def _part(a, b, fn, missing):
 
 
 def frame_costs(s, t, weights=None):
-    """(L, L) frame-to-frame distance. weights: {"pos", "tip", "shape", "dir"} (default DEFAULT_WEIGHTS)."""
+    """(L, L) weighted feature distance; thumb uses signed-angle unit-vector chord distance / 2."""
     w = DEFAULT_WEIGHTS if weights is None else weights
     cost = np.zeros((L, L))
     for hand in ("left", "right"):
@@ -187,6 +213,9 @@ def frame_costs(s, t, weights=None):
         if w["dir"]:
             cost += w["dir"] * _part(s[hand]["dir"], t[hand]["dir"],
                                      lambda a, b: np.linalg.norm(a - b, axis=-1) / 2, MISSING / 2)
+        if w.get("thumb", 0):
+            cost += w["thumb"] * _part(s[hand].get("thumb"), t[hand].get("thumb"),
+                                       lambda a, b: np.linalg.norm(a - b, axis=-1) / 2, MISSING / 2)
     return cost
 
 
@@ -200,7 +229,7 @@ def load_weights(path=WEIGHTS_FILE):
         if not isinstance(data, dict):
             raise ValueError(f"단어별 가중치 형식이 잘못됐습니다: {path}")
     weights = {}
-    for word in WORDS:
+    for word in KSL_WORDS:
         entry = data.get(word, {})
         weights[word] = {}
         for f in FEATURES:
@@ -214,7 +243,8 @@ def load_weights(path=WEIGHTS_FILE):
 
 
 def save_weights(weights, path=WEIGHTS_FILE):
-    data = {word: {f: round(weights[word][f], 3) for f in FEATURES} for word in WORDS}
+    data = {word: {f: round(weights.get(word, DEFAULT_WEIGHTS).get(f, DEFAULT_WEIGHTS[f]), 3)
+                   for f in FEATURES} for word in KSL_WORDS}
     Path(path).write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
 
@@ -263,9 +293,14 @@ def segment(record):
 def load_templates(words=WORDS, *, background=False):
     templates = []
     for word in words:
-        for path in sorted((REF_ROOT / f"kr_{word}").glob("*.json")):
+        paths = sorted((REF_ROOT / f"kr_{word}").glob("*.json"))
+        if word in BONUS_WORDS and not paths:
+            raise ValueError(f"Bonus reference missing: kr_{word}; run tools/ksl/prepare_reference.py")
+        for path in paths:
             record = ew.read_record(path)
             bounds = ew.annotated_reference_range(record, use_overrides=not background)
+            if bounds is None and background and word in BONUS_WORDS:
+                continue  # Unlabelled phrase fragments cannot be treated as background.
             if bounds is None:
                 raise SystemExit(f"정답 동작 구간이 없습니다 (data/morpheme 필요): {path}")
             if background:
@@ -278,6 +313,8 @@ def load_templates(words=WORDS, *, background=False):
                     continue
                 templates.append({"word": word, "name": path.stem, "phase": phase,
                                   "range": list(interval), "seq": sequence(record, interval)})
+    if not templates and background:
+        return []
     if not templates:
         raise SystemExit(f"정답 키포인트가 없습니다. 먼저 실행: .venv\\Scripts\\python.exe tools\\ksl\\prepare_reference.py")
     return templates
@@ -285,18 +322,25 @@ def load_templates(words=WORDS, *, background=False):
 
 class DTWRecognizer:
     def __init__(self, templates=None, max_ratio=MAX_RATIO, min_margin=MIN_MARGIN, weights=None,
-                 weights_file=WEIGHTS_FILE, background_templates=None):
+                 weights_file=WEIGHTS_FILE, background_templates=None, words=WORDS):
         """weights: {word: {feature: w}}; None = read weights_file (DEFAULT_WEIGHTS if it does not exist).
-        set_weight / reset_weights save to weights_file (None = keep in memory only)."""
+        set_weight / reset_weights save to weights_file (None = keep in memory only).
+        Default reference loading also loads original pre/post motion backgrounds. Custom templates
+        have no backgrounds unless explicitly supplied; background_templates=[] disables rejection.
+        """
+        self.words = tuple(words)
+        if not self.words or set(self.words) - set(KSL_WORDS):
+            raise ValueError(f"Unknown KSL words: {self.words}")
         if background_templates is None:
-            background_templates = load_templates(background=True) if templates is None else []
-        self.templates = load_templates() if templates is None else templates
+            background_templates = load_templates(self.words, background=True) if templates is None else []
+        self.templates = load_templates(self.words) if templates is None else templates
         self.background_templates = background_templates
         self.max_ratio, self.min_margin = max_ratio, min_margin
         self.weights_file = weights_file
-        self.weights = load_weights(weights_file) if weights is None else {w: dict(v) for w, v in weights.items()}
+        self.weights = (load_weights(weights_file) if weights is None
+                        else {w: {**DEFAULT_WEIGHTS, **v} for w, v in weights.items()})
         self.spread = {}                                 # 단어별 기준 거리: 정답끼리 DTW 거리의 중앙값
-        for word in WORDS:
+        for word in self.words:
             self._update_spread(word)
 
     def _update_spread(self, word):
@@ -318,7 +362,7 @@ class DTWRecognizer:
 
     def reset_weights(self, word=None):
         """Back to DEFAULT_WEIGHTS for one word (or every word), then save."""
-        for w in (WORDS if word is None else (word,)):
+        for w in (self.words if word is None else (word,)):
             self.weights[w] = dict(DEFAULT_WEIGHTS)
             self._update_spread(w)
         self._save()
@@ -353,7 +397,7 @@ class DTWRecognizer:
                 background_nearest = {"name": template["name"], "phase": template["phase"],
                                       "range": template["range"]}
         background_closer = background_nearest is not None and background_distance <= d1
-        return {"id": WORDS.index(best), "label": best, "distance": round(d1, 4), "ratio": round(ratio, 3),
+        return {"id": KSL_WORDS.index(best), "label": best, "distance": round(d1, 4), "ratio": round(ratio, 3),
                 "margin": round(margin, 4),
                 "recognized": bool(ratio <= self.max_ratio and margin >= self.min_margin and not background_closer),
                 "reason": "background_closer" if background_closer else None,
