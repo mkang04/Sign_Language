@@ -71,7 +71,8 @@ class HomeRecognitionTests(unittest.TestCase):
     def test_home_listens_without_selecting_or_adding_components(self):
         self.assertTrue(self.win.engine.active)
         self.assertIsNone(self.win.target)
-        self.assertEqual(len(self.win.cards), 5)
+        self.assertEqual([w for w, c in self.win.cards.items() if c.isVisibleTo(self.win)],
+                         [w['word'] for w in ui.WORDS])          # 이름 only after the bonus stage
         self.assertIs(self.win.pages.currentWidget(), self.win.home)
         self.win.on_pipeline_ready(None)
         self.assertIn('sign in ASL', self.win.camera._pill_text()[0])
@@ -198,6 +199,41 @@ class BonusStageTests(unittest.TestCase):
             dialog.assert_not_called()
         self.assertTrue(win.cards['hello'].done and not win.cards['you'].done)
 
+    def test_bonus_does_not_start_without_its_recogniser(self):
+        win = self.make_window([w['word'] for w in ui.WORDS])
+        win.engine.bonus_error = 'ValueError: Bonus reference missing: kr_what_name'
+        with patch.object(ui, 'NameDialog') as dialog:
+            win.start_bonus()
+            dialog.assert_not_called()
+        self.assertFalse(win.on_bonus_page())
+
+    def test_admin_mode_needs_the_pin_and_opens_the_bonus(self):
+        win = self.make_window(['hello'])
+        self.assertFalse(win.bonus_unlocked())
+        pin = ui.AdminPinDialog(win)
+        pin.edit.setText('12a7')
+        self.assertEqual(pin.edit.text(), '127')                                      # digits only
+        self.assertFalse(pin.go.isEnabled())
+        pin.edit.setText('1234')
+        pin.accept()
+        self.assertTrue(pin.error.isVisibleTo(pin))
+        self.assertEqual(pin.result(), 0)
+        self.assertEqual(pin.edit.text(), '')
+        pin.edit.setText('1127')
+        pin.accept()
+        self.assertEqual(pin.result(), ui.QDialog.Accepted)
+        with patch.object(ui, 'AdminPinDialog') as dialog:
+            dialog.return_value.exec.return_value = ui.QDialog.Accepted
+            win.engine.mirror_view = True
+            settings = ui.SettingsDialog(win)
+            settings.toggle_admin()
+        self.assertTrue(win.admin and win.bonus_unlocked() and win.bonus_btn.unlocked)
+        self.start(win)
+        self.assertTrue(win.on_bonus_page())
+        win.go_home()
+        settings.toggle_admin()                                                        # off again: locked
+        self.assertFalse(win.bonus_unlocked() or win.bonus_btn.unlocked)
+
     def test_finishing_the_last_word_unlocks_and_saves(self):
         win = self.make_window(['hello', 'no', 'what', 'yes'])
         win.select_word('you')
@@ -271,6 +307,29 @@ class BonusStageTests(unittest.TestCase):
         self.assertIs(win.pages.currentWidget(), win.home)
         self.assertIsNone(win.bonus)
         self.assertFalse(win.camera.answer_hidden)
+        self.assertIn('이름', party.call_args.args[1])                                  # the new word is announced
+        self.assertTrue(win.cards['name'].isVisibleTo(win) and win.progress['bonus_done'])
+        with open(self.path, encoding='utf-8') as f:
+            self.assertTrue(json.load(f)['bonus_done'])
+
+    def test_name_card_appears_only_after_the_bonus(self):
+        win = self.make_window([w['word'] for w in ui.WORDS])
+        self.assertFalse(win.cards['name'].isVisibleTo(win))
+        self.assertNotIn('name', win.word_order())
+        win.pick_key('name')                                                           # key 6: nothing yet
+        self.assertIsNone(win.target)
+        self.assertTrue(win.bonus_unlocked())                                          # 이름 not needed for it
+        win.progress['bonus_done'] = True
+        win._show_extra_words()
+        win.pick_key('name')
+        self.assertEqual(win.target, 'name')
+        self.assertEqual(win.engine.request.call_args.args, ('start_guide', (win.gen, 'name')))   # no ASL step
+        win.on_step(dict(gen=win.gen, event='guide_requested', state='guide', target={'label': 'name'},
+                         guide={'path': None, 'available': False}, prediction=None))
+        self.assertTrue(win.on_word_page())
+        self.assertEqual(win.word_page.title.text(), 'Name · 이름')
+        win.reset_progress()                                                           # fresh start hides it again
+        self.assertFalse(win.cards['name'].isVisibleTo(win) or win.progress['bonus_done'])
 
     def test_script_fills_names_and_checks_answers(self):
         script = ui.load_bonus_script('Mihyun')

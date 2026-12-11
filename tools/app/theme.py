@@ -37,7 +37,11 @@ WORDS = [
     {"word": "hello", "label": "Hello", "ko": "안녕하세요", "fill": "#FFB22C", "edge": "#A86800", "text": "#1F1B2E"},
     {"word": "what", "label": "What", "ko": "무엇", "fill": "#2563EB", "edge": "#1D4ED8", "text": "#FFFFFF"},
 ]
-WORD_BY_KEY = {w["word"]: w for w in WORDS}
+# Words unlocked later (not counted for the bonus stage): 이름 appears on the home screen after the bonus stage.
+EXTRA_WORDS = [
+    {"word": "name", "label": "Name", "ko": "이름", "fill": "#EA580C", "edge": "#C2410C", "text": "#FFFFFF"},
+]
+WORD_BY_KEY = {w["word"]: w for w in WORDS + EXTRA_WORDS}
 
 RADIUS = {"card": 24, "chip": 14, "button": 16}
 SPACE = {"xs": 4, "sm": 8, "md": 16, "lg": 24, "xl": 32, "xxl": 48}
