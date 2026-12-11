@@ -403,6 +403,19 @@ def annotated_reference_range(reference, *, use_overrides=True):
         f"{source.name}_morpheme.json"
     )
     if not annotation.is_file():
+        # New bonus references have no original labels; explicit reviewed frame bounds are required.
+        if use_overrides and RANGE_SETTINGS.is_file():
+            settings = json.loads(RANGE_SETTINGS.read_text(encoding="utf-8-sig"))
+            if not isinstance(settings, dict):
+                raise ValueError(f"Expected a reference-to-range mapping in {RANGE_SETTINGS}")
+            entry = settings.get(source.name)
+            if entry is not None:
+                if (not isinstance(entry, dict) or type(entry.get("start_frame")) is not int
+                        or type(entry.get("end_frame")) is not int):
+                    raise ValueError(f"Explicit start_frame/end_frame required for {source.name}")
+                bounds = (entry["start_frame"], entry["end_frame"])
+                frames_in_range(reference, bounds)
+                return bounds
         return None
 
     label = json.loads(annotation.read_text(encoding="utf-8-sig"))

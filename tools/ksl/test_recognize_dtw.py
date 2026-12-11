@@ -168,6 +168,25 @@ class RecognizerTests(unittest.TestCase):
             self.assertEqual([t['phase'] for t in bank], ['before', 'after'])
 
 
+class BonusVocabularyTests(unittest.TestCase):
+    def test_bonus_id_and_vocabulary_are_separate_from_basic_five(self):
+        self.assertEqual(len(R.WORDS), 5)
+        self.assertNotIn("what_name", R.WORDS)
+        self.assertEqual(R.KSL_WORDS.index("what_name"), 5)
+        templates = []
+        for word, curl in (("what", 0.), ("what_name", 1.)):
+            for k in range(2):
+                seq = R.sequence(record(line((k * .02, .5), (k * .02, -.5), 30), curl))
+                templates.append({"word": word, "name": f"{word}_{k}", "seq": seq})
+        rec = R.DTWRecognizer(templates, words=R.KSL_WORDS, weights_file=None)
+        result = rec.predict_sequence(templates[2]["seq"])
+        self.assertEqual(result["label"], "what_name")
+        self.assertEqual(result["id"], 5)
+        self.assertTrue(result["recognized"])
+        with self.assertRaises(ValueError):
+            R.DTWRecognizer(templates, words=("unknown",), weights_file=None)
+
+
 class WeightTests(unittest.TestCase):
     def setUp(self):
         path = line((0, 0.5), (0, -0.8), 30)

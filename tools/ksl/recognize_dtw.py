@@ -56,6 +56,8 @@ sys.path[:0] = [str(HERE), str(ROOT / "tools"), str(ROOT / "tools" / "asl")]
 import evaluate_wrist as ew  # noqa: E402
 
 WORDS = ("hello", "no", "what", "yes", "you")           # 표현 ID 0..4 (models/en_v1/class_map.json과 같음)
+BONUS_WORDS = ("what_name",)
+KSL_WORDS = WORDS + BONUS_WORDS
 REF_ROOT = ROOT / "output" / "keypoints"
 EXAMPLE_ROOT = ROOT / "output" / "example_evaluate" / "keypoint"
 
@@ -227,7 +229,7 @@ def load_weights(path=WEIGHTS_FILE):
         if not isinstance(data, dict):
             raise ValueError(f"단어별 가중치 형식이 잘못됐습니다: {path}")
     weights = {}
-    for word in WORDS:
+    for word in KSL_WORDS:
         entry = data.get(word, {})
         weights[word] = {}
         for f in FEATURES:
@@ -241,7 +243,8 @@ def load_weights(path=WEIGHTS_FILE):
 
 
 def save_weights(weights, path=WEIGHTS_FILE):
-    data = {word: {f: round(weights[word][f], 3) for f in FEATURES} for word in WORDS}
+    data = {word: {f: round(weights.get(word, DEFAULT_WEIGHTS).get(f, DEFAULT_WEIGHTS[f]), 3)
+                   for f in FEATURES} for word in KSL_WORDS}
     Path(path).write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
 
@@ -290,7 +293,12 @@ def segment(record):
 def load_templates(words=WORDS, *, background=False):
     templates = []
     for word in words:
-        for path in sorted((REF_ROOT / f"kr_{word}").glob("*.json")):
+        if background and word in BONUS_WORDS:
+            continue  # No original labels: unknown phrase fragments are not background examples.
+        paths = sorted((REF_ROOT / f"kr_{word}").glob("*.json"))
+        if word in BONUS_WORDS and not paths:
+            raise ValueError(f"Bonus reference missing: kr_{word}; run tools/ksl/prepare_reference.py")
+        for path in paths:
             record = ew.read_record(path)
             bounds = ew.annotated_reference_range(record, use_overrides=not background)
             if bounds is None:
@@ -305,6 +313,8 @@ def load_templates(words=WORDS, *, background=False):
                     continue
                 templates.append({"word": word, "name": path.stem, "phase": phase,
                                   "range": list(interval), "seq": sequence(record, interval)})
+    if not templates and background:
+        return []
     if not templates:
         raise SystemExit(f"정답 키포인트가 없습니다. 먼저 실행: .venv\\Scripts\\python.exe tools\\ksl\\prepare_reference.py")
     return templates
@@ -312,22 +322,25 @@ def load_templates(words=WORDS, *, background=False):
 
 class DTWRecognizer:
     def __init__(self, templates=None, max_ratio=MAX_RATIO, min_margin=MIN_MARGIN, weights=None,
-                 weights_file=WEIGHTS_FILE, background_templates=None):
+                 weights_file=WEIGHTS_FILE, background_templates=None, words=WORDS):
         """weights: {word: {feature: w}}; None = read weights_file (DEFAULT_WEIGHTS if it does not exist).
         set_weight / reset_weights save to weights_file (None = keep in memory only).
         Default reference loading also loads original pre/post motion backgrounds. Custom templates
         have no backgrounds unless explicitly supplied; background_templates=[] disables rejection.
         """
+        self.words = tuple(words)
+        if not self.words or set(self.words) - set(KSL_WORDS):
+            raise ValueError(f"Unknown KSL words: {self.words}")
         if background_templates is None:
-            background_templates = load_templates(background=True) if templates is None else []
-        self.templates = load_templates() if templates is None else templates
+            background_templates = load_templates(self.words, background=True) if templates is None else []
+        self.templates = load_templates(self.words) if templates is None else templates
         self.background_templates = background_templates
         self.max_ratio, self.min_margin = max_ratio, min_margin
         self.weights_file = weights_file
         self.weights = (load_weights(weights_file) if weights is None
                         else {w: {**DEFAULT_WEIGHTS, **v} for w, v in weights.items()})
         self.spread = {}                                 # 단어별 기준 거리: 정답끼리 DTW 거리의 중앙값
-        for word in WORDS:
+        for word in self.words:
             self._update_spread(word)
 
     def _update_spread(self, word):
@@ -349,7 +362,7 @@ class DTWRecognizer:
 
     def reset_weights(self, word=None):
         """Back to DEFAULT_WEIGHTS for one word (or every word), then save."""
-        for w in (WORDS if word is None else (word,)):
+        for w in (self.words if word is None else (word,)):
             self.weights[w] = dict(DEFAULT_WEIGHTS)
             self._update_spread(w)
         self._save()
@@ -384,7 +397,7 @@ class DTWRecognizer:
                 background_nearest = {"name": template["name"], "phase": template["phase"],
                                       "range": template["range"]}
         background_closer = background_nearest is not None and background_distance <= d1
-        return {"id": WORDS.index(best), "label": best, "distance": round(d1, 4), "ratio": round(ratio, 3),
+        return {"id": KSL_WORDS.index(best), "label": best, "distance": round(d1, 4), "ratio": round(ratio, 3),
                 "margin": round(margin, 4),
                 "recognized": bool(ratio <= self.max_ratio and margin >= self.min_margin and not background_closer),
                 "reason": "background_closer" if background_closer else None,

@@ -13,6 +13,7 @@ import time
 ROOT = Path(__file__).resolve().parents[2]
 GUIDES = Path(__file__).with_name("sign_guides.json")
 WORDS = ("hello", "no", "what", "yes", "you")
+BONUS_GUIDES = {"what_name": {"id": 5, "korean": "이름 무엇", "video": None}}
 
 
 def _segmenter():
@@ -47,6 +48,7 @@ class SignPipeline:
                     or not isinstance(entry.get("korean"), str) or not entry["korean"].strip()
                     or (entry.get("video") is not None and not isinstance(entry["video"], str))):
                 raise ValueError(f"안내 설정을 확인하세요: {word}")
+        self.guides.update(deepcopy(BONUS_GUIDES))
         self.prepare_seconds = prepare_seconds
         self._models, self._extractor = {}, None
         self._last_now = None
@@ -78,9 +80,13 @@ class SignPipeline:
                 from tools.asl.infer import Recognizer
                 self._models[name] = Recognizer()
             else:
-                from tools.ksl.recognize_dtw import DTWRecognizer
-                self._models[name] = DTWRecognizer()
+                from tools.ksl.recognize_dtw import DTWRecognizer, KSL_WORDS
+                self._models[name] = DTWRecognizer(words=KSL_WORDS) if name == "ksl_bonus" else DTWRecognizer()
         return self._models[name]
+
+    def _ksl_model(self):
+        bonus = self.target is not None and self.target["label"] in BONUS_GUIDES
+        return self._model("ksl_bonus" if bonus else "ksl")
 
     def reset(self):
         """‘처음으로/다음 단어’. 모델은 재사용하고 동작 버퍼는 버립니다."""
@@ -142,7 +148,7 @@ class SignPipeline:
         return self._prepare(now)
 
     def _prepare(self, now):
-        self._model("ksl")  # 모델 로딩이 준비 시간을 소모하지 않도록 먼저 로딩합니다.
+        self._ksl_model()  # 모델 로딩이 준비 시간을 소모하지 않도록 먼저 로딩합니다.
         now = self._time(now)
         self._seg = self._new_segmenter()
         self.state, self.prediction, self.matched, self.feedback = "preparing", None, None, None
@@ -199,15 +205,17 @@ class SignPipeline:
         from tools.asl.live_demo import to_kp
         record = to_kp(segment["frames"], segment["fps"], width, height)
         language = self.state
-        raw = self._model(language).predict_keypoints(record, trimmed=True)
+        model = self._ksl_model() if language == "ksl" else self._model(language)
+        raw = model.predict_keypoints(record, trimmed=True)
         self.prediction = {**raw, "language": language}
         label = raw.get("label")
         accepted = bool(raw.get("recognized")) and label in self.guides
         self.prediction["recognized"] = accepted
-        if language == "ksl" and self.form_check and raw.get("reason") != "background_closer":
+        if (language == "ksl" and self.form_check and self.target["label"] not in BONUS_GUIDES
+                and raw.get("reason") != "background_closer"):
             # 틀린 단어여도 목표 단어와 비교해서 어디가 다른지 알려 줍니다. None = 어깨가 없어 비교 불가.
             from tools.ksl.sign_feedback import check
-            self.feedback = check(self._model("ksl"), record, self.target["label"])
+            self.feedback = check(model, record, self.target["label"])
         if not accepted:
             self.matched = None
             if raw.get("reason") == "background_closer":

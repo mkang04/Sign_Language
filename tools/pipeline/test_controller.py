@@ -196,6 +196,22 @@ class PipelineTests(unittest.TestCase):
         result = self.pipeline.start_ksl('no', now=7)                 # next line of a dialogue, after a success
         self.assertEqual((result['state'], result['target']['label'], result['matched']), ('preparing', 'no', None))
 
+    def test_bonus_phrase_uses_separate_recognizer_and_preserves_basic_vocabulary(self):
+        bonus = Mock()
+        self.pipeline._models["ksl_bonus"] = bonus
+        result = self.pipeline.start_ksl("what_name", now=1)
+        self.assertEqual(result["target"]["label"], "what_name")
+        self.pipeline.tick(now=5)
+        self.pipeline._seg.push.return_value = {"frames": [KP] * 4, "fps": 10., "seconds": .3}
+        bonus.predict_keypoints.return_value = {"label": "what_name", "recognized": True, "ratio": 1.}
+        result = self.pipeline.process_keypoints(KP, now=6)
+        self.assertEqual(result["event"], "matched")
+        self.ksl.predict_keypoints.assert_not_called()
+        self.pipeline.start_ksl("you", now=7)
+        self.pipeline.tick(now=11)
+        self.recognize("you", now=12)
+        self.ksl.predict_keypoints.assert_called_once()
+
     def test_close_releases_extractor_once_and_forbids_reuse(self):
         extractor = self.pipeline._extractor = Mock()
         self.pipeline.close()

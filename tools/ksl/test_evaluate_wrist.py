@@ -32,6 +32,16 @@ class ReferenceRangeTests(unittest.TestCase):
         self.settings.write_text(json.dumps({'another_sequence': {'end_frame': 50}}), encoding='utf-8')
         self.assertEqual(evaluation.annotated_reference_range(self.reference), (20, 80))
 
+    def test_explicit_bonus_range_without_original_annotation(self):
+        self.reference["source"] = "data/keypoint/kr_what_name/REAL01/demo"
+        self.assertIsNone(evaluation.annotated_reference_range(self.reference))
+        self.settings.write_text(json.dumps({"demo": {"start_frame": 30, "end_frame": 60}}), encoding="utf-8")
+        self.assertEqual(evaluation.annotated_reference_range(self.reference), (30, 60))
+        self.assertIsNone(evaluation.annotated_reference_range(self.reference, use_overrides=False))
+        self.settings.write_text(json.dumps({"demo": {"end_frame": 60}}), encoding="utf-8")
+        with self.assertRaises(ValueError):
+            evaluation.annotated_reference_range(self.reference)
+
     def test_invalid_end_is_rejected(self):
         for end in (20, 19, 81, True, 50.5, '50', None):
             with self.subTest(end=end):
