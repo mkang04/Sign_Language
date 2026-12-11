@@ -419,13 +419,23 @@ def annotated_reference_range(reference, *, use_overrides=True):
         return None
 
     label = json.loads(annotation.read_text(encoding="utf-8-sig"))
-    if len(label["data"]) != 1:
+    intervals = label["data"]
+    compound = source.parts[2] == "kr_what_name"
+    if compound:
+        names = [[a.get("name") for a in item.get("attributes", [])] for item in intervals]
+        if names != [["이름"], ["무엇"]]:
+            raise ValueError(f"Expected 이름 then 무엇 in {annotation}")
+    elif len(intervals) != 1:
         raise ValueError(f"Expected one motion interval in {annotation}; use --reference-range.")
-    interval = label["data"][0]
-    start, end = interval["start"], interval["end"]
     duration = label["metaData"]["duration"]
-    if not 0 <= start < end <= duration or not math.isfinite(duration):
-        raise ValueError(f"Invalid motion interval in {annotation}")
+    previous_end = 0
+    for interval in intervals:
+        start, end = interval["start"], interval["end"]
+        if not previous_end <= start < end <= duration or not math.isfinite(duration):
+            raise ValueError(f"Invalid motion interval in {annotation}")
+        previous_end = end
+    # Keep the transition between 이름 and 무엇 in the continuous bonus phrase.
+    start, end = intervals[0]["start"], intervals[-1]["end"]
     last_frame = max(frame["frame"] for frame in reference["frames"])
     # Converted KSL records have no FPS. Estimate it from the zero-based
     # frame span and the full video duration in the matching annotation.

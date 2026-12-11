@@ -293,14 +293,14 @@ def segment(record):
 def load_templates(words=WORDS, *, background=False):
     templates = []
     for word in words:
-        if background and word in BONUS_WORDS:
-            continue  # No original labels: unknown phrase fragments are not background examples.
         paths = sorted((REF_ROOT / f"kr_{word}").glob("*.json"))
         if word in BONUS_WORDS and not paths:
             raise ValueError(f"Bonus reference missing: kr_{word}; run tools/ksl/prepare_reference.py")
         for path in paths:
             record = ew.read_record(path)
             bounds = ew.annotated_reference_range(record, use_overrides=not background)
+            if bounds is None and background and word in BONUS_WORDS:
+                continue  # Unlabelled phrase fragments cannot be treated as background.
             if bounds is None:
                 raise SystemExit(f"정답 동작 구간이 없습니다 (data/morpheme 필요): {path}")
             if background:

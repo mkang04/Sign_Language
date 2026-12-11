@@ -42,6 +42,25 @@ class ReferenceRangeTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             evaluation.annotated_reference_range(self.reference)
 
+    def test_bonus_annotation_keeps_transition_and_validates_order(self):
+        self.reference['source'] = 'data/keypoint/kr_what_name/REAL01/demo'
+        path = self.root / 'data/morpheme/kr_what_name/REAL01/demo_morpheme.json'
+        path.parent.mkdir(parents=True)
+        intervals = [dict(start=2, end=3, attributes=[dict(name='이름')]),
+                     dict(start=4, end=8, attributes=[dict(name='무엇')])]
+        label = dict(metaData=dict(duration=10), data=intervals)
+        path.write_text(json.dumps(label), encoding='utf-8')
+        self.assertEqual(evaluation.annotated_reference_range(self.reference), (20, 80))
+        intervals.reverse()
+        path.write_text(json.dumps(label), encoding='utf-8')
+        with self.assertRaises(ValueError):
+            evaluation.annotated_reference_range(self.reference)
+        intervals.reverse()
+        intervals[1]['start'] = 2.5
+        path.write_text(json.dumps(label), encoding='utf-8')
+        with self.assertRaises(ValueError):
+            evaluation.annotated_reference_range(self.reference)
+
     def test_invalid_end_is_rejected(self):
         for end in (20, 19, 81, True, 50.5, '50', None):
             with self.subTest(end=end):
