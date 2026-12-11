@@ -212,6 +212,24 @@ class PipelineTests(unittest.TestCase):
         self.recognize("you", now=12)
         self.ksl.predict_keypoints.assert_called_once()
 
+    def test_bonus_phrase_form_failure_requires_retry(self):
+        from tools.ksl import sign_feedback
+        self.pipeline.form_check = True
+        bonus = Mock()
+        self.pipeline._models['ksl_bonus'] = bonus
+        self.pipeline.start_ksl('what_name', now=1)
+        self.pipeline.tick(now=5)
+        self.pipeline._seg.push.return_value = {'frames': [KP] * 4, 'fps': 10., 'seconds': .3}
+        bonus.predict_keypoints.return_value = {'label': 'what_name', 'recognized': True}
+        bad = {'passed': False, 'issues': [{'code': 'out_of_chest', 'hand': 'right',
+                                          'blocking': True, 'value': 0}]}
+        with patch.object(sign_feedback, 'check', side_effect=[bad, {'passed': True, 'issues': []}]) as check:
+            result = self.pipeline.process_keypoints(KP, now=6)
+            self.assertEqual(result['event'], 'form_mismatch')
+            self.assertFalse(result['matched'])
+            self.assertIs(check.call_args.args[0], bonus)
+            self.assertEqual(self.pipeline.process_keypoints(KP, now=7)['event'], 'matched')
+
     def test_start_guide_skips_asl_and_uses_the_name_recognizer(self):
         with self.assertRaises(ValueError):
             self.pipeline.start_guide('apple')

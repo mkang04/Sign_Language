@@ -227,7 +227,7 @@ class SignPipeline:
         label = raw.get("label")
         accepted = bool(raw.get("recognized")) and label in self.guides
         self.prediction["recognized"] = accepted
-        if (language == "ksl" and self.form_check and self.target["label"] not in BONUS_GUIDES
+        if (language == "ksl" and self.form_check
                 and raw.get("reason") != "background_closer"):
             # 틀린 단어여도 목표 단어와 비교해서 어디가 다른지 알려 줍니다. None = 어깨가 없어 비교 불가.
             from tools.ksl.sign_feedback import check

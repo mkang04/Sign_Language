@@ -19,5 +19,6 @@
   "NIA_SL_WORD1174_REAL02_F": {"start_frame": 50, "end_frame": 70},
   "NIA_SL_WORD1174_REAL03_F": {"start_frame": 62, "end_frame": 78},
   "NIA_SL_WORD1174_REAL04_F": {"start_frame": 74, "end_frame": 94},
-  "NIA_SL_WORD1174_REAL05_F": {"start_frame": 39, "end_frame": 56}
+  "NIA_SL_WORD1174_REAL05_F": {"start_frame": 39, "end_frame": 56},
+  "NIA_SL_SEN0337_REAL02_F": {"end_frame": 70}
 }
