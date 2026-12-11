@@ -63,7 +63,8 @@ class Engine(QThread):
     # ------------------------------------------------------------ commands from the UI thread
     def request(self, cmd, value=None):
         """cmd: "camera" (index or URL), "rescan", "unmirror" (bool),
-        "reset" (gen), "skip_guide" (gen), "guide_finished" (gen), "replay_guide" (gen: same word, watch again)."""
+        "reset" (gen), "skip_guide" (gen), "guide_finished" (gen), "replay_guide" (gen: same word, watch again),
+        "start_ksl" ((gen, word): straight to the countdown and KSL for word; the bonus dialogue)."""
         self._cmds.put((cmd, value))
 
     def stop(self):
@@ -130,9 +131,14 @@ class Engine(QThread):
             self.gen = gen
             self.seg = Segmenter(line_frac=LINE_RATIO)
             return self._call(self.pipe.reset)
+        word = None
+        if cmd == "start_ksl":
+            gen, word = gen
         if gen != self.gen:
             return None                          # stale: the user started over
-        if cmd == "replay_guide":
+        if cmd == "start_ksl":
+            result = self._call(self.pipe.start_ksl, word, now=time.monotonic())
+        elif cmd == "replay_guide":
             if self.pipe.state not in ("ksl", "success"):
                 return None
             result = self._call(self.pipe.replay_guide)
@@ -184,7 +190,7 @@ class Engine(QThread):
                         grab.unmirror = bool(value)
                         settings[camera_key(src, cams)] = {"unmirror": grab.unmirror}
                         save_cam_settings(settings)
-                    elif cmd in ("reset", "skip_guide", "guide_finished", "replay_guide"):
+                    elif cmd in ("reset", "skip_guide", "guide_finished", "replay_guide", "start_ksl"):
                         self._step(self._pipe_command(cmd, value))
                 if grab is None:                 # no camera: keep the countdown going
                     if self._ready():

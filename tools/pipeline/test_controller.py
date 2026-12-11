@@ -172,6 +172,17 @@ class PipelineTests(unittest.TestCase):
         with self.assertRaises(RuntimeError):
             self.pipeline.replay_guide()                            # already in the guide step
 
+    def test_start_ksl_goes_straight_to_the_countdown_from_any_state(self):
+        with self.assertRaises(ValueError):
+            self.pipeline.start_ksl('apple')
+        result = self.pipeline.start_ksl('hello', now=1)              # from asl: no ASL step, no video
+        self.assertEqual((result['event'], result['state']), ('prepare_started', 'preparing'))
+        self.assertEqual(result['target']['label'], 'hello')
+        self.pipeline.tick(now=5)
+        self.assertEqual(self.recognize(now=6)['state'], 'success')
+        result = self.pipeline.start_ksl('no', now=7)                 # next line of a dialogue, after a success
+        self.assertEqual((result['state'], result['target']['label'], result['matched']), ('preparing', 'no', None))
+
     def test_close_releases_extractor_once_and_forbids_reuse(self):
         extractor = self.pipeline._extractor = Mock()
         self.pipeline.close()

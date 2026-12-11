@@ -1,0 +1,13 @@
+{
+  "_note": "Bonus stage script (opens after all 5 words are practised 3 times). The partner's lines are shown as text; the user answers each one with a KSL sign. answer = one of hello, no, what, yes, you. In text and end you can use {name} (the name the user typed), {partner} and {other_name} (the first of other_names that is not the user's name, for a question like \"Is your name ...?\" whose answer is no). DRAFT: replace the lines with the team's script.",
+  "partner": "Sora",
+  "other_names": ["Mina", "Jisoo"],
+  "lines": [
+    {"text": "안녕! 나는 {partner}야.", "answer": "hello"},
+    {"text": "네 이름이 {other_name}야?", "answer": "no"},
+    {"text": "아, 네 이름이 {name}구나?", "answer": "yes"},
+    {"text": "슈슈… 쿵따리…", "answer": "what"},
+    {"text": "나랑 같이 수어 공부할 사람은?", "answer": "you"}
+  ],
+  "end": "{name}, 수어로 대화를 끝까지 해냈어요!"
+}
