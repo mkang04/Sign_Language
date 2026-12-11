@@ -31,7 +31,7 @@ C = {
 
 # The five words, in the order of the first screen (keys 1-5). Colours are large-text safe with their text colour.
 WORDS = [
-    {"word": "yes", "label": "Yes", "ko": "네", "fill": "#0D9488", "edge": "#0A7068", "text": "#FFFFFF"},
+    {"word": "yes", "label": "Correct", "ko": "네", "fill": "#0D9488", "edge": "#0A7068", "text": "#FFFFFF"},
     {"word": "no", "label": "No", "ko": "아니요", "fill": "#E8435E", "edge": "#B92D45", "text": "#FFFFFF"},
     {"word": "you", "label": "You", "ko": "당신", "fill": "#7C3AED", "edge": "#5B21B6", "text": "#FFFFFF"},
     {"word": "hello", "label": "Hello", "ko": "안녕하세요", "fill": "#FFB22C", "edge": "#A86800", "text": "#1F1B2E"},

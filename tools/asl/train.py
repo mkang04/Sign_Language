@@ -46,7 +46,7 @@ BACKGROUND = "--background" in sys.argv                  # + class "none" (거�
 DATA = "data/processed/en_T32_bg" if BACKGROUND else "data/processed/en_T32"
 OUT = "models/en_v2" if BACKGROUND else "models/en_v1"
 LABELS = WORDS + (["none"] if BACKGROUND else [])        # model output order; "none" is always last
-ASL = {"hello": "HELLO", "no": "NO", "what": "WHAT", "yes": "YES", "you": "YOU", "none": "(none)"}
+ASL = {"hello": "HELLO", "no": "NO", "what": "WHAT", "yes": "CORRECT", "you": "YOU", "none": "(none)"}   # yes = 맞다: shown as CORRECT
 N_FOLDS, SEED, N_SEEDS = 5, 0, 5
 EPOCHS, BATCH, LR, WD = 200, 16, 1e-3, 1e-3
 N_COORD = 102                                            # 51 points x (x, y); then left / right present flags
