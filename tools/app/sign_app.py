@@ -118,15 +118,14 @@ def save_progress(progress, path=None):
         print("practice progress not saved:", exc)
 
 
-# Words the bonus script may ask for that have no KSL reference data yet (no recogniser, no answer video).
-# Until the data is added, any finished movement (except a preparation movement) counts for them. stand_in = one of the
-# five words handed to the pipeline so it listens for one movement; its result is not used.
-# video = the teaching video (path from the project root, 국립국어원 한국수어사전) shown by a system line with "teach"; None = not added yet.
-NEW_SIGNS = {"name": {"ko": "이름", "en": "name", "stand_in": "you", "video": "data/kr_temp/kr_name.mp4"}}
+# Bonus-only composite signs have their own DTW templates; they never accept arbitrary movements.
+BONUS_SIGNS = {"what_name": {"ko": "이름 무엇", "en": "what is your name"}}
+# Teaching videos for a system line with "teach" (path from the project root, 국립국어원 한국수어사전).
+TEACH_VIDEOS = {"name": {"ko": "이름", "en": "name", "video": "data/kr_temp/kr_name.mp4"}}
 
 
 def sign_ko(sign):
-    return WORD_BY_KEY[sign]["ko"] if sign in WORD_BY_KEY else NEW_SIGNS[sign]["ko"]
+    return WORD_BY_KEY[sign]["ko"] if sign in WORD_BY_KEY else BONUS_SIGNS[sign]["ko"]
 
 
 def with_iya(name):
@@ -140,7 +139,7 @@ def with_iya(name):
 def load_bonus_script(name, path=None):
     """bonus_dialogue.json with the names filled in (see its _note):
     {"partner", "lines": [{"who": partner|system|user, "ko", "en", "parts": [{"ko", "sign"}] (user only)}],
-     "end": {"ko", "en"}}. A user line whose sign is not one of the five words or NEW_SIGNS is an error."""
+     "end": {"ko", "en"}}. A user line whose sign is not one of the five words or BONUS_SIGNS is an error."""
     with open(path or BONUS_SCRIPT, encoding="utf-8-sig") as f:
         data = json.load(f)
     partner = data.get("partner") or "Sora"
@@ -155,16 +154,16 @@ def load_bonus_script(name, path=None):
         out = {"who": who, "en": line.get("en", "").format(**fill)}
         if who == "user":
             parts = line.get("parts") or []
-            if not parts or any(p.get("sign") not in WORD_BY_KEY and p.get("sign") not in NEW_SIGNS for p in parts):
+            if not parts or any(p.get("sign") not in WORD_BY_KEY and p.get("sign") not in BONUS_SIGNS for p in parts):
                 raise ValueError(f"bonus_dialogue.json line {n}: every part needs a sign "
-                                 f"({', '.join(list(WORD_BY_KEY) + list(NEW_SIGNS))})")
+                                 f"({', '.join(list(WORD_BY_KEY) + list(BONUS_SIGNS))})")
             out["parts"] = [{"ko": p.get("ko", "").format(**fill), "sign": p["sign"]} for p in parts]
             out["ko"] = " ".join(p["ko"] for p in out["parts"])
         else:
             out["ko"] = line.get("ko", "").format(**fill)
             if line.get("teach"):
-                if line["teach"] not in WORD_BY_KEY and line["teach"] not in NEW_SIGNS:
-                    raise ValueError(f"bonus_dialogue.json line {n}: teach must be a word or a NEW_SIGNS word")
+                if line["teach"] not in WORD_BY_KEY and line["teach"] not in TEACH_VIDEOS:
+                    raise ValueError(f"bonus_dialogue.json line {n}: teach must be a word or a TEACH_VIDEOS key")
                 out["teach"] = line["teach"]
         lines.append(out)
     if not any(line["who"] == "user" for line in lines):
@@ -634,7 +633,8 @@ class CameraView(QWidget):
             return "Pick a word, or sign in ASL", C["muted"]
         if not self.ready:
             return "Getting ready" + ("." * self.dots if MOTION else "…"), C["muted"]
-        info = WORD_BY_KEY[self.target]
+        info = WORD_BY_KEY.get(self.target) or {"label": BONUS_SIGNS[self.target]["en"],
+                                                    "ko": BONUS_SIGNS[self.target]["ko"]}
         if self.stage == "guide":
             return "Watch the answer video on the right", C["primary_deep"]
         if self.stage == "preparing":
@@ -1610,7 +1610,7 @@ class TeachCard(QWidget):
 
     def __init__(self, sign):
         super().__init__()
-        info = NEW_SIGNS.get(sign) or {"ko": WORD_BY_KEY[sign]["ko"], "en": WORD_BY_KEY[sign]["label"]}
+        info = TEACH_VIDEOS.get(sign) or {"ko": WORD_BY_KEY[sign]["ko"], "en": WORD_BY_KEY[sign]["label"]}
         lay = QVBoxLayout(self)
         lay.setContentsMargins(0, 0, 0, 0)
         lay.setSpacing(6)
@@ -1853,13 +1853,13 @@ class DialogueCoach(QFrame):
                   count=seconds)
 
     def show_ready_line(self, sign=None, step=1, steps=1):
-        """Your turn: sign the underlined grey word. A new word without a recogniser gets its own text."""
+        """Your turn: sign the underlined grey word. A bonus phrase (BONUS_SIGNS) gets its own text."""
         which = f"Word {step} of {steps}. " if steps > 1 else ""
-        if sign in NEW_SIGNS:
-            w = NEW_SIGNS[sign]
-            self._set(self._kicker("NEW WORD"), f"Sign “{w['ko']}”",
-                      f"{which}Copy the movement from the video above, then pause.",
-                      "No recogniser for this word yet: any clear movement counts.",
+        if sign in BONUS_SIGNS:
+            w = BONUS_SIGNS[sign]
+            self._set(self._kicker("NEW PHRASE"), f"Sign “{w['ko']}”",
+                      f"{which}Sign name and what in one go, then pause.",
+                      "The whole phrase must be recognised.",
                       badge=("star", C["almost"], C["almost_soft"]), buttons=("skip",))
             return
         self._set(self._kicker("YOUR TURN"), f"Sign “{sign_ko(sign)}”" if sign else "Sign your line",
@@ -2465,10 +2465,10 @@ class MainWindow(QWidget):
         self._bonus_part()
 
     def _bonus_part(self):
-        """Listen for the current part's sign (a NEW_SIGNS word: its stand-in, any movement counts)."""
+        """Listen for the current part's actual sign, including the combined name+what phrase."""
         b = self.bonus
         sign = b["script"]["lines"][b["i"]]["parts"][b["part"]]["sign"]
-        listen = NEW_SIGNS[sign]["stand_in"] if sign in NEW_SIGNS else sign
+        listen = sign
         b["misses"] = 0
         b["bubble"].set_done(b["part"])
         self.camera.target = listen
@@ -2533,8 +2533,8 @@ class MainWindow(QWidget):
 
     def _bonus_step(self, r):
         """Pipeline results on the bonus page. A part counts when its word is recognised (the form check is for
-        practice, so a form_mismatch of the right word is accepted here); a NEW_SIGNS word counts for any finished
-        movement except a preparation movement. Otherwise the same part is tried again."""
+        practice, so a form_mismatch of the right word is accepted here). Bonus signs also require a recognised
+        matching label; an arbitrary completed movement is never enough. Otherwise retry the same part."""
         ev, state = r["event"], r["state"]
         b = self.bonus
         self._set_stage(state)
@@ -2548,8 +2548,7 @@ class MainWindow(QWidget):
         if ev == "ksl_started":
             self.showing_result = False
             coach.show_ready_line(sign, b["part"] + 1, steps)
-        elif finished and ((sign in NEW_SIGNS and not background)
-                           or (ev in ("matched", "form_mismatch") and seen == sign)):
+        elif finished and (ev in ("matched", "form_mismatch") and pred.get("recognized") and seen == sign):
             self.showing_result = True
             self.engine.active = False             # nothing counts until the next part / line (form_mismatch
             done = b["part"] + 1                   # keeps the pipeline listening)
@@ -2575,7 +2574,7 @@ class MainWindow(QWidget):
                 coach.show_result("unknown", "Hmm, I couldn't tell",
                                   "Lower your hands and sign the word again.", hint, buttons=("skip",))
             else:
-                ko = WORD_BY_KEY.get(seen, {}).get("ko", "another word")
+                ko = sign_ko(seen) if seen in WORD_BY_KEY or seen in BONUS_SIGNS else "another word"
                 coach.show_result("try", "Not that word", f"That looked like “{ko}”. Try this word again.", hint,
                                   buttons=("skip",))
         if state == "preparing":

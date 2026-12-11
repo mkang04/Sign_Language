@@ -117,3 +117,10 @@ KSL 인식 불가·다른 단어는 KSL 단계에서 재시도합니다. 기존 
 ```
 
 이 폴더는 GUI에서 import하는 라이브러리입니다. 실행하면 화면이 뜨는 프로그램이 아닙니다. 기존 데모와 촬영 파일은 변경하지 않습니다.
+
+
+## 보너스: 이름 무엇 (SEN0337)
+
+보너스 대화는 `you` 다음 `what_name`을 받습니다. `start_ksl("what_name")`은 별도 `ksl_bonus` 인식기(기존 5개 + `what_name`)를 호출합니다. 기본 단어 학습과 ASL 모델의 0~4 ID는 유지하며 보너스 ID만 5입니다. 이름과 무엇을 이어서 수행하고 끝에서 멈추세요. 아무 동작이나 완료했다고 성공시키지 않습니다.
+
+원본 `data/keypoint/kr_what_name`의 정면 수어자 5명은 `output/keypoints/kr_what_name`으로 변환합니다. `data/morpheme/kr_what_name`의 원본 라벨에서 이름 시작부터 무엇 종료까지 전환 동작을 포함해 하나의 구간으로 읽습니다. 기존 임시 구간은 제거했습니다. 원본 구간 앞뒤 10개 거절 템플릿을 추가해 보너스에서는 총 60개를 사용합니다(기본 5단어는 기존 50개 유지). 적용 구간은 `output/check/bonus_what_name/range_notes.json`에 기록합니다.

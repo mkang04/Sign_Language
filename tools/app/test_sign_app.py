@@ -128,6 +128,17 @@ class HomeRecognitionTests(unittest.TestCase):
         self.assertIn('Did you sign “What” in ASL?', texts)
         popup.deleteLater()
 
+    def test_background_rejection_shows_retry_without_awarding_success(self):
+        self.win.select_word('hello')
+        self.win.on_step(self.result())
+        with patch.object(self.win.coach, 'show_result') as show:
+            self.win.on_step(self.result(event='unrecognized', state='ksl', matched=None,
+                                        prediction={'language': 'ksl', 'recognized': False,
+                                                    'reason': 'background_closer', 'label': 'hello'}))
+            self.assertIn('preparation movement', show.call_args.args[1])
+        self.assertEqual(self.win.reps, 0)
+        self.assertEqual(self.win.stage, 'ksl')
+
     def test_settings_pause_home_recognition_and_discard_inflight_results(self):
         observed = []
         def show_settings():
@@ -216,22 +227,24 @@ class BonusStageTests(unittest.TestCase):
         self.assertEqual(b['bubble'].part_texts(), [('안녕하세요', True)])             # black
         self.assertFalse(win.engine.active)                                            # nothing counts in between
         win._bonus_next(win.gen)
-        # system tip, then "당신의 이름은 무엇?": three signs, one by one; 이름 (no data yet) takes any movement
+        # Two recognised parts: you, then the continuous SEN0337 name+what phrase.
         bubble = b['bubble']
-        self.assertEqual([t for t, _ in bubble.part_texts()], ['당신의', '이름은', '무엇?'])
+        self.assertEqual([t for t, _ in bubble.part_texts()], ['당신의', '이름은 무엇?'])
         self.assertEqual(self.requested(win)[-1], ('start_ksl', (win.gen, 'you')))
         win.on_step(ksl(win, 'matched', 'you', state='success'))
-        self.assertEqual([d for _, d in bubble.part_texts()], [True, False, False])
+        self.assertEqual([d for _, d in bubble.part_texts()], [True, False])
         win._bonus_next_part(win.gen)
-        self.assertEqual(self.requested(win)[-1], ('start_ksl', (win.gen, ui.NEW_SIGNS['name']['stand_in'])))
-        bg = ksl(win, 'unrecognized', 'yes')
+        self.assertEqual(self.requested(win)[-1], ('start_ksl', (win.gen, 'what_name')))
+        bg = ksl(win, 'unrecognized', 'what_name')
         bg['prediction'] |= {'recognized': False, 'reason': 'background_closer'}
-        win.on_step(bg)                                                                # raising the hands only
-        self.assertEqual([d for _, d in bubble.part_texts()], [True, False, False])
-        win.on_step(ksl(win, 'unrecognized', 'yes'))                                   # any real movement
-        self.assertEqual([d for _, d in bubble.part_texts()], [True, True, False])
-        win._bonus_next_part(win.gen)
-        win.on_step(ksl(win, 'matched', 'what', state='success'))
+        win.on_step(bg)
+        self.assertEqual([d for _, d in bubble.part_texts()], [True, False])
+        win.on_step(ksl(win, 'unrecognized', 'yes'))  # arbitrary movement no longer counts
+        self.assertEqual([d for _, d in bubble.part_texts()], [True, False])
+        win.on_step(ksl(win, 'mismatched', 'what'))    # only the last word is not the full phrase
+        self.assertEqual([d for _, d in bubble.part_texts()], [True, False])
+        win.on_step(ksl(win, 'matched', 'what_name', state='success'))
+        self.assertEqual([d for _, d in bubble.part_texts()], [True, True])
         self.assertEqual(b['answered'], 2)
         win._bonus_next(win.gen)
         self.assertEqual(self.requested(win)[-1], ('start_ksl', (win.gen, 'no')))
