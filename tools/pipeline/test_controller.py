@@ -230,6 +230,21 @@ class PipelineTests(unittest.TestCase):
             self.assertIs(check.call_args.args[0], bonus)
             self.assertEqual(self.pipeline.process_keypoints(KP, now=7)['event'], 'matched')
 
+    def test_start_guide_skips_asl_and_uses_the_name_recognizer(self):
+        with self.assertRaises(ValueError):
+            self.pipeline.start_guide('apple')
+        result = self.pipeline.start_guide('name')                    # no ASL model for 이름: straight to the video
+        self.assertEqual((result['event'], result['state'], result['target']['id']), ('guide_requested', 'guide', 6))
+        self.assertEqual(c.BONUS_GUIDES['name']['video'], 'data/kr_temp/kr_name.mp4')
+        name = Mock()
+        self.pipeline._models["ksl_name"] = name
+        self.pipeline.skip_guide(now=1)
+        self.pipeline.tick(now=5)
+        self.pipeline._seg.push.return_value = {"frames": [KP] * 4, "fps": 10., "seconds": .3}
+        name.predict_keypoints.return_value = {"label": "name", "recognized": True, "ratio": 1.}
+        self.assertEqual(self.pipeline.process_keypoints(KP, now=6)["event"], "matched")
+        self.ksl.predict_keypoints.assert_not_called()
+
     def test_close_releases_extractor_once_and_forbids_reuse(self):
         extractor = self.pipeline._extractor = Mock()
         self.pipeline.close()

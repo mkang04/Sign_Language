@@ -20,5 +20,9 @@
   "you": {
     "description": "Refers to the person you are talking to.",
     "hands": "One hand"
+  },
+  "name": {
+    "description": "Asks for or tells a name, as in “What is your name?” Learnt in the bonus conversation.",
+    "hands": "One hand"
   }
 }

@@ -57,7 +57,11 @@ import evaluate_wrist as ew  # noqa: E402
 
 WORDS = ("hello", "no", "what", "yes", "you")           # 표현 ID 0..4 (models/en_v1/class_map.json과 같음)
 BONUS_WORDS = ("what_name",)
-KSL_WORDS = WORDS + BONUS_WORDS
+# Words learnt after the bonus stage. Their references are a part of another phrase's recordings:
+# word -> (phrase folder, index of the labelled morpheme in it, frames added on both sides of the label).
+# name = 이름, the first morpheme of 이름 무엇 (SEN0337); its labels are short (0.2-0.5 s), so 3 frames are added.
+PART_WORDS = {"name": ("what_name", 0, 3)}
+KSL_WORDS = WORDS + BONUS_WORDS + tuple(PART_WORDS)     # 표현 ID = 이 순서 (what_name 5, name 6)
 REF_ROOT = ROOT / "output" / "keypoints"
 EXAMPLE_ROOT = ROOT / "output" / "example_evaluate" / "keypoint"
 
@@ -290,9 +294,28 @@ def segment(record):
 
 
 # ---------------------------------------------------------------- recognizer
+def _part_templates(word):
+    """References of a PART_WORDS word: its labelled morpheme cut out of each phrase recording."""
+    phrase, index, pad = PART_WORDS[word]
+    paths = sorted((REF_ROOT / f"kr_{phrase}").glob("*.json"))
+    if not paths:
+        raise ValueError(f"Reference missing for {word}: kr_{phrase}; run tools/ksl/prepare_reference.py")
+    out = []
+    for path in paths:
+        record = ew.read_record(path)
+        bounds = ew.annotated_morpheme_range(record, index, pad)
+        out.append({"word": word, "name": path.stem, "phase": "sign", "range": list(bounds),
+                    "seq": sequence(record, bounds)})
+    return out
+
+
 def load_templates(words=WORDS, *, background=False):
     templates = []
     for word in words:
+        if word in PART_WORDS:
+            if not background:                 # the phrase's own backgrounds already cover before / after
+                templates += _part_templates(word)
+            continue
         paths = sorted((REF_ROOT / f"kr_{word}").glob("*.json"))
         if word in BONUS_WORDS and not paths:
             raise ValueError(f"Bonus reference missing: kr_{word}; run tools/ksl/prepare_reference.py")

@@ -13,7 +13,10 @@ import time
 ROOT = Path(__file__).resolve().parents[2]
 GUIDES = Path(__file__).with_name("sign_guides.json")
 WORDS = ("hello", "no", "what", "yes", "you")
-BONUS_GUIDES = {"what_name": {"id": 5, "korean": "이름 무엇", "video": None}}
+# Words outside the five shared ones (no ASL model, no form check): what_name = the bonus phrase 이름 무엇,
+# name = 이름, a word learnt after finishing the bonus stage (its own recogniser, see _ksl_model).
+BONUS_GUIDES = {"what_name": {"id": 5, "korean": "이름 무엇", "video": None},
+                "name": {"id": 6, "korean": "이름", "video": "data/kr_temp/kr_name.mp4"}}
 
 
 def _segmenter():
@@ -80,13 +83,16 @@ class SignPipeline:
                 from tools.asl.infer import Recognizer
                 self._models[name] = Recognizer()
             else:
-                from tools.ksl.recognize_dtw import DTWRecognizer, KSL_WORDS
-                self._models[name] = DTWRecognizer(words=KSL_WORDS) if name == "ksl_bonus" else DTWRecognizer()
+                from tools.ksl.recognize_dtw import DTWRecognizer, WORDS as KSL5
+                extra = {"ksl_bonus": ("what_name",), "ksl_name": ("name",)}.get(name, ())
+                self._models[name] = DTWRecognizer(words=KSL5 + extra) if extra else DTWRecognizer()
         return self._models[name]
 
     def _ksl_model(self):
-        bonus = self.target is not None and self.target["label"] in BONUS_GUIDES
-        return self._model("ksl_bonus" if bonus else "ksl")
+        """The five words + the target when it is one of BONUS_GUIDES (each extra word gets its own recogniser,
+        so 이름 alone never competes with the 이름 무엇 phrase)."""
+        label = self.target["label"] if self.target is not None else None
+        return self._model({"what_name": "ksl_bonus", "name": "ksl_name"}.get(label, "ksl"))
 
     def reset(self):
         """‘처음으로/다음 단어’. 모델은 재사용하고 동작 버퍼는 버립니다."""
@@ -114,6 +120,16 @@ class SignPipeline:
             raise ValueError(f"알 수 없는 단어입니다: {word}")
         self.target = {"id": self.guides[word]["id"], "label": word, "korean": self.guides[word]["korean"]}
         return self._prepare(now)
+
+    def start_guide(self, word):
+        """ASL 없이 안내 영상부터: word를 목표로 guide 단계를 시작합니다 (ASL 모델이 없는 단어, 예: 이름).
+        어느 상태에서든 부를 수 있고, 이후 흐름(guide_finished / skip_guide -> 준비 -> KSL)은 ASL 인식 뒤와 같습니다."""
+        self._check_open()
+        if word not in self.guides:
+            raise ValueError(f"알 수 없는 단어입니다: {word}")
+        self.target = {"id": self.guides[word]["id"], "label": word, "korean": self.guides[word]["korean"]}
+        self.prediction, self.matched, self.feedback = None, None, None
+        return self._to_guide()
 
     def _to_guide(self):
         self.state = "guide"

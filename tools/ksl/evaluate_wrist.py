@@ -394,6 +394,23 @@ def captured_attempt_range(attempt, reference_path, video_path=None):
     return tuple(bounds)
 
 
+def annotated_morpheme_range(reference, index, pad=0):
+    """Inclusive frame range of one labelled morpheme (data/morpheme, item `index`), widened by `pad` frames on both
+    sides (clipped to the clip). Used for a word cut out of a phrase recording, e.g. 이름 from 이름 무엇."""
+    source = Path(reference.get("source", ""))
+    annotation = ROOT / "data/morpheme" / Path(*source.parts[2:]).with_name(f"{source.name}_morpheme.json")
+    if source.parts[:2] != ("data", "keypoint") or not annotation.is_file():
+        raise ValueError(f"No morpheme labels for {source}")
+    label = json.loads(annotation.read_text(encoding="utf-8-sig"))
+    item, duration = label["data"][index], label["metaData"]["duration"]
+    first = min(frame["frame"] for frame in reference["frames"])
+    last = max(frame["frame"] for frame in reference["frames"])
+    fps = reference.get("fps") or (last + 1) / duration
+    bounds = (max(first, math.floor(item["start"] * fps) - pad), min(last, math.ceil(item["end"] * fps) + pad))
+    frames_in_range(reference, bounds)
+    return bounds
+
+
 def annotated_reference_range(reference, *, use_overrides=True):
     """Read source timing and optionally apply the project's reviewed inclusive frame range."""
     source = Path(reference.get("source", ""))

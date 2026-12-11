@@ -57,6 +57,7 @@ class Engine(QThread):
         self.guides_path = guides_path
         self.pipe = None
         self.pipe_error = None
+        self.bonus_error = None        # the bonus recogniser (what_name references) could not be loaded
         self._pipe_done = threading.Event()
         self.gen = 0
 
@@ -64,7 +65,8 @@ class Engine(QThread):
     def request(self, cmd, value=None):
         """cmd: "camera" (index or URL), "rescan", "unmirror" (bool),
         "reset" (gen), "skip_guide" (gen), "guide_finished" (gen), "replay_guide" (gen: same word, watch again),
-        "start_ksl" ((gen, word): straight to the countdown and KSL for word; the bonus dialogue)."""
+        "start_ksl" ((gen, word): straight to the countdown and KSL for word; the bonus dialogue),
+        "start_guide" ((gen, word): straight to the answer video for word, no ASL step; the word 이름)."""
         self._cmds.put((cmd, value))
 
     def stop(self):
@@ -80,6 +82,12 @@ class Engine(QThread):
             pipe = SignPipeline(line_ratio=LINE_RATIO, form_check=True, **({"guides_path": self.guides_path} if self.guides_path else {}))
             for name in ("asl", "ksl"):
                 pipe._model(name)      # no public preload yet; same loader the pipeline uses on first use
+            try:                       # recognisers of the bonus phrase and of 이름: only those steps need them
+                pipe._model("ksl_bonus")
+                pipe._model("ksl_name")
+            except (Exception, SystemExit) as exc:
+                self.bonus_error = f"{type(exc).__name__}: {exc}".splitlines()[0]
+                print("bonus recogniser not loaded:", self.bonus_error)
             self.pipe = pipe
         except Exception as exc:       # missing models/en_v1, data/morpheme, torch, ...: shown in the UI
             import traceback
@@ -132,12 +140,14 @@ class Engine(QThread):
             self.seg = Segmenter(line_frac=LINE_RATIO)
             return self._call(self.pipe.reset)
         word = None
-        if cmd == "start_ksl":
+        if cmd in ("start_ksl", "start_guide"):
             gen, word = gen
         if gen != self.gen:
             return None                          # stale: the user started over
         if cmd == "start_ksl":
             result = self._call(self.pipe.start_ksl, word, now=time.monotonic())
+        elif cmd == "start_guide":
+            result = self._call(self.pipe.start_guide, word)
         elif cmd == "replay_guide":
             if self.pipe.state not in ("ksl", "success"):
                 return None
@@ -190,7 +200,7 @@ class Engine(QThread):
                         grab.unmirror = bool(value)
                         settings[camera_key(src, cams)] = {"unmirror": grab.unmirror}
                         save_cam_settings(settings)
-                    elif cmd in ("reset", "skip_guide", "guide_finished", "replay_guide", "start_ksl"):
+                    elif cmd in ("reset", "skip_guide", "guide_finished", "replay_guide", "start_ksl", "start_guide"):
                         self._step(self._pipe_command(cmd, value))
                 if grab is None:                 # no camera: keep the countdown going
                     if self._ready():
