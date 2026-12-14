@@ -233,6 +233,9 @@ class SignPipeline:
             self.feedback = check(model, record, self.target["label"])
         if not accepted:
             self.matched = None
+            if str(raw.get('reason') or '').startswith('phrase_order_'):
+                self.message = '이름을 먼저 하고, 그다음 무엇을 이어서 해 주세요. 동작 순서를 확인하지 못했어요.'
+                return self._snapshot('unrecognized')
             if raw.get("reason") == "background_closer":
                 # 준비 동작으로 보여도, 양손 수어를 한 손으로 했다면 그것부터 알려 줍니다 (한 손 동작은 손 올리기와 비슷).
                 both = [i for i in (self.feedback or {}).get("issues", []) if i["code"] == "both_hands"]
