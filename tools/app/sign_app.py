@@ -2722,6 +2722,10 @@ class MainWindow(QWidget):
                 hints = fix_hints(r.get("feedback"))
                 title, detail = hints[0] if hints else ("Check your hand position", "Keep your wrist in the chest area and try again.")
                 coach.show_result("try", title, detail, hint, buttons=("skip",))
+            elif ev == "unrecognized" and str(pred.get('reason') or '').startswith('phrase_order_'):
+                coach.show_result('try', 'Name first, then what',
+                                  'Sign name first, then what. Both parts must be clear and in this order.',
+                                  hint, buttons=('skip',))
             elif ev == "unrecognized":
                 coach.show_result("unknown", "Hmm, I couldn't tell",
                                   "Lower your hands and sign the word again.", hint, buttons=("skip",))

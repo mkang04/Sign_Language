@@ -6,7 +6,7 @@ import numpy as np
 
 from tools.ksl.augment_keypoints import augment
 from tools.ksl import recognize_dtw as rd
-from tools.ksl.run_augmentation_experiments import cases
+from tools.ksl.run_augmentation_experiments import cases, mask_metrics
 
 
 def record():
@@ -23,6 +23,13 @@ def record():
 
 
 class AugmentationTests(unittest.TestCase):
+    def test_no_mask_diagnostic_requires_both_hands(self):
+        original = record()
+        result = mask_metrics(original, 'no')
+        self.assertEqual(set(result['내부프레임']), {'left', 'right'})
+        self.assertEqual(result['내부프레임']['left'], 0)
+        self.assertFalse(result['통과'])
+
     def test_no_mutation_reproducible_noise_and_dropout(self):
         original = record()
         snapshot = json.dumps(original)

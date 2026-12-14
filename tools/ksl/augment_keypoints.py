@@ -41,6 +41,8 @@ def augment(original, kind, value, seed, *, hands=('right',), fingers=(5,),
             word=None, full_record=None):
     if kind not in ('속도', '검출', '전체', '높이', '손모양', '구간'):
         raise ValueError(f'Unknown augmentation: {kind}')
+    if kind == '손모양' and abs(value) > 20:
+        raise ValueError('20도를 넘는 손가락 변형은 비현실적 자세 위험으로 생성·평가에서 제외합니다.')
     if not math.isfinite(value) or not hands or set(hands) - {'left', 'right'} or set(fingers) - {1,5,9,13,17}:
         raise ValueError('Invalid augmentation parameters')
     if action not in ('앞제거', '뒤제거', '역순', '이름만'):

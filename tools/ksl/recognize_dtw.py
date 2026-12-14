@@ -434,6 +434,7 @@ class DTWRecognizer:
         self.background_templates = background_templates
         self.max_ratio, self.min_margin = max_ratio, min_margin
         self.weights_file = weights_file
+        self._phrase_order = None
         self.weights = (load_weights(weights_file) if weights is None
                         else {w: {**DEFAULT_WEIGHTS, **v} for w, v in weights.items()})
         self.spread = {}                                 # 단어별 기준 거리: 정답끼리 DTW 거리의 중앙값
@@ -494,7 +495,7 @@ class DTWRecognizer:
                 background_nearest = {"name": template["name"], "phase": template["phase"],
                                       "range": template["range"]}
         background_closer = background_nearest is not None and background_distance <= d1
-        return {"id": KSL_WORDS.index(best), "label": best, "distance": round(d1, 4), "ratio": round(ratio, 3),
+        result = {"id": KSL_WORDS.index(best), "label": best, "distance": round(d1, 4), "ratio": round(ratio, 3),
                 "margin": round(margin, 4),
                 "recognized": bool(ratio <= self.max_ratio and margin >= self.min_margin and not background_closer),
                 "reason": "background_closer" if background_closer else None,
@@ -502,6 +503,17 @@ class DTWRecognizer:
                 "background_nearest": background_nearest,
                 "distances": {w: round(nearest[w][0], 4) for w in ranked},
                 "nearest": {w: nearest[w][1] for w in ranked}}
+        if best == 'what_name':
+            if self._phrase_order is None:
+                from phrase_order import PhraseOrder
+                self._phrase_order = PhraseOrder(self.templates,sys.modules[__name__])
+            order = self._phrase_order.check(seq,self.weights[best],exclude)
+            result['order'] = order
+            if not order['passed']:
+                result['recognized'] = False
+                if result['reason'] is None:
+                    result['reason'] = order['reason']
+        return result
 
     def predict_keypoints(self, record, trimmed=False, exclude=None):
         bounds = None if trimmed else segment(record)

@@ -206,7 +206,8 @@ class BonusVocabularyTests(unittest.TestCase):
         result = rec.predict_sequence(templates[2]["seq"])
         self.assertEqual(result["label"], "what_name")
         self.assertEqual(result["id"], 5)
-        self.assertTrue(result["recognized"])
+        self.assertFalse(result["recognized"])  # No morpheme-labelled references: fail closed.
+        self.assertEqual(result['reason'],'phrase_order_unavailable')
         with self.assertRaises(ValueError):
             R.DTWRecognizer(templates, words=("unknown",), weights_file=None)
 
