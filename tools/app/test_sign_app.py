@@ -247,6 +247,36 @@ class BonusStageTests(unittest.TestCase):
         settings.toggle_admin()                                                        # off again: locked
         self.assertFalse(win.bonus_unlocked() or win.bonus_btn.unlocked)
 
+    def test_admin_skip_recognition_counts_the_current_step(self):
+        win = self.make_window([])
+        win.select_word('hello')
+        win.skip_recognition()                                                         # not admin: nothing
+        self.assertNotIn(('start_guide', (win.gen, 'hello')), [c.args for c in win.engine.request.call_args_list])
+        self.assertFalse(win.admin_skip_btn.isVisibleTo(win))
+        win.set_admin(True)
+        self.assertTrue(win.admin_skip_btn.isVisibleTo(win))
+        win.skip_recognition()                                                         # ASL step -> the word page
+        self.assertEqual(win.engine.request.call_args.args, ('start_guide', (win.gen, 'hello')))
+        win.on_step(ksl(win, 'guide_requested', 'hello', state='guide', guide={'path': None, 'available': False}))
+        self.assertTrue(win.on_word_page())
+        win.on_step(ksl(win, 'prepare_started', 'hello', state='preparing', remaining_seconds=2))
+        win.skip_recognition()                                                         # countdown -> a correct try
+        self.assertEqual((win.reps, win.stage, win.stats['correct']), (1, 'success', 1))
+        self.assertFalse(win.engine.active)                                            # a late real result can't count
+        win.skip_recognition()                                                         # nothing to skip until next round
+        self.assertEqual(win.reps, 1)
+        win._next_round(win.gen)
+        self.assertTrue(win.engine.active)
+        self.assertEqual(win.engine.request.call_args.args, ('start_guide', (win.gen, 'hello')))
+        win.go_home()
+        self.start(win)                                                                # bonus: the part is done
+        win.on_step(ksl(win, 'ksl_started', 'hello'))
+        win.skip_recognition()
+        self.assertEqual(win.bonus['bubble'].part_texts(), [('안녕하세요', True)])
+        self.assertEqual(win.bonus['answered'], 1)
+        win.set_admin(False)
+        self.assertFalse(win.admin_skip_btn.isVisibleTo(win))
+
     def test_finishing_the_last_word_unlocks_and_saves(self):
         win = self.make_window(['hello', 'no', 'what', 'yes'])
         win.select_word('you')
