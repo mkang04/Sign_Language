@@ -355,8 +355,8 @@ class BonusStageTests(unittest.TestCase):
         texts = ' '.join(line['ko'] + line['en'] for line in script['lines'])
         self.assertNotIn('{', texts)
         self.assertIn('그럼, Mihyun이야?', texts)
-        self.assertIn('Is your name 이재명?', texts)
-        same = ' '.join(l['ko'] for l in ui.load_bonus_script('이재명')['lines'])
+        self.assertIn('Is your name John Doe?', texts)
+        same = ' '.join(l['ko'] for l in ui.load_bonus_script('John Doe')['lines'])
         self.assertIn('네 이름은 Mina야?', same)                 # the "is your name ...?" line never uses the real name
         self.assertEqual([ui.with_iya(n) for n in ('민수', '지아', 'Mina', 'Tom')], ['민수야', '지아야', 'Mina야', 'Tom이야'])
         self.assertEqual(ui.with_iya('미현'), '미현이야')
