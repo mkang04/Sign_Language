@@ -127,6 +127,32 @@ KSL 인식 불가·다른 단어는 KSL 단계에서 재시도합니다. 기존 
 
 `what_name`도 `form_check=True`일 때 가슴 마스크를 포함한 자세 검사를 실행합니다. 보너스 GUI는 이 문구의 `form_mismatch`를 통과시키지 않고 안내 후 재시도를 받습니다. 기본 단어의 보너스 진행 규칙은 유지됩니다. 위의 자세 검사 생략 설명은 기본 단어에만 해당합니다. 이름 단독 인식은 별도 템플릿과 목표 연결이 필요하며, 문구 템플릿을 그대로 이름 단독에 사용하지 않습니다.
 
-원본 `data/keypoint/kr_what_name`의 정면 수어자 5명은 `output/keypoints/kr_what_name`으로 변환합니다. `data/morpheme/kr_what_name`의 원본 라벨에서 이름 시작부터 무엇 종료까지 전환 동작을 포함해 하나의 구간으로 읽습니다. 기존 임시 구간은 제거했습니다. 원본 구간 앞뒤 10개 거절 템플릿을 추가해 보너스에서는 총 60개를 사용합니다(기본 5단어는 기존 50개 유지). 적용 구간은 `output/check/bonus_what_name/range_notes.json`에 기록합니다.
+원본 `data/keypoint/kr_what_name`의 정면 수어자 5명은 `output/keypoints/kr_what_name`으로 변환합니다. `data/morpheme/kr_what_name`의 원본 라벨에서 이름 시작부터 무엇 종료까지 전환 동작을 포함해 하나의 구간으로 읽습니다. 기존 임시 구간은 제거했습니다. 이름 무엇의 앞뒤 10개 거절 템플릿을 사용합니다. 맞다 REAL05의 품질 제외를 반영하면 기본 5단어 거절 기준은 48개, 보너스는 총 58개입니다. 적용 구간은 `output/check/bonus_what_name/range_notes.json`에 기록합니다.
 
 골격 확인 후 REAL05 정면 morpheme의 이름 종료를 1.600초(f48)로 수정했습니다. 문구 전체 구간은 40~82로 유지됩니다. REAL02는 `evaluation_ranges.json`에서 종료를 f70으로 조정해 49~70을 사용합니다. 거절 템플릿은 기존 원본 구간 밖에서만 추출하므로 REAL02의 f71~89를 무동작으로 취급하지 않습니다.
+
+### 이름 → 무엇 순서 조건
+
+`what_name`은 전체 DTW 인식 조건 외에 `tools/ksl/phrase_order.py`의 순서 조건도 통과해야 합니다. morpheme의 이름/무엇 구간을 검토된 전체 범위와 교차해 각각 기준으로 사용합니다(REAL05 이름 종료 f48, REAL02 무엇 종료 f70). 이름 단독의 기존 학습 구간 설정은 변경하지 않습니다.
+
+입력의 앞/뒤 구간과 최대 6/32 샘플의 전환 구간을 탐색합니다. 각 동작은 최소 4/32 샘플이 필요하며 부분별 거리비율 2.5 이하, 각 부분의 반대 동작 대비 우위 5% 이상, 전체 정순 비용이 역순 비용보다 30% 이상 낮아야 합니다. 이는 현재 기준 자료에서 검증한 임시 조건이며 별도 촬영 검증이 더 필요합니다. 제외한 수어자는 부분 기준과 거리 척도 계산에서도 제외합니다.
+
+반대 순서·불확실·부분 기준 부재는 `recognized=False`, `reason=phrase_order_reverse/uncertain/unavailable`로 반환합니다. `prediction.order`에 부분 거리, 순서 비교, 분할 위치가 담깁니다. 이 조건은 자세 검사 옵션과 무관하게 문구 인식 자체에 적용되고, 보너스는 순서 오류 시 이름 먼저·무엇 다음 안내 후 재시도합니다.
+
+증강 일괄 실행은 `python tools/ksl/run_augmentation_experiments.py --output output/check/augmentation_order_review`입니다. 20도 초과 손가락 회전은 생성·통계에서 제외하되 기존 사례 번호 자리는 유지합니다. 더 작은 회전도 생체적으로 가능한 자세가 보장되지는 않습니다. 사람이 볼 전체 번호는 출력 폴더의 `review_numbers.md`, 확인 화면은 `tools/ksl/review_augmentation_results.ipynb`입니다.
+
+### 안녕하세요 필수 훑기 조건
+
+`hello` 후보는 기존 DTW 조건 외에 `hello_sweep.py`의 필수 동작 검사도 통과해야 합니다. 오른손 검지 끝을 왼팔꿈치→왼손목 축에 투영해, 축 방향 -0.25~1.60, 수직 거리 0.55 전완 길이 이내에서 손목 방향으로 0.30 전완 길이 이상 이동하는 관측이 2개 이상 필요합니다. 시간 길이나 원본 프레임 번호는 사용하지 않습니다. 이 값은 현재 자료를 위한 임시 조건이며, 2D 근접이 실제 접촉을 증명하지는 않습니다.
+
+검출 부족·정지 접촉·반대 방향은 `recognized=False`, `reason=hello_sweep_missing`입니다. `prediction.required_motion`에 측정값이 담깁니다. 공통 KSL 인식기에 적용되므로 앱도 재시작하면 반영됩니다. 재검증: `python tools/ksl/check_hello_sweep.py`; 다른 단어는 이전 결과를 보존하고 안녕하세요 전체만 재평가합니다.
+
+### 정답 품질 제외 목록
+
+`recognize_dtw.EXCLUDED_REFERENCES`에서 `yes / NIA_SL_WORD1174_REAL05_F`를 제외합니다. 원본 2D 엄지 좌표의 급격한 이동과 3D 마디 길이 불일치를 확인한 뒤 내린 결정입니다. 이 영상은 정답과 준비·마무리 거절 은행에서 모두 제외하지만 원본 데이터·morpheme·검토 영상은 보존합니다. 다른 단어의 REAL05는 제외하지 않습니다. 모델을 이미 로딩한 앱은 재시작해야 반영됩니다. 기존 실험 결과는 수정 전 기록이므로 새 기준의 결과와 구분해야 합니다.
+
+### 손 관절 약한 보정 시험
+
+`python tools/ksl/trial_joint_stabilization.py`는 `output/check/joint_stabilization/`에 보정 사본, 전후 비교 MP4, 인식 비교를 저장합니다. `stabilize_joints.stabilize(record)`는 양손 21점의 순간적인 튐을 약하게 줄이는 오프라인 함수입니다. 몸·얼굴·누락 점·시작과 끝점은 유지하며, 프레임 사이 손 전체 이동을 제외한 잔차가 손 크기의 8% 이상일 때 잔차의 25%만 보정합니다(최대 손 크기의 6%). 반복 적용하지 마세요.
+
+확인 노트북 마지막의 ‘손 관절 약한 보정 비교’ 셀에서도 켜 볼 수 있습니다. 이는 시각화와 실험용으로, 실제 앱·ASL 추출·원본 JSON·등록된 정답은 변경하지 않습니다. 보정 기준과 시도 양쪽에 같은 처리를 적용해 인식 부작용을 비교하고, 새로운 실촬영 검증 후 앱 연결 여부를 판단합니다.

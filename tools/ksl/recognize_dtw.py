@@ -70,6 +70,8 @@ REF_ROOT = ROOT / "output" / "keypoints"
 # two-handed one (answer video). The NIA recordings still give the before / after background templates.
 OWN_REF_ROOT = Path(__file__).resolve().parent / "references"
 OWN_ONLY_WORDS = ("no",)
+# Raw files remain for inspection; exclude this unreliable take from sign AND background banks.
+EXCLUDED_REFERENCES = frozenset({('yes', 'NIA_SL_WORD1174_REAL05_F')})
 EXAMPLE_ROOT = ROOT / "output" / "example_evaluate" / "keypoint"
 
 L = 32              # 다시 뽑는 프레임 수
@@ -188,6 +190,8 @@ def sequence(record, bounds=None):
                 continue
             seq[name] = _resample(_interp(rows, MAX_GAP))
         out[hand] = seq
+    from hello_sweep import check_frames
+    out['hello_sweep'] = check_frames(frames, ew.pose_point)
     return out
 
 
@@ -394,6 +398,8 @@ def load_templates(words=WORDS, *, background=False):
         if word in BONUS_WORDS and not paths:
             raise ValueError(f"Bonus reference missing: kr_{word}; run tools/ksl/prepare_reference.py")
         for path in paths:
+            if (word,path.stem) in EXCLUDED_REFERENCES:
+                continue
             record = ew.read_record(path)
             bounds = ew.annotated_reference_range(record, use_overrides=not background)
             if bounds is None and background and word in BONUS_WORDS:
@@ -503,6 +509,13 @@ class DTWRecognizer:
                 "background_nearest": background_nearest,
                 "distances": {w: round(nearest[w][0], 4) for w in ranked},
                 "nearest": {w: nearest[w][1] for w in ranked}}
+        if best == 'hello':
+            sweep = seq.get('hello_sweep', {'passed': False, 'reason': 'hello_sweep_unavailable'})
+            result['required_motion'] = sweep
+            if not sweep['passed']:
+                result['recognized'] = False
+                if result['reason'] is None:
+                    result['reason'] = sweep['reason']
         if best == 'what_name':
             if self._phrase_order is None:
                 from phrase_order import PhraseOrder

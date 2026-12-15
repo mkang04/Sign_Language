@@ -6,7 +6,7 @@ import numpy as np
 
 from tools.ksl.augment_keypoints import augment
 from tools.ksl import recognize_dtw as rd
-from tools.ksl.run_augmentation_experiments import cases, mask_metrics
+from tools.ksl.run_augmentation_experiments import cases, mask_metrics, summarize, review_numbers
 
 
 def record():
@@ -52,7 +52,7 @@ class AugmentationTests(unittest.TestCase):
     def test_arm_and_finger_bone_lengths_and_pivots(self):
         original = record()
         for kind in ('높이', '손모양'):
-            altered = augment(original, kind, 30, 0)
+            altered = augment(original, kind, 15, 0)
             for f, g in zip(original['frames'], altered['frames']):
                 for i, j in rd.ew.HAND_EDGES:
                     self.assertAlmostEqual(math.dist(f['right_hand'][i], f['right_hand'][j]),
@@ -77,6 +77,27 @@ class AugmentationTests(unittest.TestCase):
         self.assertEqual(cases('what_name',42),cases('what_name',42))
         for word in ('hello','no','yes','you','what','name'):
             self.assertFalse(any(c['options'].get('action') in ('이름만','무엇만') for c in cases(word,42)))
+
+    def test_extreme_fingers_are_excluded_without_changing_case_numbers(self):
+        suite=cases('what_name',42)
+        self.assertEqual(len(suite),37)
+        for spec in suite:
+            if spec['kind']=='손모양' and abs(spec['value'])>20:
+                self.assertTrue(spec['excluded'])
+        with self.assertRaises(ValueError):
+            augment(record(),'손모양',60,0)
+
+    def test_quality_excluded_source_is_not_counted_as_a_failed_original(self):
+        report={'설정':{'words':['yes']},'원본':[
+            {'단어':'yes','최종통과':True},
+            {'단어':'yes','excluded':True,'최종통과':None}],
+            '사례':[{'단어':'yes','kind':'속도','value':.5,'excluded':True,
+                     'exclusion_kind':'reference_quality'}],'오류':[]}
+        text=summarize(report)
+        self.assertIn('|맞다|1/1|',text)
+        self.assertIn('실제 평가 0건',text)
+        groups,_=review_numbers(report)
+        self.assertFalse(any(groups.values()))
 
 
 if __name__ == '__main__':
