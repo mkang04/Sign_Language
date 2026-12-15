@@ -17,6 +17,8 @@ def load_case(report, index):
     if type(index) is not int or not 0 <= index < len(report['사례']):
         raise ValueError('결과 목록에 있는 사례 번호를 선택하세요.')
     row = report['사례'][index]
+    if row.get('excluded'):
+        raise ValueError('생성·평가에서 제외된 번호입니다: '+row.get('제외이유','품질 제외'))
     original, full, path, bounds = load_reference(row['단어'], row['수어자'])
     expected = report['설정']['원본해시'][str(path.relative_to(ROOT))]
     if hashlib.sha256(path.read_bytes()).hexdigest() != expected or list(bounds) != row['평가구간']:
@@ -30,7 +32,7 @@ def load_case(report, index):
     return original, changed, row
 
 
-def animation(original, changed, word, speed=.5, zoom='상체'):
+def animation(original, changed, word, speed=.5, zoom='상체', labels=('원본','증강')):
     """Return GIF HTML; same coordinate mapping and real source FPS on both sides."""
     if not .1 <= speed <= 2 or zoom not in ('상체', '오른손', '왼손'):
         raise ValueError('배속은 0.1~2, 확대는 상체/오른손/왼손 중 선택하세요.')
@@ -51,7 +53,7 @@ def animation(original, changed, word, speed=.5, zoom='상체'):
     frames=[]
     for i in range(max(len(original['frames']),len(changed['frames']))):
         tiles=[]
-        for rec,title,(band,face) in zip((original,changed),('원본','증강'),masks):
+        for rec,title,(band,face) in zip((original,changed),labels,masks):
             frame=rec['frames'][min(i,len(rec['frames'])-1)]
             img=rv.draw_scene(frame,(480,480),box,parts=parts)
             if band:

@@ -192,6 +192,29 @@ class RecognizerTests(unittest.TestCase):
             self.assertEqual([t['phase'] for t in bank], ['before', 'after'])
 
 
+class ReferenceExclusionTests(unittest.TestCase):
+    def test_only_yes_real05_is_excluded_from_sign_and_background_banks(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root=Path(directory)
+            paths=[root/'kr_yes/NIA_SL_WORD1174_REAL05_F.json',
+                   root/'kr_yes/demo_REAL01_F.json',root/'kr_hello/NIA_SL_SEN0354_REAL05_F.json']
+            for path in paths:
+                path.parent.mkdir(parents=True,exist_ok=True)
+                path.write_text('{}',encoding='utf-8')
+            source=record(line((0,.5),(0,-.8),30))
+            with patch.object(R,'REF_ROOT',root), patch.object(R,'_own_templates',return_value=[]), \
+                    patch.object(R.ew,'read_record',return_value=source) as read, \
+                    patch.object(R.ew,'annotated_reference_range',return_value=(8,20)):
+                for background,expected_count in ((False,2),(True,4)):
+                    read.reset_mock()
+                    bank=R.load_templates(('yes','hello'),background=background)
+                    self.assertEqual(len(bank),expected_count)
+                    self.assertNotIn(paths[0].stem,{t['name'] for t in bank})
+                    self.assertIn(paths[2].stem,{t['name'] for t in bank})
+                    self.assertEqual(read.call_count,2)
+            self.assertTrue(paths[0].is_file())
+
+
 class BonusVocabularyTests(unittest.TestCase):
     def test_bonus_id_and_vocabulary_are_separate_from_basic_five(self):
         self.assertEqual(len(R.WORDS), 5)

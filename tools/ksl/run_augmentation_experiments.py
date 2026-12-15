@@ -85,7 +85,8 @@ def assess(model, record, word):
             '자세통과': feedback['passed'] if feedback is not None else None,
             '자세이유': feedback['issues'] if feedback else [],
             '거리비율': prediction.get('ratio'), '단어간격': prediction.get('margin'),
-            '거절이유': prediction.get('reason'), '순서검사':prediction.get('order'), '마스크': mask_metrics(record, word)}
+            '거절이유': prediction.get('reason'), '순서검사':prediction.get('order'),
+            '필수동작검사':prediction.get('required_motion'), '마스크': mask_metrics(record, word)}
 
 
 def transform(record, full, word, spec):
@@ -111,9 +112,18 @@ def summarize(report):
              '실시간 동작 구간 검출/GUI는 제외한, 검토된 구간의 오프라인 인식·자세 결과입니다.', '',
              '## 원본 최종 통과', '', '|단어|원본 통과|', '|---|---:|']
     for word in report['설정']['words']:
-        group = [b for b in report['원본'] if b['단어'] == word]
+        group = [b for b in report['원본'] if b['단어'] == word and not b.get('excluded')]
         lines.append(f"|{NAMES[word]}|{sum(b['최종통과'] for b in group)}/{len(group)}|")
     lines += ['', '**아니의 자료 차이:** 현재 앱은 별도 촬영한 양손 아니만 정답으로 사용합니다. 이 시험의 NIA REAL01~05는 한손 아니여서, 양손 기준의 정상 유지 시험으로 해석할 수 없습니다. 해당 원본의 거절은 증강 오류와 구분해야 합니다.']
+    if 'what_name' in report['설정']['words']:
+        normal=[b for b in report['원본'] if b['단어']=='what_name' and not b.get('excluded')]
+        lines += ['', '## 이름 무엇 순서 검증', '',
+                  f"정상 원본 최종 통과: {sum(b['최종통과'] for b in normal)}/{len(normal)}.", '',
+                  '|입력|목표 문구로 승인|', '|---|---:|']
+        for action in ('역순','이름만','무엇만'):
+            group=[r for r in rows if r['단어']=='what_name' and r['options'].get('action')==action]
+            lines.append(f"|{action}|{sum(r['최종통과'] for r in group)}/{len(group)}|")
+        lines += ['', '순서는 각 단어의 검토된 구간으로 비교합니다. 별도 촬영한 자연스러운 반대 순서까지 검증한 것은 아닙니다.']
     lines += ['', '## 목적별 결과', '',
               '유지율은 원본이 통과한 단어·수어자에서만 계산했습니다. 원본 실패 사례도 상세 JSON에 포함합니다.',
               '거절 탐색의 승인은 오승인 후보이며, 변형이 의미를 바꿨는지는 사람이 확인해야 합니다.', '',
@@ -144,7 +154,9 @@ def summarize(report):
     lines += ['', '## 실행 중 오류', '', f"오류 {len(report['오류'])}건. 상세 JSON의 오류 목록을 확인하세요.", '',
               '이 실험은 합격 임계값을 자동 변경하거나 증강본을 정답 템플릿에 추가하지 않습니다.',
               '작은 잡음도 실제 촬영 오류와 같다고 단정할 수 없고, 손가락 회전·구간 삭제도 모두 오답이라는 라벨은 없습니다.',
-              f"손가락 20도 초과 변형 {sum(r.get('excluded',False) for r in report['사례'])}건은 생성·평가에서 제외했습니다. 번호는 이전 실험과 동일합니다.",
+              f"손가락 20도 초과 변형 {sum(r.get('excluded',False) and r['kind']=='손모양' and abs(r['value'])>20 for r in report['사례'])}건은 생성·평가에서 제외했습니다.",
+              f"품질 제외 원본에서 파생되는 {sum(r.get('exclusion_kind')=='reference_quality' for r in report['사례'])}건도 생성·평가에서 제외했습니다(위 손가락 제외와 중복 가능). 번호는 이전 전체 실험과 동일합니다.",
+              f"전체 {len(report['사례'])}개 번호 중 실제 평가 {len(rows)}건입니다.",
               '20도 이하도 가능한 자세가 보장되지는 않으므로 수동 검토용입니다.',
               '검토 번호 전체와 항목별 설명은 review_numbers.md 및 review_numbers.json을 확인하세요.']
     return '\n'.join(lines) + '\n'
@@ -194,7 +206,8 @@ def main():
     background_bank = rd.load_templates(rd.KSL_WORDS, background=True)
     weights = rd.load_weights(rd.WEIGHTS_FILE)
     report = {'설정': {'words': args.words, 'signers': args.signers, 'seed': args.seed,
-                     '가중치': weights, 'max_ratio': rd.MAX_RATIO, 'min_margin': rd.MIN_MARGIN,
+                    '가중치': weights, 'max_ratio': rd.MAX_RATIO, 'min_margin': rd.MIN_MARGIN,
+                     'reference_exclusions':[list(x) for x in sorted(rd.EXCLUDED_REFERENCES)],
                      '원본해시': {}, '원본동작라벨해시': {}}, '원본': [], '사례': [], '오류': []}
     models = {}
     for word in args.words:
@@ -212,13 +225,17 @@ def main():
             src = Path(full['source'])
             annotation = ROOT/'data/morpheme'/Path(*src.parts[2:]).with_name(src.name+'_morpheme.json')
             report['설정']['원본동작라벨해시'][str(annotation.relative_to(ROOT))] = hashlib.sha256(annotation.read_bytes()).hexdigest()
-            baseline = assess(model, record, word)
+            source_excluded=(word,path.stem) in rd.EXCLUDED_REFERENCES
+            baseline = ({'excluded':True,'최종통과':None,'제외이유':'정답 품질 제외 자료'}
+                        if source_excluded else assess(model, record, word))
             report['원본'].append({'단어': word, '수어자': signer, '평가구간': bounds, **baseline})
             specs = cases(word, args.seed + rd.KSL_WORDS.index(word)*10000 + int(signer[-2:])*100)
             for spec in specs:
-                if spec.get('excluded'):
+                if source_excluded or spec.get('excluded'):
                     report['사례'].append({'단어':word,'수어자':signer,'원본통과':baseline['최종통과'],
-                                           '평가구간':bounds,**spec,'제외이유':'손가락 20도 초과: 비현실적 변형 위험'})
+                                           '평가구간':bounds,**spec,'excluded':True,
+                                           'exclusion_kind':'reference_quality' if source_excluded else 'extreme_fingers',
+                                           '제외이유':'맞다 REAL05: 정답 품질 제외 자료' if source_excluded else '손가락 20도 초과: 비현실적 변형 위험'})
                     continue
                 try:
                     altered = transform(record, full, word, spec)

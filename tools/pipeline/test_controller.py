@@ -251,6 +251,19 @@ class PipelineTests(unittest.TestCase):
             self.assertIs(check.call_args.args[0], bonus)
             self.assertEqual(self.pipeline.process_keypoints(KP, now=7)['event'], 'matched')
 
+    def test_wrong_phrase_order_is_rejected_even_without_form_check(self):
+        bonus=Mock()
+        self.pipeline._models['ksl_bonus']=bonus
+        self.pipeline.start_ksl('what_name',now=1)
+        self.pipeline.tick(now=5)
+        self.pipeline._seg.push.return_value={'frames':[KP]*4,'fps':10.,'seconds':.3}
+        bonus.predict_keypoints.return_value={'label':'what_name','recognized':False,
+                                              'reason':'phrase_order_reverse'}
+        result=self.pipeline.process_keypoints(KP,now=6)
+        self.assertEqual(result['event'],'unrecognized')
+        self.assertEqual(result['state'],'ksl')
+        self.assertIn('이름을 먼저',result['message'])
+
     def test_start_guide_skips_asl_and_uses_the_name_recognizer(self):
         with self.assertRaises(ValueError):
             self.pipeline.start_guide('apple')

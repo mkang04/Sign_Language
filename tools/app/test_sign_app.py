@@ -284,6 +284,10 @@ class BonusStageTests(unittest.TestCase):
         self.assertEqual([d for _, d in bubble.part_texts()], [True, False])
         win._bonus_next_part(win.gen)
         self.assertEqual(self.requested(win)[-1], ('start_ksl', (win.gen, 'what_name')))
+        wrong_order=ksl(win,'unrecognized','what_name')
+        wrong_order['prediction'] |= {'recognized':False,'reason':'phrase_order_reverse'}
+        win.on_step(wrong_order)
+        self.assertEqual([d for _,d in bubble.part_texts()],[True,False])
         failed = ksl(win, 'form_mismatch', 'what_name')
         failed['feedback'] = {'passed': False, 'issues': [
             {'code': 'out_of_chest', 'hand': 'right', 'value': 0, 'blocking': True}]}
