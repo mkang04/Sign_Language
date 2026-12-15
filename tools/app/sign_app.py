@@ -24,7 +24,9 @@ Two screens, one round per word, run by tools/pipeline (SignPipeline):
           answer repeats the line (a hint after two misses); "Skip this line" goes on.
 Raise your hands above the yellow line, sign, then pause for a moment: that ends a sign.
 Keys: Home 1-5 (6 = 이름 after the bonus) pick a word, R start over, N next word; Word P watch the video again, Esc skip practice;
-Bonus Esc back to main; S camera settings everywhere.
+Bonus Esc back to main; S camera settings everywhere; M sound on/off.
+Admin mode (Settings, PIN): the bonus stage opens early, and "Skip recognition" (K) in the header counts the current
+step as recognised (picked card -> word page, a KSL try -> correct, a bonus part -> done) for live demos.
 
 The GUI owns the camera, the display and the video player; engine.py feeds the left/right corrected camera
 keypoints to the pipeline in one worker thread. Answer videos and Korean names: tools/pipeline/sign_guides.json;
@@ -2087,7 +2089,8 @@ class SettingsDialog(QDialog):
 
     def _show_admin(self):
         on = self.win.admin
-        self.admin_state.setText("On: the bonus stage is open without finishing every word." if on else
+        self.admin_state.setText("On: the bonus stage is open without finishing every word, and the skip button (K) in the header "
+                                 "counts the current sign as recognised." if on else
                                  "Off. Enter the password to open the bonus stage for testing.")
         self.admin_btn.setText("Turn off admin mode" if on else "Admin mode")
         self.admin_btn.setIcon(icons.icon("x" if on else "lock", C["ink"], 20))
@@ -2211,6 +2214,7 @@ class MainWindow(QWidget):
         QShortcut(QKeySequence("S"), self, activated=self.open_settings)
         QShortcut(QKeySequence("P"), self, activated=self.replay_video)
         QShortcut(QKeySequence("M"), self, activated=self.toggle_sound)
+        QShortcut(QKeySequence("K"), self, activated=self.skip_recognition)     # admin mode only
         QShortcut(QKeySequence(Qt.Key_Escape), self, activated=self.on_escape)
         self.setFocusPolicy(Qt.ClickFocus)
         QTimer.singleShot(0, self.setFocus)            # no focus ring on a control until the user tabs
@@ -2254,6 +2258,19 @@ class MainWindow(QWidget):
 
         self.steps = StepBar()
         row.addWidget(self.steps)
+
+        # 관리자 모드에서만 보임: 실시간 시연 중 인식이 안 될 때 지금 단계를 인식된 것으로 넘긴다 (K)
+        # 아이콘만: 최소 창 너비에서도 헤더의 단계 표시를 가리지 않게
+        self.admin_skip_btn = QToolButton()
+        self.admin_skip_btn.setObjectName("IconButton")
+        self.admin_skip_btn.setIcon(icons.icon("skip-forward", C["ink"], 24))
+        self.admin_skip_btn.setIconSize(QSize(24, 24))
+        self.admin_skip_btn.setCursor(Qt.PointingHandCursor)
+        self.admin_skip_btn.setToolTip("Admin mode: skip recognition, count the current sign as recognised (K)")
+        self.admin_skip_btn.setAccessibleName("Skip recognition")
+        self.admin_skip_btn.clicked.connect(self.skip_recognition)
+        self.admin_skip_btn.setVisible(False)
+        row.addWidget(self.admin_skip_btn)
 
         self.sound_btn = QToolButton()             # 효과음 · 배경 음악 끄기/켜기 (M)
         self.sound_btn.setObjectName("IconButton")
@@ -2487,7 +2504,10 @@ class MainWindow(QWidget):
             if self.popup is not None:
                 self.round_due = True             # after the popup closes
             else:
-                self.engine.request("replay_guide", gen)
+                # start_guide works from any pipeline state: after an admin skip during the countdown the
+                # pipeline is still "preparing", where replay_guide is refused. Listening resumes here.
+                self.engine.active = True
+                self.engine.request("start_guide", (gen, self.target))
 
     def ask_skip(self):
         """'Skip practice' (Esc): are you sure? Yes -> the main screen. Nothing counts while it is open."""
@@ -2542,7 +2562,27 @@ class MainWindow(QWidget):
     def set_admin(self, on):
         """Admin mode (this run of the app only): the bonus stage opens without finishing every word."""
         self.admin = bool(on)
+        self.admin_skip_btn.setVisible(self.admin)
         self._update_bonus_button()
+
+    def skip_recognition(self):
+        """Admin mode (live demo safety net): count the current recognition step as recognised.
+        Home with a picked card (ASL step) -> that word's page. Word page countdown / KSL -> a correct try.
+        Bonus stage countdown / KSL -> the current part of the line is done. Anywhere else it does nothing."""
+        if not self.admin or self.popup is not None or self.settings_dialog is not None or not self.engine.active:
+            return
+        if self.bonus is not None:
+            if self.on_bonus_page() and self.stage in ("preparing", "ksl"):
+                sign = self._bonus_sign()
+                self._bonus_step({"gen": self.gen, "event": "matched", "state": "success",
+                                  "prediction": {"label": sign, "recognized": True}})
+        elif self.on_word_page():
+            if self.stage in ("preparing", "ksl") and self.reps < REPS:
+                self.engine.active = False             # a real result arriving now must not count again
+                self.on_step({"gen": self.gen, "event": "matched", "state": "success",
+                              "target": {"label": self.target}, "prediction": {}})
+        elif self.target is not None and self.stage == "asl" and self.pages.currentWidget() is self.home:
+            self.engine.request("start_guide", (self.gen, self.target))   # -> guide_requested -> the word page
 
     def _mark_done(self, word):
         """A word practised REPS times: remember it (saved), and note when it unlocks the bonus stage."""
