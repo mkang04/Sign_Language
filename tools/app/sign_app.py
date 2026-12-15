@@ -1903,6 +1903,9 @@ class DialogueCoach(QFrame):
         col.addWidget(self.text)
         self.detail = label("", 13, 500, "muted", True)
         col.addWidget(self.detail)
+        self.meter = MeterRow()                  # 수어하는 동안 "Hold still" 막대 (CoachBar와 같은 위젯)
+        self.meter.setVisible(False)
+        col.addWidget(self.meter)
         col.addStretch(1)
         self.skip_btn = button("Skip this line", "secondary", "skip-forward", "Go on to the next line without answering")
         self.skip_btn.clicked.connect(on_skip_line)
@@ -1911,13 +1914,14 @@ class DialogueCoach(QFrame):
     def _kicker(self, step):
         return f"LINE {min(self.round, self.total)} OF {self.total} · {step}"
 
-    def _set(self, kicker, title, text, detail="", badge=None, count=None, buttons=()):
+    def _set(self, kicker, title, text, detail="", badge=None, count=None, meter=False, buttons=()):
         self.kicker.setText(kicker)
         self.title.setText(title)
         self.text.setText(text)
         self.text.setVisible(bool(text))
         self.detail.setText(detail)
         self.detail.setVisible(bool(detail))
+        self.meter.setVisible(meter)
         if badge:
             self.badge.set(*badge)
         self.badge.setVisible(count is None)
@@ -1949,6 +1953,16 @@ class DialogueCoach(QFrame):
         self._set(self._kicker("YOUR TURN"), f"Sign “{sign_ko(sign)}”" if sign else "Sign your line",
                   f"{which}The grey word turns black when it is right.",
                   badge=("hand", C["almost"], C["almost_soft"]), buttons=("skip",))
+
+    def show_watching(self, still, elapsed, max_sec):
+        """수어하는 중: CoachBar.show_watching과 같은 호출 (on_status가 두 화면에 똑같이 부른다)."""
+        if not self.meter.isVisible():
+            self._set(self._kicker("YOUR TURN"), "I'm watching", "", badge=("hand", C["rec"], C["try_soft"]),
+                      meter=True, buttons=("skip",))
+        self.meter.set(still, elapsed, max_sec)
+
+    def is_watching(self):
+        return self.meter.isVisible()
 
 
 class BonusPage(QWidget):
@@ -2839,8 +2853,10 @@ class MainWindow(QWidget):
                 if st["recording"]:
                     self.showing_result = False
                     coach.show_watching(st["still"] / self.still_sec, st["elapsed"], self.max_sec)
-                elif not self.showing_result and coach.is_watching():
-                    coach.show_ready_line()
+                elif not self.showing_result and coach.is_watching():   # 수어가 끝나면 원래 안내로 (단어 · 몇 번째)
+                    b = self.bonus
+                    coach.show_ready_line(self._bonus_sign(), b["part"] + 1,
+                                          len(b["script"]["lines"][b["i"]]["parts"]))
             return
         if not self.target:
             return
