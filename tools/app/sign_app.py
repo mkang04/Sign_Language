@@ -50,6 +50,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
 sys.path.insert(0, HERE)
 import icons  # noqa: E402
+import sounds  # noqa: E402
 import theme  # noqa: E402
 from theme import C, EXTRA_WORDS, WORDS, WORD_BY_KEY, font, qc  # noqa: E402
 
@@ -338,6 +339,8 @@ class WordCard(QAbstractButton):
         self.anim.setStartValue(self.hover)
         self.anim.setEndValue(1.0)
         self.anim.start()
+        if self.isEnabled():
+            sounds.play("hover")                  # 카드 위에 올리면 작은 "틱"
         super().enterEvent(e)
 
     def leaveEvent(self, e):
@@ -2207,6 +2210,7 @@ class MainWindow(QWidget):
         QShortcut(QKeySequence("N"), self, activated=lambda: self._home_key(self.next_word))
         QShortcut(QKeySequence("S"), self, activated=self.open_settings)
         QShortcut(QKeySequence("P"), self, activated=self.replay_video)
+        QShortcut(QKeySequence("M"), self, activated=self.toggle_sound)
         QShortcut(QKeySequence(Qt.Key_Escape), self, activated=self.on_escape)
         self.setFocusPolicy(Qt.ClickFocus)
         QTimer.singleShot(0, self.setFocus)            # no focus ring on a control until the user tabs
@@ -2251,6 +2255,14 @@ class MainWindow(QWidget):
         self.steps = StepBar()
         row.addWidget(self.steps)
 
+        self.sound_btn = QToolButton()             # 효과음 · 배경 음악 끄기/켜기 (M)
+        self.sound_btn.setObjectName("IconButton")
+        self.sound_btn.setIconSize(QSize(24, 24))
+        self.sound_btn.setCursor(Qt.PointingHandCursor)
+        self.sound_btn.clicked.connect(self.toggle_sound)
+        self._update_sound_button()
+        row.addWidget(self.sound_btn)
+
         gear = QToolButton()
         gear.setObjectName("IconButton")
         gear.setIcon(icons.icon("settings", C["ink"], 24))
@@ -2261,6 +2273,16 @@ class MainWindow(QWidget):
         gear.clicked.connect(self.open_settings)
         row.addWidget(gear)
         return row
+
+    def toggle_sound(self):
+        sounds.set_muted(not sounds.is_muted())
+        self._update_sound_button()
+
+    def _update_sound_button(self):
+        muted = sounds.is_muted()
+        self.sound_btn.setIcon(icons.icon("volume-x" if muted else "volume", C["ink"], 24))
+        self.sound_btn.setToolTip("Sound & music off — click to turn on (M)" if muted else "Sound & music on — click to turn off (M)")
+        self.sound_btn.setAccessibleName("Turn sound on" if muted else "Turn sound off")
 
     def _home_page(self):
         page = QWidget()
@@ -2749,9 +2771,11 @@ class MainWindow(QWidget):
                                   buttons=("skip",))
         if state == "preparing":
             secs = max(1, math.ceil(r["remaining_seconds"]))
+            self._countdown_sound(secs)
             self.camera.countdown = secs
             coach.show_prepare_line(secs)
         elif self.camera.countdown is not None:
+            self._countdown_sound(None)
             self.camera.countdown = None
         self.camera.update()
 
@@ -2956,11 +2980,22 @@ class MainWindow(QWidget):
                 QTimer.singleShot(NEXT_ROUND_MS, lambda gen=self.gen: self._next_round(gen))
         if state == "preparing":
             secs = max(1, math.ceil(r["remaining_seconds"]))
+            self._countdown_sound(secs)
             self.camera.countdown = secs
             self.coach.show_prepare(self.target, secs)
         elif self.camera.countdown is not None:
+            self._countdown_sound(None)
             self.camera.countdown = None
         self.camera.update()
+
+    def _countdown_sound(self, secs):
+        """준비 카운트다운 효과음: 숫자가 바뀔 때 "똑", 끝나고 따라 하기가 시작되면 "띠리링".
+        결과는 초당 여러 번 오므로 숫자가 바뀐 순간에만 낸다. secs=None: 카운트다운이 끝남."""
+        if secs is None:
+            if self.camera.countdown is not None and self.stage == "ksl":
+                sounds.play("go")
+        elif secs != self.camera.countdown:
+            sounds.play("tick")
 
     def _show_fix(self, r):
         """A KSL try that did not count: what to fix (from the form check), and what the recogniser saw."""
@@ -3047,6 +3082,7 @@ def main(args):
     theme.load_fonts()
     app.setFont(font(16, 500))
     app.setStyleSheet(theme.stylesheet())
+    sounds.init(app)                          # 효과음: 버튼 클릭 · 카드 호버 · 카운트다운
     win = MainWindow()
     screen = app.primaryScreen().availableGeometry()
     w, h = min(1440, int(screen.width() * 0.92)), min(940, int(screen.height() * 0.92))
