@@ -1,4 +1,5 @@
 import unittest
+from unittest.mock import patch
 import numpy as np
 
 from tools.ksl import recognize_dtw as rd
@@ -32,6 +33,19 @@ class OrderTests(unittest.TestCase):
         self.assertEqual(result['reason'],'phrase_order_reverse')
         for value in (-.5,.5):
             self.assertFalse(self.rule.check(phase(value),self.weights)['passed'])
+
+    def test_hand_raise_before_name_is_skipped_but_order_still_matters(self):
+        # 앱 구간 앞쪽의 손 올리기 (이름·무엇 어디에도 안 맞는 위치)
+        raised=self.sequence(-.5,.5,16)
+        raised['right']['pos'][:6,0]=2.
+        self.assertTrue(self.rule.check(raised,self.weights)['passed'])
+        with patch('tools.ksl.phrase_order.MAX_LEAD',0):
+            self.assertFalse(self.rule.check(raised,self.weights)['passed'])
+        reverse=self.sequence(.5,-.5,16)
+        reverse['right']['pos'][:6,0]=2.
+        result=self.rule.check(reverse,self.weights)
+        self.assertFalse(result['passed'])
+        self.assertEqual(result['reason'],'phrase_order_reverse')
 
     def test_excluded_references_are_not_used_for_scales_or_matching(self):
         result=self.rule.check(self.sequence(-.5,.5),self.weights,exclude=lambda t:t['name']=='0')

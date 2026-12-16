@@ -1,4 +1,4 @@
-"""이름→무엇 순서 검사: reviewed morphemes, variable boundary, bounded transition gap."""
+"""이름→무엇 순서 검사: reviewed morphemes, variable boundary, bounded transition gap, skippable lead-in (hand raise)."""
 import json
 import math
 from pathlib import Path
@@ -10,6 +10,14 @@ MAX_TRANSITION = 6  # 두 동작 사이 전환은 최대 6개 샘플까지 허�
 MAX_PART_RATIO = 2.5
 MIN_ORDER_MARGIN = .30  # 정순 비용이 역순보다 최소 30% 낮아야 함; 보류를 넓게 잡은 임시 기준
 MIN_PART_MARGIN = .05
+# 앞 동작은 처음 MAX_LEAD개 샘플까지 늦게 시작해도 된다 (그 앞은 손을 올리는 준비 동작으로 보고 건너뜀).
+# 앱의 구간은 손이 노란 선을 넘기 전부터 잘라서 손 올리기가 앞쪽 약 1/4을 차지하는데, 형태소 정답의 이름에는 그게 없다.
+# 그래서 정상적인 이름→무엇도 앞부분이 이름과 멀어져 phrase_order_uncertain으로 거절됐다.
+# 2026-12-16 확인 (NIA 5개, 웹캠처럼 화면 아래를 자른 앱 구간, 수어자 한 명씩 빼고): 통과 1/5 -> 5/5.
+# 이름 무엇으로 잘못 통과: NIA 다른 단어 0/25, 촬영 예제 0/123, 준비·마무리 0/58, 무엇→이름 역순 0/5 (전과 같음).
+# 정순·역순 모두 같은 자유를 주므로 역순 판정도 그대로다. LEAD_STEP: 계산량 때문에 0, 4, 8만 본다 (2칸씩과 결과 같음).
+MAX_LEAD = 8
+LEAD_STEP = 4
 
 
 class PhraseOrder:
@@ -55,7 +63,13 @@ class PhraseOrder:
         def distances(start,end):
             indices = np.round(np.linspace(start,end-1,rd.L)).astype(int)
             return [min(rd.dtw(m[:,indices]) for m in matrices[part])/spread[part] for part in (0,1)]
-        prefix = {end:distances(0,end) for end in range(MIN_PHASE,rd.L-MIN_PHASE+1)}
+        def first_phase(end):
+            # (거리, 시작 샘플) per part: 시작을 0..MAX_LEAD 중 그 동작에 가장 잘 맞는 곳으로 (준비 동작 건너뛰기)
+            rows = [(lead, distances(lead, end))
+                    for lead in range(0, min(MAX_LEAD, end-MIN_PHASE)+1, LEAD_STEP)]
+            return [min((d[part], lead) for lead, d in rows) for part in (0,1)]
+        lead_prefix = {end:first_phase(end) for end in range(MIN_PHASE,rd.L-MIN_PHASE+1)}
+        prefix = {end:[d for d,_ in parts] for end,parts in lead_prefix.items()}
         suffix = {start:distances(start,rd.L) for start in range(MIN_PHASE,rd.L-MIN_PHASE+1)}
         candidates = []
         for end,first in prefix.items():
@@ -76,5 +90,5 @@ class PhraseOrder:
                 'reverse_score':float(reverse), 'margin':float(margin),
                 'part_ratios':[float(first[0]),float(second[1])],
                 'part_margins':list(map(float,part_margins)),
-                'name_end_sample':end-1,'what_start_sample':start,
+                'name_start_sample':lead_prefix[end][0][1],'name_end_sample':end-1,'what_start_sample':start,
                 'reference_ranges':{t['name']:t['part_ranges'] for t in templates}}
