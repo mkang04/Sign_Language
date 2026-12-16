@@ -177,6 +177,16 @@ class RecognizerTests(unittest.TestCase):
         result = self.rec.predict_sequence(attempt, exclude=lambda t: 'REAL03' in t['name'])
         self.assertTrue(result['recognized'])
 
+    def test_raising_backgrounds_do_not_reject_a_raise_sign(self):
+        attempt = R.sequence(record(line((0, 0.5), (0, -0.8), 30)))
+        raise_bg = {"word": "yes", "name": "BG_yes_REAL09_F", "phase": "before", "range": [0, 1], "seq": attempt}
+        for word, rejected in (("yes", True), ("you", False)):
+            templates = [dict(t, word=word if t["word"] == "yes" else "what") for t in self.templates]
+            rec = R.DTWRecognizer(templates, weights_file=None, background_templates=[raise_bg],
+                                  words=(word, "what"))
+            r = rec.predict_sequence(attempt)
+            self.assertEqual((r["label"], r["reason"] == "background_closer"), (word, rejected))
+
     def test_original_motion_interval_is_excluded_from_background(self):
         from unittest.mock import patch
         with tempfile.TemporaryDirectory() as directory:

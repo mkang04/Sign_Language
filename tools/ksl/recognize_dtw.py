@@ -94,6 +94,12 @@ MIRROR_POSE_PAIRS = [(1, 4), (2, 5), (3, 6), (7, 8), (9, 10)] + [(i, i + 1) for 
 MISSING = 1.0       # 한쪽만 손이 보일 때 그 손의 거리
 MAX_RATIO = 2.5     # 임시값: 촬영 예제의 normal 중 맞힌 것은 모두 2.5 이하 (2026-12-09, 한 사람 데이터)
 MIN_MARGIN = 0.05   # 임시값: (2등 거리 - 1등 거리) / 2등 거리
+# 손을 들어 올리는 것 자체가 수어인 단어: 후보가 이 단어면 "before"(손 올리기) 거절 템플릿은 쓰지 않는다.
+# 당신 = 손을 들어 앞을 가리킴. NIA 당신의 라벨 구간은 가리킨 채 멈춘 부분뿐이고 (손목 이동 거의 0), 올리는 이동은
+# before 구간에 있다. 그래서 정상적인 당신이 당신·아니·맞다의 before보다 가깝지 못해 준비 동작으로 거절됐다.
+# 2026-12-16 확인: 촬영 당신 21/25 -> 23/25, 앱과 같은 구간 자르기로 정상 2/4 -> 4/4.
+# NIA 준비·마무리 48개 중 단어로 통과한 것 0개 그대로, 다른 단어가 잘못 통과한 수도 그대로 (11).
+RAISE_SIGN_WORDS = ("you",)
 WRIST = {"left": 15, "right": 16}
 
 
@@ -493,6 +499,8 @@ class DTWRecognizer:
         background_distance, background_nearest = math.inf, None
         for template in self.background_templates:
             if exclude and exclude(template):
+                continue
+            if best in RAISE_SIGN_WORDS and template["phase"] == "before":
                 continue
             # Compare both alternatives using the candidate word's weights, not the background source word's.
             distance = dtw(frame_costs(template["seq"], seq, self.weights[best]))
