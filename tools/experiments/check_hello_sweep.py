@@ -6,9 +6,9 @@ from pathlib import Path
 from copy import deepcopy
 sys.path.insert(0,str(Path(__file__).resolve().parents[2]))
 from tools.ksl import recognize_dtw as rd
-from tools.ksl.run_augmentation_experiments import assess, summarize, review_numbers
-from tools.ksl.augmentation_review import load_case
-from tools.ksl.augment_keypoints import load_reference
+from tools.experiments.run_augmentation_experiments import assess, summarize, review_numbers
+from tools.experiments.augmentation_review import load_case
+from tools.experiments.augment_keypoints import load_reference
 
 
 def main():

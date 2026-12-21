@@ -4,9 +4,9 @@ import unittest
 
 import numpy as np
 
-from tools.ksl.augment_keypoints import augment
+from tools.experiments.augment_keypoints import augment
 from tools.ksl import recognize_dtw as rd
-from tools.ksl.run_augmentation_experiments import cases, mask_metrics, summarize, review_numbers
+from tools.experiments.run_augmentation_experiments import cases, mask_metrics, summarize, review_numbers
 
 
 def record():

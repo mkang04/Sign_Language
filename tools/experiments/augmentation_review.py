@@ -9,8 +9,8 @@ import numpy as np
 from PIL import Image
 
 from tools.ksl import render_face_review as rv, sign_feedback as fb
-from tools.ksl.augment_keypoints import load_reference
-from tools.ksl.run_augmentation_experiments import transform, ROOT
+from tools.experiments.augment_keypoints import load_reference
+from tools.experiments.run_augmentation_experiments import transform, ROOT
 
 
 def load_case(report, index):

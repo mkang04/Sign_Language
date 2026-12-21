@@ -3,7 +3,7 @@ import unittest
 
 import numpy as np
 
-from tools.ksl.stabilize_joints import stabilize
+from tools.experiments.stabilize_joints import stabilize
 
 
 def clip():

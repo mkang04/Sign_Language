@@ -1,6 +1,6 @@
 """Measure raw KSL hand motion and reconstructed-bone consistency, without filtering.
 
-python tools/ksl/measure_reference_motion.py
+python tools/experiments/measure_reference_motion.py
 No physical speed limits or assumed centimeter conversion are used.
 """
 import argparse
@@ -14,7 +14,7 @@ import numpy as np
 
 ROOT=Path(__file__).resolve().parents[2]
 sys.path.insert(0,str(ROOT))
-from tools.ksl.augment_keypoints import load_reference
+from tools.experiments.augment_keypoints import load_reference
 from tools.ksl import render_face_review as rv,recognize_dtw as rd
 
 JOINTS=['손목','엄지 CMC','엄지 MCP','엄지 IP','엄지 끝',

@@ -1,7 +1,7 @@
 import unittest
 import numpy as np
 
-from tools.ksl.measure_reference_motion import stats,rigid_residual,array
+from tools.experiments.measure_reference_motion import stats,rigid_residual,array
 
 
 class MotionMeasurements(unittest.TestCase):
