@@ -4,10 +4,10 @@
     keypoints.extract_keypoints  (MediaPipe Holistic, 고정 설정)
     -> segment()                 원본 영상에서 수어 구간만 잘라냄 (trimmed=True면 건너뜀)
     -> preprocess.preprocess     (T=32, F=104, 어깨 기준 정규화)
-    -> models/en_v2/model.pt의 신경망 앙상블 (softmax 평균)
+    -> models/en_v3/model.pt의 신경망 앙상블 (softmax 평균)
 
     from infer import Recognizer
-    rec = Recognizer()                                  # models/en_v2
+    rec = Recognizer()                                  # models/en_v3
     rec.predict_video("clip.mp4")                       # 원본 영상: 수어 구간을 자동으로 잘라냄
     rec.predict_video("clip_trimmed.mp4", trimmed=True) # 이미 수어 구간만 잘린 영상
     rec.predict_keypoints(kp)                           # keypoints.extract_keypoints 결과 / 키포인트 JSON의 dict
@@ -15,7 +15,7 @@
         "probs": {"hello": .., ...}, "segment": [start, end] (입력 프레임 기준, 0부터, 끝 포함)}
 
     none (거절)으로 판단되면 recognized False, reason "background_closer" (손 올리기 / 내리기 같은 준비·마무리 동작).
-    id / asl은 models/en_v2/class_map.json에서 읽으므로, 팀에서 표현 id를 바꾸면 그 파일만 고치면 된다.
+    id / asl은 models/en_v3/class_map.json에서 읽으므로, 팀에서 표현 id를 바꾸면 그 파일만 고치면 된다.
     recognized = confidence >= threshold; 기준 미만이면 답을 "인식 불가"로 보여줘야 한다.
     THRESHOLD는 임시값이다 (아래 참고): 실제 웹캠 테스트로 조정할 것.
 
@@ -37,9 +37,14 @@ sys.path[:0] = [os.path.join(ROOT, "tools", "asl"), os.path.join(ROOT, "tools")]
 from nets import ARCHS                      # noqa: E402
 from preprocess import preprocess           # noqa: E402
 
-MODEL_DIR = os.path.join(ROOT, "models", "en_v2")
+MODEL_DIR = os.path.join(ROOT, "models", "en_v3")
+# en_v3 = en_v2 + velocity input (nets.VelNet, train.py --background --vel; CV picked cnn_vel). 2026-12-21, test split,
+# this rule at 0.4: signs accepted 63/66 (en_v2 63/66), raise-and-hold rejected 56/57 (en_v2 30/57), all background
+# 154/155 (en_v2 125/155); unchanged with webcam-sized keypoint jitter (sigma 0.007-0.015 shoulder widths).
+# Live Segmenter on the test signs: 65/66 at the original fps, 64/66 at 12 fps (en_v2 58/66, 61/66).
 # en_v2 = 5 words + "none" (거절: raising / lowering the hands, preparation; train.py --background). A "none" answer is
 # returned as recognized False with reason "background_closer" (the app shows "preparation movement").
+# Back to en_v2: Recognizer(os.path.join(ROOT, "models", "en_v2")).
 # "인식 불가" cut-off for the words, chosen 2026-12-11 on the test split run through the live Segmenter at 12 fps:
 #   en_v1 0.5: signs accepted 62/66, fake "raise, hold, lower" streams accepted 46/57
 #   en_v2 0.5: 52/66, 20/57 · 0.45: 55/66, 25/57 · 0.4: 58/66, 27/57 · 0.35: 60/66, 29/57

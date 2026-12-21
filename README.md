@@ -26,10 +26,10 @@ ASL로 단어 수어  →  한국수어 정답 영상 보기  →  3초 준비  
 
 | | ASL | 한국수어(KSL) |
 |---|---|---|
-| 방식 | 학습 모델 (양방향 GRU 앙상블) | 학습 없는 DTW 최근접 비교 |
+| 방식 | 학습 모델 (1D-CNN 앙상블, 좌표 + 속도 입력) | 학습 없는 DTW 최근접 비교 |
 | 데이터 | ASL Citizen, WLASL | AI Hub 수어 영상(NIA) 정면 영상 + 직접 촬영 |
 | 거절 | `none` 클래스 (손 올리기·내리기 등 수어가 아닌 동작) | 거리 비율·2등과의 차이 기준, 준비·마무리 동작과 비교 |
-| 모델 | [models/en_v2](models/en_v2/) (5단어 + `none`) | [tools/ksl/recognize_dtw.py](tools/ksl/recognize_dtw.py) |
+| 모델 | [models/en_v3](models/en_v3/) (5단어 + `none`) | [tools/ksl/recognize_dtw.py](tools/ksl/recognize_dtw.py) |
 
 공통 전처리: 어깨 중심을 원점으로, 어깨너비를 단위로 정규화한 뒤 시간축을 일정 길이로 다시 샘플링합니다.
 동작 구간은 손이 화면의 노란 선 위로 올라가면 시작되고, 잠깐 멈추거나 손을 내리면 끝납니다.
