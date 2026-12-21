@@ -139,13 +139,13 @@ KSL 인식 불가·다른 단어는 KSL 단계에서 재시도합니다. 기존 
 
 반대 순서·불확실·부분 기준 부재는 `recognized=False`, `reason=phrase_order_reverse/uncertain/unavailable`로 반환합니다. `prediction.order`에 부분 거리, 순서 비교, 분할 위치가 담깁니다. 이 조건은 자세 검사 옵션과 무관하게 문구 인식 자체에 적용되고, 보너스는 순서 오류 시 이름 먼저·무엇 다음 안내 후 재시도합니다.
 
-증강 일괄 실행은 `python tools/ksl/run_augmentation_experiments.py --output output/check/augmentation_order_review`입니다. 20도 초과 손가락 회전은 생성·통계에서 제외하되 기존 사례 번호 자리는 유지합니다. 더 작은 회전도 생체적으로 가능한 자세가 보장되지는 않습니다. 사람이 볼 전체 번호는 출력 폴더의 `review_numbers.md`, 확인 화면은 `tools/ksl/review_augmentation_results.ipynb`입니다.
+증강 일괄 실행은 `python tools/experiments/run_augmentation_experiments.py --output output/check/augmentation_order_review`입니다. 20도 초과 손가락 회전은 생성·통계에서 제외하되 기존 사례 번호 자리는 유지합니다. 더 작은 회전도 생체적으로 가능한 자세가 보장되지는 않습니다. 사람이 볼 전체 번호는 출력 폴더의 `review_numbers.md`, 확인 화면은 `tools/experiments/review_augmentation_results.ipynb`입니다.
 
 ### 안녕하세요 필수 훑기 조건
 
 `hello` 후보는 기존 DTW 조건 외에 `hello_sweep.py`의 필수 동작 검사도 통과해야 합니다. 오른손 검지 끝을 왼팔꿈치→왼손목 축에 투영해, 축 방향 -0.25~1.60, 수직 거리 0.55 전완 길이 이내에서 손목 방향으로 0.30 전완 길이 이상 이동하는 관측이 2개 이상 필요합니다. 시간 길이나 원본 프레임 번호는 사용하지 않습니다. 이 값은 현재 자료를 위한 임시 조건이며, 2D 근접이 실제 접촉을 증명하지는 않습니다.
 
-검출 부족·정지 접촉·반대 방향은 `recognized=False`, `reason=hello_sweep_missing`입니다. `prediction.required_motion`에 측정값이 담깁니다. 공통 KSL 인식기에 적용되므로 앱도 재시작하면 반영됩니다. 재검증: `python tools/ksl/check_hello_sweep.py`; 다른 단어는 이전 결과를 보존하고 안녕하세요 전체만 재평가합니다.
+검출 부족·정지 접촉·반대 방향은 `recognized=False`, `reason=hello_sweep_missing`입니다. `prediction.required_motion`에 측정값이 담깁니다. 공통 KSL 인식기에 적용되므로 앱도 재시작하면 반영됩니다. 재검증: `python tools/experiments/check_hello_sweep.py`; 다른 단어는 이전 결과를 보존하고 안녕하세요 전체만 재평가합니다.
 
 ### 정답 품질 제외 목록
 
@@ -153,6 +153,6 @@ KSL 인식 불가·다른 단어는 KSL 단계에서 재시도합니다. 기존 
 
 ### 손 관절 약한 보정 시험
 
-`python tools/ksl/trial_joint_stabilization.py`는 `output/check/joint_stabilization/`에 보정 사본, 전후 비교 MP4, 인식 비교를 저장합니다. `stabilize_joints.stabilize(record)`는 양손 21점의 순간적인 튐을 약하게 줄이는 오프라인 함수입니다. 몸·얼굴·누락 점·시작과 끝점은 유지하며, 프레임 사이 손 전체 이동을 제외한 잔차가 손 크기의 8% 이상일 때 잔차의 25%만 보정합니다(최대 손 크기의 6%). 반복 적용하지 마세요.
+`python tools/experiments/trial_joint_stabilization.py`는 `output/check/joint_stabilization/`에 보정 사본, 전후 비교 MP4, 인식 비교를 저장합니다. `stabilize_joints.stabilize(record)`는 양손 21점의 순간적인 튐을 약하게 줄이는 오프라인 함수입니다. 몸·얼굴·누락 점·시작과 끝점은 유지하며, 프레임 사이 손 전체 이동을 제외한 잔차가 손 크기의 8% 이상일 때 잔차의 25%만 보정합니다(최대 손 크기의 6%). 반복 적용하지 마세요.
 
 확인 노트북 마지막의 ‘손 관절 약한 보정 비교’ 셀에서도 켜 볼 수 있습니다. 이는 시각화와 실험용으로, 실제 앱·ASL 추출·원본 JSON·등록된 정답은 변경하지 않습니다. 보정 기준과 시도 양쪽에 같은 처리를 적용해 인식 부작용을 비교하고, 새로운 실촬영 검증 후 앱 연결 여부를 판단합니다.

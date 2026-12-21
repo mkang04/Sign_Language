@@ -8,8 +8,8 @@ import numpy as np
 
 ROOT=Path(__file__).resolve().parents[2]
 sys.path.insert(0,str(ROOT))
-from tools.ksl.augment_keypoints import load_reference
-from tools.ksl.measure_reference_motion import array,stats
+from tools.experiments.augment_keypoints import load_reference
+from tools.experiments.measure_reference_motion import array,stats
 from tools.ksl import render_face_review as rv
 
 

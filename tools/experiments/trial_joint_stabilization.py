@@ -1,6 +1,6 @@
 """Try weak stabilization on all reviewed KSL hands; originals/production stay unchanged.
 
-Run: .venv/Scripts/python.exe tools/ksl/trial_joint_stabilization.py
+Run: .venv/Scripts/python.exe tools/experiments/trial_joint_stabilization.py
 Outputs: output/check/joint_stabilization/ (copies, before/after MP4s, scores).
 """
 from copy import deepcopy
@@ -14,11 +14,11 @@ import numpy as np
 ROOT=Path(__file__).resolve().parents[2]
 sys.path.insert(0,str(ROOT))
 from tools.ksl import recognize_dtw as rd, render_face_review as rv
-from tools.ksl.augment_keypoints import load_reference
-from tools.ksl.augmentation_review import load_case
-from tools.ksl.run_augmentation_experiments import assess,NAMES
+from tools.experiments.augment_keypoints import load_reference
+from tools.experiments.augmentation_review import load_case
+from tools.experiments.run_augmentation_experiments import assess,NAMES
 from tools.ksl.phrase_order import PhraseOrder
-from tools.ksl.stabilize_joints import stabilize,STRENGTH,MAX_CORRECTION,MIN_RESIDUAL
+from tools.experiments.stabilize_joints import stabilize,STRENGTH,MAX_CORRECTION,MIN_RESIDUAL
 
 OUT=ROOT/'output/check/joint_stabilization'
 

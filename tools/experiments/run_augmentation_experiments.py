@@ -1,6 +1,6 @@
 """Run all KSL augmentation experiments without a notebook.
 
-python tools/ksl/run_augmentation_experiments.py
+python tools/experiments/run_augmentation_experiments.py
 Original references and production rules are never changed. Results are synthetic probes,
 not measured recognition accuracy on new recordings or human-verified sign correctness.
 """
@@ -16,7 +16,7 @@ import numpy as np
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 from tools.ksl import recognize_dtw as rd, sign_feedback as fb
-from tools.ksl.augment_keypoints import augment, load_reference
+from tools.experiments.augment_keypoints import augment, load_reference
 
 NAMES = {'hello': '안녕하세요', 'no': '아니', 'what': '무엇', 'yes': '맞다',
          'you': '당신', 'what_name': '이름 무엇', 'name': '이름'}

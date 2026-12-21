@@ -1,13 +1,16 @@
 ﻿"""Compare five reference signers; write exploratory ranges, not pass thresholds.
 
-Run: .venv/Scripts/python.exe tools/ksl/analyze_signer_variation.py
+Run: .venv/Scripts/python.exe tools/experiments/analyze_signer_variation.py
 """
 
 from itertools import combinations
 import json
+from pathlib import Path
 from statistics import mean, median
+import sys
 
-import evaluate_wrist as ev
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+from tools.ksl import evaluate_wrist as ev  # noqa: E402
 
 
 METRICS = ("position_error", "movement_error", "shape_error", "dtw_error")
