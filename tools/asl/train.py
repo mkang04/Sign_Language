@@ -15,7 +15,10 @@
         # data/processed/en_T32_bg (preprocess.py --background)로 6클래스 (5단어 + none = 거절) -> models/en_v2/
         # 손 올리기 / 손 내리기 / 준비 동작을 none으로 배운다. 클래스 가중치 (역빈도), 선택 기준은 balanced accuracy.
         # test에는 수어 정확도와 함께 수어가 아닌 동작을 거절한 비율 (metrics.json test.background)을 쓴다.
-출력: models/en_v1/ (--background: models/en_v2/)
+    .venv\\Scripts\\python.exe tools\\asl\\train.py --background --vel
+        # + 후보 gru_vel / cnn_vel (nets.VelNet: 프레임 간 좌표 변화량 = 속도를 입력에 추가) -> models/en_v3/
+        # 손을 올리고 멈춘 동작을 수어와 구분하도록 (en_v2는 이 동작을 절반 정도만 거절했다).
+출력: models/en_v1/ (--background: models/en_v2/, --background --vel: models/en_v3/)
     model.pt          모든 시드의 가중치 + 구조, 클래스 맵, 전처리 설정 (추론에 필요한 모든 것)
     class_map.json    표현 id <-> 라벨 (2026-12-04 확정: 알파벳 순서로 0-4)
     metrics.json      모든 후보의 CV 결과 + test 결과
@@ -44,7 +47,11 @@ from nets import ARCHS  # noqa: E402
 WORDS = ["hello", "no", "what", "yes", "you"]           # expression ids = list index (confirmed, do not reorder)
 BACKGROUND = "--background" in sys.argv                  # + class "none" (거절, no expression id), see the docstring
 DATA = "data/processed/en_T32_bg" if BACKGROUND else "data/processed/en_T32"
-OUT = "models/en_v2" if BACKGROUND else "models/en_v1"
+VEL = "--vel" in sys.argv                                # + velocity candidates (needs --background)
+if VEL and not BACKGROUND:
+    sys.exit("--vel is only set up with --background (models/en_v3)")
+OUT = "models/en_v3" if VEL else "models/en_v2" if BACKGROUND else "models/en_v1"
+CANDIDATES = ["gru", "cnn"] + (["gru_vel", "cnn_vel"] if VEL else [])   # neural nets compared in CV (+ logreg)
 LABELS = WORDS + (["none"] if BACKGROUND else [])        # model output order; "none" is always last
 ASL = {"hello": "HELLO", "no": "NO", "what": "WHAT", "yes": "CORRECT", "you": "YOU", "none": "(none)"}   # yes = 맞다: shown as CORRECT
 N_FOLDS, SEED, N_SEEDS = 5, 0, 5
@@ -188,7 +195,7 @@ def main():
     results["logreg"] = {"fold_acc": accs, "mean": float(np.mean(accs)), "std": float(np.std(accs))}
     print(f"logreg  CV {np.mean(accs):.3f} +- {np.std(accs):.3f}   {[round(a, 2) for a in accs]}")
     # neural nets: one seed per fold for selection (same folds, same seed for both archs)
-    for arch in ARCHS:
+    for arch in CANDIDATES:
         curves = []
         for f, (tr, va) in enumerate(folds):
             _, c = train_net(arch, Xd[tr], yd[tr], EPOCHS, SEED + f, Xd[va], yd[va])
@@ -243,7 +250,7 @@ def main():
                            for m, t, p, c in zip(mt, yt, pred, conf) if t != p]}
     json.dump({"cv": results, "selected": best, "test": test_res,
                "settings": {"folds": N_FOLDS, "epochs_max": EPOCHS, "batch": BATCH, "lr": LR, "weight_decay": WD,
-                            "ensemble_seeds": N_SEEDS, "data": DATA}},
+                            "ensemble_seeds": N_SEEDS, "data": DATA, "candidates": ["logreg"] + CANDIDATES}},
               open(f"{OUT}/metrics.json", "w", encoding="utf-8"), ensure_ascii=False, indent=1)
     json.dump({"provisional": False, "confirmed": "2026-12-04",
                "note": "표현 ID 확정 (0~4, 알파벳 순서). 한국어 모델도 같은 ID를 사용"
