@@ -1,0 +1,269 @@
+{
+ "cv": {
+  "logreg": {
+   "fold_acc": [
+    0.7799145299145299,
+    0.8105902777777777,
+    0.8216931216931217,
+    0.9276041666666667,
+    0.7307291666666668
+   ],
+   "mean": 0.8141062525437526,
+   "std": 0.06491919826677721
+  },
+  "gru": {
+   "fold_acc": [
+    0.8641025641025641,
+    0.8331597222222222,
+    0.9322751322751323,
+    0.9249999999999999,
+    0.8387152777777778
+   ],
+   "mean": 0.8786505392755393,
+   "std": 0.04218945985083661,
+   "best_epochs": 113,
+   "final_epoch_mean": 0.8424258496133495
+  },
+  "cnn": {
+   "fold_acc": [
+    0.8871794871794871,
+    0.7824652777777777,
+    0.9375661375661375,
+    0.8046875,
+    0.8105902777777777
+   ],
+   "mean": 0.844497736060236,
+   "std": 0.05842269377627613,
+   "best_epochs": 76,
+   "final_epoch_mean": 0.840473137973138
+  },
+  "gru_vel": {
+   "fold_acc": [
+    0.9666666666666667,
+    0.8284722222222222,
+    1.0,
+    0.9203125,
+    0.9059027777777778
+   ],
+   "mean": 0.9242708333333333,
+   "std": 0.05841701999681808,
+   "best_epochs": 158,
+   "final_epoch_mean": 0.9192361111111111
+  },
+  "cnn_vel": {
+   "fold_acc": [
+    0.9282051282051281,
+    0.8921874999999999,
+    0.9973544973544973,
+    0.8817708333333334,
+    0.9258680555555556
+   ],
+   "mean": 0.9250772028897029,
+   "std": 0.040476143245606666,
+   "best_epochs": 165,
+   "final_epoch_mean": 0.9112924806674807
+  }
+ },
+ "selected": "cnn_vel",
+ "test": {
+  "model": "cnn_vel",
+  "n": 221,
+  "correct": 217,
+  "accuracy": 0.982,
+  "ci95": [
+   0.954,
+   0.993
+  ],
+  "per_class": {
+   "hello": {
+    "precision": 1.0,
+    "recall": 1.0,
+    "f1-score": 1.0,
+    "n": 15
+   },
+   "no": {
+    "precision": 1.0,
+    "recall": 1.0,
+    "f1-score": 1.0,
+    "n": 13
+   },
+   "what": {
+    "precision": 0.923,
+    "recall": 1.0,
+    "f1-score": 0.96,
+    "n": 12
+   },
+   "yes": {
+    "precision": 0.929,
+    "recall": 1.0,
+    "f1-score": 0.963,
+    "n": 13
+   },
+   "you": {
+    "precision": 0.867,
+    "recall": 1.0,
+    "f1-score": 0.929,
+    "n": 13
+   },
+   "none": {
+    "precision": 1.0,
+    "recall": 0.974,
+    "f1-score": 0.987,
+    "n": 155
+   }
+  },
+  "macro_f1": 0.973,
+  "confusion": [
+   [
+    15,
+    0,
+    0,
+    0,
+    0,
+    0
+   ],
+   [
+    0,
+    13,
+    0,
+    0,
+    0,
+    0
+   ],
+   [
+    0,
+    0,
+    12,
+    0,
+    0,
+    0
+   ],
+   [
+    0,
+    0,
+    0,
+    13,
+    0,
+    0
+   ],
+   [
+    0,
+    0,
+    0,
+    0,
+    13,
+    0
+   ],
+   [
+    0,
+    0,
+    1,
+    1,
+    2,
+    151
+   ]
+  ],
+  "by_dataset": {
+   "ASL Citizen": {
+    "n": 184,
+    "acc": 0.978
+   },
+   "WLASL": {
+    "n": 37,
+    "acc": 1.0
+   }
+  },
+  "by_hand": {
+   "both": {
+    "n": 24,
+    "acc": 1.0
+   },
+   "left": {
+    "n": 48,
+    "acc": 0.979
+   },
+   "right": {
+    "n": 149,
+    "acc": 0.98
+   }
+  },
+  "confidence": {
+   "correct_mean": 0.486,
+   "wrong_mean": 0.369
+  },
+  "background": {
+   "signs": 66,
+   "sign_correct": 66,
+   "sign_accepted_correct": 59,
+   "sign_rejected_as_none": 0,
+   "background": 155,
+   "background_rejected": 155,
+   "background_as_none": 151,
+   "by_kind": {
+    "after": {
+     "n": 41,
+     "rejected": 41
+    },
+    "raise_hold": {
+     "n": 57,
+     "rejected": 57
+    },
+    "raise_lower": {
+     "n": 57,
+     "rejected": 57
+    }
+   },
+   "background_accepted": []
+  },
+  "errors": [
+   {
+    "video": "15957405560017013-WHAT 1",
+    "true": "none",
+    "pred": "what",
+    "conf": 0.281,
+    "dataset": "ASL Citizen",
+    "hand": "right"
+   },
+   {
+    "video": "541403296602635-YES",
+    "true": "none",
+    "pred": "yes",
+    "conf": 0.495,
+    "dataset": "ASL Citizen",
+    "hand": "right"
+   },
+   {
+    "video": "6198968659630029-YOU",
+    "true": "none",
+    "pred": "you",
+    "conf": 0.351,
+    "dataset": "ASL Citizen",
+    "hand": "right"
+   },
+   {
+    "video": "6436088371555648-YOU",
+    "true": "none",
+    "pred": "you",
+    "conf": 0.347,
+    "dataset": "ASL Citizen",
+    "hand": "left"
+   }
+  ]
+ },
+ "settings": {
+  "folds": 5,
+  "epochs_max": 200,
+  "batch": 16,
+  "lr": 0.001,
+  "weight_decay": 0.001,
+  "ensemble_seeds": 5,
+  "data": "data/processed/en_T32_bg",
+  "candidates": [
+   "logreg",
+   "gru",
+   "cnn",
+   "gru_vel",
+   "cnn_vel"
+  ]
+ }
+}
