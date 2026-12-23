@@ -1,0 +1,52 @@
+/* PC 관전 화면 (view.html). 기본 색과 카드는 style.css를 쓴다 */
+body.viewer { padding: 20px 24px; min-height: 100vh; }
+.viewer .topbar { max-width: 1400px; margin: 0 auto 16px; }
+.viewer h1 { margin: 0; font-size: 24px; }
+.viewer h1 .muted { font-size: 16px; font-weight: 600; margin-left: 6px; }
+.viewer .pill { font-size: 14px; padding: 6px 12px; }
+
+.layout { max-width: 1400px; margin: 0 auto; display: grid; grid-template-columns: minmax(0, 1.7fr) minmax(320px, 1fr);
+  gap: 16px; align-items: start; }
+@media (max-width: 900px) { .layout { grid-template-columns: 1fr; } }
+
+.skeleton-card { padding: 10px; }
+.skeleton { position: relative; aspect-ratio: 16 / 9; background: #14121C; border-radius: 12px; overflow: hidden; }
+.skeleton canvas { position: absolute; inset: 0; width: 100%; height: 100%; transform: scaleX(-1); }  /* 폰 화면처럼 거울 */
+.skeleton .countdown { font-size: 160px; }
+.skeleton .rec { font-size: 16px; top: 14px; left: 14px; }
+.skeleton .legend { font-size: 14px; }
+.waiting { position: absolute; inset: 0; display: grid; place-items: center; color: #CFC8DC; font-size: 18px;
+  text-align: center; padding: 20px; }
+.note { margin: 8px 4px 0; }
+
+.side { display: flex; flex-direction: column; gap: 12px; }
+.label { font-size: 13px; font-weight: 700; color: var(--muted); margin-bottom: 8px; letter-spacing: .02em; }
+
+.steps { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px;
+  counter-reset: step; }
+.steps li { counter-increment: step; text-align: center; font-size: 13px; font-weight: 600; color: var(--muted);
+  padding: 8px 2px; border-radius: 10px; background: var(--bg); border: 2px solid transparent; }
+.steps li::before { content: counter(step); display: block; font-size: 18px; font-weight: 800; }
+.steps li.done { color: var(--ok); }
+.steps li.now { color: var(--ink); background: #FFF4DC; border-color: var(--primary); }
+
+.viewer .target { font-size: 30px; }
+.viewer #message { font-size: 20px; }
+.viewer .issues { font-size: 16px; }
+
+.prediction { font-size: 22px; font-weight: 800; color: var(--ink); }
+.prediction.muted { font-size: 16px; font-weight: 600; color: var(--muted); }
+.prediction .lang { font-size: 13px; font-weight: 700; color: var(--muted); margin-right: 6px; }
+.prediction .no { color: var(--try); }
+.bar { height: 10px; background: var(--bg); border-radius: 999px; overflow: hidden; margin-top: 10px; }
+.bar span { display: block; height: 100%; width: 0; background: var(--primary); transition: width .3s; }
+.bar.ok span { background: var(--ok); } .bar.bad span { background: var(--try); }
+
+.viewer #guide { max-height: 36vh; }
+
+.log-card { max-height: 260px; overflow: auto; }
+.log { list-style: none; margin: 0; padding: 0; font-size: 14px; }
+.log li { padding: 5px 0; border-bottom: 1px solid var(--line); display: flex; gap: 8px; }
+.log li:last-child { border-bottom: 0; }
+.log time { color: var(--muted); font-variant-numeric: tabular-nums; }
+.log .ok { color: var(--ok); } .log .bad { color: var(--try); }

@@ -31,6 +31,26 @@ class ReferenceGuideTests(unittest.TestCase):
                       side_effect=lambda record, use_overrides=True: (2, end if use_overrides else 8)):
             return ReferenceGuide(word)
 
+    def test_name_guide_is_cut_out_of_the_phrase(self):
+        frames = []
+        for index in range(60):                          # rest until 30, right wrist rises from 31, 무엇 from 50
+            pose = [None] * 33
+            pose[0], pose[11], pose[12] = [50, 10], [30, 30], [70, 30]
+            pose[15] = [20, 90]
+            pose[16] = [80, 90 - max(0, index - 30) * 3]
+            frames.append(dict(frame=index, pose=pose, left_hand=None, right_hand=None))
+        with patch('tools.ksl_capture.evaluation.read_record', return_value=dict(fps=30, frames=frames)), \
+                patch('tools.ksl_capture.evaluation.annotated_morpheme_range', return_value=(35, 48)) as cut:
+            guide = ReferenceGuide('name')
+        cut.assert_called_once()
+        self.assertEqual(cut.call_args.args[1:], (0, 3))                       # same cut as recognize_dtw.PART_WORDS
+        self.assertEqual((guide.start, guide.end), (31 - guide.LEAD_FRAMES, 48))   # skips the still start, stops before 무엇
+        self.assertEqual(guide.motion_range, (35, 48))
+        self.assertEqual(guide.hands, ('right',))
+        self.assertTrue(capture.has_guide('name'))
+        from tools.ksl import recognize_dtw
+        self.assertEqual(recognize_dtw.PART_WORDS['name'][1:], tuple(capture.PART_GUIDES['name'][2:]))
+
     def test_adjusted_endpoint_changes_timing_without_changing_playback_or_framing(self):
         original = self.guide()
         adjusted = self.guide(end=5)
@@ -143,6 +163,77 @@ class ReferenceGuideTests(unittest.TestCase):
             metadata_path.unlink()
             self.assertIsNone(capture.evaluation.captured_attempt_range(attempt, ref))
 
+
+
+class TakeOrderTests(unittest.TestCase):
+    def test_signer_tag_does_not_change_newest_first_order(self):
+        names = ["no_normal_20261223_142534.mp4", "no_normal_REAL19_20261223_142612.mp4",
+                 "no_normal_20261207_011018.mp4"]
+        with TemporaryDirectory() as tmp:
+            d = Path(tmp) / "no" / "normal"
+            d.mkdir(parents=True)
+            for n in names:
+                (d / n).write_bytes(b"")
+            with patch.object(capture, "OUT", tmp):
+                got = [Path(p).name for p in capture.list_takes("no", "normal")]
+        self.assertEqual(got, [names[1], names[0], names[2]])
+        self.assertEqual(capture.take_time(names[1]), "20261223_142612")
+
+
+class SignerTests(unittest.TestCase):
+    def test_resolve_signer(self):
+        r = capture.resolve_signer
+        self.assertEqual(r(None, None, {}), (None, None, None))
+        self.assertEqual(r("19", "홍길동", {}), ("REAL19", "홍길동", {"REAL19": "홍길동"}))       # new pair: saved
+        saved = {"REAL19": "홍길동"}
+        self.assertEqual(r("19", None, saved), ("REAL19", "홍길동", None))                      # ID only: saved name
+        self.assertEqual(r(None, "홍길동", saved), ("REAL19", "홍길동", None))                  # known name: its ID
+        self.assertEqual(r(None, "김철수", saved), ("REAL20", "김철수", {"REAL19": "홍길동", "REAL20": "김철수"}))
+        self.assertEqual(r(None, "김철수", {}), ("REAL19", "김철수", {"REAL19": "김철수"}))      # first own ID is 19
+        with self.assertRaises(SystemExit):
+            r("19", "김철수", saved)                                                            # ID taken by someone else
+        with self.assertRaises(SystemExit):
+            r("20", "홍길동", saved)                                                            # name already has an ID
+
+    def test_retag_take_renames_video_sidecar_and_log_row(self):
+        with TemporaryDirectory() as tmp:
+            d = Path(tmp) / "no" / "normal"
+            d.mkdir(parents=True)
+            video = d / "no_normal_20261223_142534.mp4"
+            video.write_bytes(b"v")
+            video.with_suffix(".capture.json").write_text("{}", encoding="utf-8")
+            log = Path(tmp) / "capture_log.csv"
+            with patch.object(capture, "OUT", tmp), patch.object(capture, "LOG", str(log)):
+                capture.write_log([{"file": "no/normal/no_normal_20261223_142534.mp4", "word": "no", "class": "normal"}])
+                new = capture.retag_take(str(video), "REAL19", "홍길동")
+                self.assertEqual(Path(new).name, "no_normal_REAL19_20261223_142534.mp4")
+                self.assertTrue(Path(new).with_suffix(".capture.json").exists())
+                self.assertFalse(video.exists())
+                row = capture.read_log()["no/normal/no_normal_REAL19_20261223_142534.mp4"]
+                self.assertEqual((row["signer"], row["name"]), ("REAL19", "홍길동"))
+                self.assertEqual(capture.take_signer(new), "REAL19")
+                self.assertEqual(capture.known_signers({"REAL21": ""}), ["REAL19", "REAL21"])
+                self.assertEqual(capture.next_signer(["REAL19", "REAL21"]), "REAL22")
+                self.assertEqual(capture.next_signer([]), "REAL19")
+                back = capture.retag_take(new, None)                                            # 미지정
+                self.assertEqual(Path(back).name, "no_normal_20261223_142534.mp4")
+                self.assertIsNone(capture.take_signer(back))
+                self.assertEqual(capture.read_log()["no/normal/no_normal_20261223_142534.mp4"]["signer"], "")
+
+    def test_log_gets_signer_columns_and_old_log_is_upgraded(self):
+        with TemporaryDirectory() as tmp:
+            log = Path(tmp) / "capture_log.csv"
+            old = ["file", "word", "class", "frames", "seconds", "real_fps", "written_fps", "width", "height", "time"]
+            log.write_text(",".join(old) + "\nno/normal/a.mp4,no,normal,10,1,10,10,640,480,t\n", encoding="utf-8-sig")
+            video = Path(tmp) / "no" / "normal" / "b.mp4"
+            video.parent.mkdir(parents=True)
+            video.write_bytes(b"")
+            rec = {"path": str(video), "frames": 20, "t0": 0.0, "t1": 2.0, "fps": 10, "w": 640, "h": 480}
+            with patch.object(capture, "OUT", tmp), patch.object(capture, "LOG", str(log)):
+                capture.append_log(rec, "no", "normal", "REAL19", "홍길동")
+                rows = capture.read_log()
+        self.assertEqual(rows["no/normal/a.mp4"]["signer"], "")                                 # old row kept
+        self.assertEqual((rows["no/normal/b.mp4"]["signer"], rows["no/normal/b.mp4"]["name"]), ("REAL19", "홍길동"))
 
 if __name__ == '__main__':
     unittest.main()

@@ -66,7 +66,10 @@ def own_sessions(templates, gap_min=SESSION_GAP_MIN, names=None):
 
 
 def signer_of(template, own):
-    """NIA_SL_..._REAL01_F -> 'REAL01', 직접 찍은 정답 -> own_sessions 결과."""
+    """NIA_SL_..._REAL01_F -> 'REAL01', 수어자 번호를 붙인 직접 촬영(OWN_..._REAL19_F) -> 'REAL19',
+    번호 없는 직접 촬영 -> own_sessions 결과."""
+    if template["name"].startswith("OWN_") and template["name"].split("_")[-2].startswith("REAL"):
+        return template["name"].split("_")[-2]
     if template["name"] in own:
         return own[template["name"]]
     return template["name"].split("_")[-2]
