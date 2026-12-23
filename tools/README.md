@@ -63,6 +63,7 @@ tools/
 │   ├── phrase_order.py           🟢  "이름 → 무엇" 순서 검사 (보너스 대화)
 │   ├── hello_sweep.py            🟢  "안녕하세요" 필수 동작(검지로 팔 훑기) 검사
 │   ├── evaluate_examples.py      🟢  촬영 예제 평가. 인식기가 키포인트 추출 함수를 여기서 가져다 씀
+│   ├── frame_review.py           🟡  확인용 영상을 브라우저에서 한 프레임씩 보고 이상한 프레임 표시 (frame_marks.csv)
 │   ├── dtw_weights.json          🟢  단어별 DTW 특징 가중치 (live_demo에서 클릭으로 수정 가능)
 │   ├── evaluation_ranges.json    🟢  NIA 정답별 실제 동작 구간 보정값
 │   ├── rules/                    🟡  촬영 예제 평가 기준 (손 모양 오차, 높이 범위, 동작 크기). evaluate_examples가 사용
