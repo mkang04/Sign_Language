@@ -163,10 +163,12 @@ def render(data, index, word):
 
 def writer(path, size):
     path.parent.mkdir(parents=True, exist_ok=True)
-    output = cv2.VideoWriter(str(path), cv2.VideoWriter_fourcc(*'mp4v'), FPS, size)
-    if not output.isOpened():
-        raise OSError(f'Cannot write {path}')
-    return output
+    for codec in ('avc1', 'mp4v'):  # H.264 first (plays in VS Code / browsers), mp4v as fallback
+        output = cv2.VideoWriter(str(path), cv2.VideoWriter_fourcc(*codec), FPS, size)
+        if output.isOpened():
+            return output
+        output.release()
+    raise OSError(f'Cannot write {path}')
 
 
 def verify(path):
