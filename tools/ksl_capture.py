@@ -27,6 +27,12 @@ usage:
     .venv\\Scripts\\python.exe tools\\ksl_capture.py --cam 1               # a given camera number (see --list) or a URL
     .venv\\Scripts\\python.exe tools\\ksl_capture.py --words you thanks    # your own word list
     .venv\\Scripts\\python.exe tools\\ksl_capture.py --list               # cameras found: number, name, picture yes/no
+    .venv\\Scripts\\python.exe tools\\ksl_capture.py --signer 19 --name 홍길동   # signer ID (+ name) for the takes recorded now
+    .venv\\Scripts\\python.exe tools\\ksl_capture.py --name 홍길동                # known name -> its ID; new name -> next free ID (19, 20, ...)
+    .venv\\Scripts\\python.exe tools\\ksl_capture.py --signer 19                  # ID only (the name saved for it before is shown)
+        The ID goes into the file names: <word>_<class>_REAL19_<date>_<time>.mp4 (add_reference.py then names the
+        reference ..._REAL19_F; the NIA data has REAL01-18). The name never goes into file names or git: it is kept
+        only on this PC, in data/example/signers.json (ID -> name) and the signer / name columns of capture_log.csv.
     .venv\\Scripts\\python.exe tools\\ksl_capture.py --unmirror          # force 좌우 보정 on (--no-unmirror: off) instead of the saved setting
     Words already in data/example are always listed too.
 
@@ -43,6 +49,7 @@ mouse:
 keys:
     ← → (or A D)  word          ↑ ↓ (or W S) / 1-8  class          Space  start / stop recording
     f  mirror view on/off       m  좌우 보정 on/off (saved video)       c  next camera      Esc  close the review, else quit      q  quit
+    p  next signer (수어자 card: live = the next takes, while reviewing a take = renames that take to the signer)
 
 The selected sign's reference skeleton is displayed at 70% opacity, fitted to its active upper-body motion.
 Resting arms outside that view may be cropped; the guide's placement stays fixed throughout playback.
@@ -77,7 +84,10 @@ from cameras import (camera_key, default_camera, find_cameras, load_cam_settings
 
 OUT = "data/example"
 LOG = f"{OUT}/capture_log.csv"
-WORDS = ["hello", "no", "what", "yes", "you"]          # models/en_v1/class_map.json order
+SIGNERS = f"{OUT}/signers.json"   # {"REAL19": "name"}: local only (data/ is not in git)
+FIRST_OWN_SIGNER = 19             # NIA signers are REAL01-18
+WORDS = ["hello", "no", "what", "yes", "you",          # models/en_v1/class_map.json order
+         "name"]                                        # 이름 (bonus dialogue; guide cut out of 이름 무엇)
 CLASS_INFO = {                    # folder: (short label for the list, what to perform)
     "normal": ("정답", "정답 동작"),
     "shape": ("손모양 변경", "정답과 손모양이 다름"),
@@ -90,11 +100,21 @@ CLASS_INFO = {                    # folder: (short label for the list, what to p
 }
 CLASSES = list(CLASS_INFO)
 PANEL_W = 420
-MIN_H = 1040              # the panel needs this height; smaller camera images are padded below
+MIN_H = 1144              # the panel needs this height; smaller camera images are padded below
 PAGE = 6                  # takes listed per page
 FS_BODY, FS_CAPTION = FS["body"], FS["caption"]
 KEY_LEFT, KEY_UP, KEY_RIGHT, KEY_DOWN = 2424832, 2490368, 2555904, 2621440   # cv2.waitKeyEx on Windows
-LOG_FIELDS = ["file", "word", "class", "frames", "seconds", "real_fps", "written_fps", "width", "height", "time"]
+LOG_FIELDS = ["file", "word", "class", "frames", "seconds", "real_fps", "written_fps", "width", "height", "time",
+              "signer", "name"]
+
+
+# Guides for words with no NIA recording of their own: a labelled morpheme cut out of a phrase recording, the same cut
+# as the recognizer's templates (recognize_dtw.PART_WORDS). word: (phrase recording, hand, morpheme index, pad frames)
+PART_GUIDES = {"name": (evaluation.ROOT / "output/keypoints/kr_what_name/NIA_SL_SEN0337_REAL01_F.json", "right", 0, 3)}
+
+
+def has_guide(word):
+    return word in evaluation.SIGN_PROFILES or word in PART_GUIDES
 
 
 class ReferenceGuide:
@@ -103,10 +123,20 @@ class ReferenceGuide:
     START_DELAY = 0.4
 
     def __init__(self, word):
-        path, hand = evaluation.SIGN_PROFILES[word]
+        part = None
+        if word in evaluation.SIGN_PROFILES:
+            path, hand = evaluation.SIGN_PROFILES[word]
+        else:
+            path, hand, *part = PART_GUIDES[word]
         record = evaluation.read_record(path)
-        bounds = evaluation.annotated_reference_range(record)
-        start, end, frames = evaluation.frames_in_range(record, None)
+        if part:
+            # 이름: from the resting start of 이름 무엇 to the end of 이름 (stops before 무엇, then holds that pose)
+            bounds = evaluation.annotated_morpheme_range(record, *part)
+            start, end, frames = evaluation.frames_in_range(record, (self.lift_start(record, hand, bounds[0]),
+                                                                     bounds[1]))
+        else:
+            bounds = evaluation.annotated_reference_range(record)
+            start, end, frames = evaluation.frames_in_range(record, None)
         self.frames = list(frames)
         self.indices = [frame["frame"] for frame in self.frames]
         fps = record.get("fps")
@@ -130,7 +160,8 @@ class ReferenceGuide:
         self.joints = {0, 11, 12} | {joint for h in self.hands for joint in
                                     ((13, 15) if h == "left" else (14, 16))}
         # Keep framing stable when evaluation ends change; playback still includes preparation and return.
-        display_start, display_end = evaluation.annotated_reference_range(record, use_overrides=False) or (start, end)
+        display_start, display_end = (bounds if part else
+                                      evaluation.annotated_reference_range(record, use_overrides=False) or (start, end))
         points = [point for frame in self.frames if display_start <= frame["frame"] <= display_end
                   for joint, point in self.points(frame).items()
                   if joint in self.joints or (isinstance(joint, tuple) and joint[0] in self.hands)]
@@ -146,6 +177,27 @@ class ReferenceGuide:
             if bottoms:
                 # Display crop only: keep the recorded coordinates and evaluation interval intact.
                 self.high = (self.high[0], min(self.high[1], median(bottoms)))
+
+    LEAD_FRAMES = 15                 # a cut-out guide starts this many frames before the hand starts to rise
+
+    @classmethod
+    def lift_start(cls, record, hand, limit):
+        """First frame to play for a cut-out guide: LEAD_FRAMES before the guide hand's wrist first rises (0.05
+        shoulder widths above where it rests in the clip's first frame), so the long still start of the phrase
+        recording is skipped. Never after `limit` (the morpheme start); the clip's first frame if it cannot tell."""
+        ordered = sorted(record["frames"], key=lambda frame: frame["frame"])
+        first = ordered[0]["frame"]
+        rest = ordered[0]
+        joint = evaluation.WRISTS[hand]
+        a, b, w = (evaluation.pose_point(rest, i) for i in (11, 12, joint))
+        if a is None or b is None or w is None:
+            return first
+        width = math.dist(a[:2], b[:2]) or 1.0
+        for frame in ordered:
+            p = evaluation.pose_point(frame, joint)
+            if frame["frame"] >= limit or (p is not None and (w[1] - p[1]) / width > 0.05):
+                return max(first, min(frame["frame"], limit) - cls.LEAD_FRAMES)
+        return first
 
     def points(self, frame):
         points = {}
@@ -278,10 +330,17 @@ class Camera:
         self.cap.release()
 
 
+def take_time(path):
+    """'<word>_<class>[_REAL19]_<YYYYmmdd>_<HHMMSS>.mp4' -> 'YYYYmmdd_HHMMSS' (the signer ID does not change the order)."""
+    return "_".join(Path(path).stem.split("_")[-2:])
+
+
 def list_takes(word, cls):
     """Videos of one word / class, newest first (the file name ends with the recording time)."""
     d = f"{OUT}/{word}/{cls}"
-    return sorted((f"{d}/{f}" for f in os.listdir(d) if f.endswith(".mp4")), reverse=True) if os.path.isdir(d) else []
+    if not os.path.isdir(d):
+        return []
+    return sorted((f"{d}/{f}" for f in os.listdir(d) if f.endswith(".mp4")), key=take_time, reverse=True)
 
 
 def count_videos(word, cls):
@@ -299,7 +358,99 @@ def rel(path):
     return os.path.relpath(path, OUT).replace(os.sep, "/")
 
 
-def append_log(rec, word, cls):
+def load_signers():
+    """data/example/signers.json -> {"REAL19": "name"} ({} if missing)."""
+    try:
+        return json.loads(Path(SIGNERS).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+
+
+def resolve_signer(signer=None, name=None, signers=None):
+    """(ID or None, name or None) from --signer / --name -> (ID, name, signers to save or None).
+    ID only: the saved name. Name only: its saved ID, or the next free ID from 19. Both: saved as a pair, unless the
+    ID already belongs to another name or the name to another ID (SystemExit, so takes are not mislabelled)."""
+    from ksl.add_reference import signer_id
+    signers = dict(signers or {})
+    signer = signer_id(signer) if signer is not None else None
+    name = " ".join(name.split()) if name else None
+    if name and any(ch in name for ch in '\\/:*?"<>|,'):
+        raise SystemExit(f"이름에 쓸 수 없는 문자가 있습니다: {name}")
+    owner = next((k for k, v in signers.items() if v == name), None) if name else None
+    if signer is None and name is None:
+        return None, None, None
+    if signer is None:
+        if owner:
+            return owner, name, None
+        used = [int(k[4:]) for k in signers if k[4:].isdigit()]
+        signer = f"REAL{max([FIRST_OWN_SIGNER - 1] + used) + 1:02d}"
+    if name is None:
+        return signer, signers.get(signer), None
+    if signers.get(signer) not in (None, name):
+        raise SystemExit(f"{signer}는 이미 '{signers[signer]}'(으)로 저장돼 있습니다. 번호나 이름을 확인하세요.")
+    if owner not in (None, signer):
+        raise SystemExit(f"'{name}'은(는) 이미 {owner}로 저장돼 있습니다. --name만 주면 그 번호를 씁니다.")
+    if signers.get(signer) == name:
+        return signer, name, None
+    signers[signer] = name
+    return signer, name, signers
+
+
+def save_signers(signers):
+    os.makedirs(OUT, exist_ok=True)
+    Path(SIGNERS).write_text(json.dumps(signers, ensure_ascii=False, indent=2, sort_keys=True), encoding="utf-8")
+
+
+def take_signer(path):
+    """'no_normal_REAL19_20261223_142534.mp4' -> 'REAL19', no ID -> None."""
+    return next((p for p in Path(path).stem.split("_")[:-2] if p.startswith("REAL") and p[4:].isdigit()), None)
+
+
+def known_signers(signers):
+    """IDs to offer: those in signers.json and those already in take names under data/example, in number order."""
+    ids = set(signers)
+    if os.path.isdir(OUT):
+        for root, _, files in os.walk(OUT):
+            ids.update(filter(None, (take_signer(f) for f in files if f.endswith(".mp4"))))
+    return sorted(ids, key=lambda k: int(k[4:]))
+
+
+def next_signer(ids):
+    return f"REAL{max([FIRST_OWN_SIGNER - 1] + [int(k[4:]) for k in ids]) + 1:02d}"
+
+
+def write_log(rows):
+    with open(LOG, "w", newline="", encoding="utf-8-sig") as f:
+        w = csv.DictWriter(f, fieldnames=LOG_FIELDS, restval="", extrasaction="ignore")
+        w.writeheader()
+        w.writerows(rows)
+
+
+def retag_take(path, signer, name=None):
+    """Give a recorded take another signer ID (None: no ID) by renaming it (and its .capture.json sidecar) to
+    <word>_<class>[_REALnn]_<date>_<time>.mp4 and fixing its capture_log.csv row. Returns the new path.
+    The video must not be open (close a Review first: Windows cannot rename an open file)."""
+    old = Path(path)
+    word, cls = old.parent.parent.name, old.parent.name
+    new = old.with_name(f"{word}_{cls}{'_' + signer if signer else ''}_{take_time(old)}.mp4")
+    if new == old:
+        return path
+    if new.exists():
+        raise FileExistsError(f"이미 있는 파일입니다: {new}")
+    old.rename(new)
+    side = old.with_suffix(".capture.json")
+    if side.exists():
+        side.rename(new.with_suffix(".capture.json"))
+    log = read_log()
+    row = log.pop(rel(str(old)), None)
+    if row is not None:
+        row.update(file=rel(str(new)), signer=signer or "", name=name or "")
+        log[row["file"]] = row
+        write_log(log.values())
+    return str(new).replace(os.sep, "/")
+
+
+def append_log(rec, word, cls, signer=None, name=None):
     """Log a finished take. A take with fewer than 2 frames (Space pressed twice by accident) is deleted: None."""
     if rec["frames"] < 2:
         os.remove(rec["path"])
@@ -311,10 +462,16 @@ def append_log(rec, word, cls):
     secs = max(rec["t1"] - rec["t0"], 1e-6)
     row = {"file": rel(rec["path"]), "word": word, "class": cls,
            "frames": rec["frames"], "seconds": round(secs, 2), "real_fps": round(rec["frames"] / secs, 2),
-           "written_fps": rec["fps"], "width": rec["w"], "height": rec["h"], "time": time.strftime("%Y-%m-%d %H:%M:%S")}
+           "written_fps": rec["fps"], "width": rec["w"], "height": rec["h"], "time": time.strftime("%Y-%m-%d %H:%M:%S"),
+           "signer": signer or "", "name": name or ""}
+    if os.path.exists(LOG):                                  # a log from before the signer / name columns: rewrite it
+        with open(LOG, encoding="utf-8-sig") as f:
+            header = next(csv.reader(f), [])
+        if header != LOG_FIELDS:
+            write_log(list(read_log().values()))
     new = not os.path.exists(LOG)
     with open(LOG, "a", newline="", encoding="utf-8-sig") as f:
-        w = csv.DictWriter(f, fieldnames=LOG_FIELDS)
+        w = csv.DictWriter(f, fieldnames=LOG_FIELDS, restval="")
         if new:
             w.writeheader()
         w.writerow(row)
@@ -327,10 +484,7 @@ def delete_take(path):
     Path(path).with_suffix(".capture.json").unlink(missing_ok=True)
     log = read_log()
     if log.pop(rel(path), None) is not None:
-        with open(LOG, "w", newline="", encoding="utf-8-sig") as f:
-            w = csv.DictWriter(f, fieldnames=LOG_FIELDS)
-            w.writeheader()
-            w.writerows(log.values())
+        write_log(log.values())
 
 
 class Review:
@@ -406,6 +560,42 @@ def draw_view(img, kp, mirror, recording, rec_secs, review=None, guide=None):
     return view
 
 
+def draw_signer_card(t, y, x0, x1, st, hits):
+    """수어자 card: one chip per known ID (number only, the name is in the caption). Returns the card's bottom."""
+    ix0, ix1 = x0 + CARD_PAD, x1 - CARD_PAD
+    rec, review = st["recording"], st["review"]
+    cap_h, body_h = t.height("caption"), t.height("body")
+    current = take_signer(review.path) if review else st.get("signer")
+    names = st.get("signers", {})
+    chips = [("미지정", None)] + [(str(int(k[4:])), k) for k in st.get("signer_ids", [])] + [("+ 새 번호", "new")]
+    font, chip_h = t.font(FS["body"]), body_h + S
+    rows, row, rx = [], [], ix0
+    for label, value in chips:
+        cw = int(t.d.textlength(label, font=font)) + 3 * S
+        if row and rx + cw > ix1:
+            rows.append(row)
+            row, rx = [], ix0
+        row.append((label, value, rx, cw))
+        rx += cw + S
+    rows.append(row)
+    h = 2 * CARD_PAD + cap_h + S + len(rows) * (chip_h + S) - S
+    t.box(x0, y, x1, y + h, outline="warn" if review else None)
+    who = f"{current} · {names[current]}" if current and names.get(current) else current or "미지정"
+    where = "리뷰 중인 영상 바꾸기" if review else "다음 촬영"
+    t.text(ix0, y + CARD_PAD, f"수어자  ({where} · p)", "caption", "muted")
+    t.text(ix1, y + CARD_PAD, who, "caption", "warn" if review else "fg", bold=True, anchor="ra")
+    yy = y + CARD_PAD + cap_h + S
+    for row in rows:
+        for label, value, cx, cw in row:
+            sel = value == current and value != "new"
+            t.box(cx, yy, cx + cw, yy + chip_h, fill="rec" if sel and rec else "track" if sel else None,
+                  outline=None if sel else "line", r=chip_h // 2)
+            t.text(cx + cw // 2, yy + chip_h // 2, label, "body", "fg" if sel else "muted", bold=sel, anchor="mm")
+            hits.append((cx, yy, cx + cw, yy + chip_h, "signer", value))
+        yy += chip_h + S
+    return y + h
+
+
 def draw_panel(h, text, st):
     """Draws the panel and fills st["hits"] with clickable boxes: (x0, y0, x1, y1, action, value)."""
     t = text.canvas(PANEL_W, h)
@@ -428,6 +618,9 @@ def draw_panel(h, text, st):
             else "Space를 누르면 촬영 시작")
     t.text(ix0, y + CARD_PAD + t.height("title", True) + S // 2, hint, "caption", "muted")
     y += sh + GAP
+
+    # signer: chips (미지정, 19, 20, ..., + 새 번호). Live: for the next takes. Review: re-tags the reviewed take.
+    y = draw_signer_card(t, y, x0, x1, st, hits) + GAP
 
     # camera: shared with live_demo.py (chips, 다시 찾기, 좌우 보정)
     y = draw_camera_card(t, y, x0, x1, st, hits) + GAP
@@ -500,6 +693,8 @@ def draw_panel(h, text, st):
         name = os.path.basename(path)[:-4]
         stamp = name[-15:]                               # YYYYmmdd_HHMMSS
         label = f"{stamp[4:6]}/{stamp[6:8]} {stamp[9:11]}:{stamp[11:13]}:{stamp[13:15]}" if len(stamp) == 15 else name
+        tag = next((p for p in name.split("_") if p.startswith("REAL") and p[4:].isdigit()), None)
+        label += f"  {tag}" if tag else ""                # the signer of this take (ksl_capture --signer / --name)
         r = log.get(rel(path))
         info = f"{float(r['seconds']):.1f}s · {r['frames']}f" if r else ""
         playing = review is not None and review.path == path
@@ -522,7 +717,7 @@ def draw_panel(h, text, st):
         hits.insert(0, ((x0 + x1) // 2 + 30, py - 4, x1, py + cap_h + 4, "page", 1))
     y += th + GAP
 
-    t.text(x0, max(y, h - PAD - cap_h), "f 화면 반전   m 좌우 보정   c 카메라   Esc 리뷰 닫기   q 종료", "caption", "muted")
+    t.text(x0, max(y, h - PAD - cap_h), "f 반전  m 좌우 보정  c 카메라  p 수어자  Esc 리뷰 닫기  q 끝", "caption", "muted")
     return t.bgr()
 
 
@@ -536,6 +731,74 @@ def dpi_aware():
             ctypes.windll.user32.SetProcessDPIAware()
     except Exception:
         pass
+
+
+class AspectLock:
+    """Keep the window's own frame at the picture's aspect ratio while the user drags its edges (Windows only).
+    WINDOW_KEEPRATIO alone only letterboxes the picture inside a freely sized window. This hooks the Win32
+    WM_SIZING message and corrects the rectangle being dragged, so there are no empty bars. Does nothing elsewhere."""
+    WM_SIZING = 0x0214
+    LEFT, RIGHT, TOP, TOPLEFT, TOPRIGHT, BOTTOM, BOTTOMLEFT, BOTTOMRIGHT = range(1, 9)
+
+    def __init__(self, win):
+        self.ratio, self.proc, self.old = None, None, None      # ratio = width / height of the picture
+        try:
+            import ctypes
+            from ctypes import wintypes
+            u = ctypes.windll.user32
+        except (ImportError, AttributeError, OSError):
+            return
+        hwnd = u.FindWindowW(None, win)
+        if not hwnd:
+            return
+        LRESULT = ctypes.c_ssize_t
+        WNDPROC = ctypes.WINFUNCTYPE(LRESULT, wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM)
+        u.SetWindowLongPtrW.restype = ctypes.c_void_p
+        u.SetWindowLongPtrW.argtypes = (wintypes.HWND, ctypes.c_int, ctypes.c_void_p)
+        u.CallWindowProcW.restype = LRESULT
+        u.CallWindowProcW.argtypes = (ctypes.c_void_p, wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM)
+
+        def proc(h, msg, wp, lp):
+            if msg == self.WM_SIZING and self.ratio:
+                self._fix(u, h, wp, ctypes.cast(lp, ctypes.POINTER(wintypes.RECT)).contents)
+                return 1
+            return u.CallWindowProcW(self.old, h, msg, wp, lp)
+
+        self.proc = WNDPROC(proc)                               # kept on self so it is not garbage collected
+        self.old = u.SetWindowLongPtrW(hwnd, -4, ctypes.cast(self.proc, ctypes.c_void_p))   # GWLP_WNDPROC
+
+    def _fix(self, u, hwnd, edge, r):
+        """Adjust the dragged window rect r so its client area (the picture) keeps self.ratio."""
+        from ctypes import byref, wintypes
+        win, client = wintypes.RECT(), wintypes.RECT()
+        u.GetWindowRect(hwnd, byref(win))
+        u.GetClientRect(hwnd, byref(client))
+        fw = (win.right - win.left) - client.right               # frame (borders, title bar) around the picture
+        fh = (win.bottom - win.top) - client.bottom
+        cw, ch = max(1, r.right - r.left - fw), max(1, r.bottom - r.top - fh)
+        if edge in (self.TOP, self.BOTTOM):                      # height dragged: width follows
+            r.right = r.left + fw + round(ch * self.ratio)
+            return
+        ch = round(cw / self.ratio)                              # width or a corner dragged: height follows
+        if edge in (self.TOPLEFT, self.TOPRIGHT):
+            r.top = r.bottom - fh - ch
+        else:
+            r.bottom = r.top + fh + ch
+
+
+def fit_to_window(win, frame):
+    """Scale the composite to the window's inner size ourselves, smoothly (INTER_AREA when shrinking).
+    Left to OpenCV/Windows, a shrunken window drops pixel rows and columns, which breaks thin text strokes.
+    Returns (picture to show, x scale, y scale); mouse positions on the picture / scale = composite position."""
+    try:
+        _, _, w, h = cv2.getWindowImageRect(win)
+    except cv2.error:
+        return frame, 1.0, 1.0
+    fh, fw = frame.shape[:2]
+    if w <= 0 or h <= 0 or (w, h) == (fw, fh):
+        return frame, 1.0, 1.0
+    shown = cv2.resize(frame, (w, h), interpolation=cv2.INTER_AREA if w < fw else cv2.INTER_LINEAR)
+    return shown, w / fw, h / fh
 
 
 def fit_window(win, w, h):
@@ -576,7 +839,20 @@ def main(args):
         while i < len(args) and not args[i].startswith("--"):
             words.append(args[i])
             i += 1
+    def value(flag, example):
+        i = args.index(flag) + 1
+        if i >= len(args) or args[i].startswith("--"):
+            raise SystemExit(f"{flag} 뒤에 값을 주세요 (예: {flag} {example})")
+        return args[i]
     os.chdir(ROOT)
+    signers = load_signers()
+    signer, name, save = resolve_signer(value("--signer", "19") if "--signer" in args else None,
+                                        value("--name", "홍길동") if "--name" in args else None, signers)
+    if save is not None:
+        signers = save
+        save_signers(signers)
+    if signer:
+        print(f"수어자 {signer}{' (' + name + ')' if name else ''}: 번호를 파일 이름에 붙여 저장합니다 (이름은 이 PC에만)")
     if os.path.isdir(OUT):                          # words recorded before stay selectable
         words = words + sorted(d for d in os.listdir(OUT) if os.path.isdir(f"{OUT}/{d}") and d not in words)
     for w in words:
@@ -585,7 +861,7 @@ def main(args):
 
     guides = {}
     for word in words:
-        if word not in evaluation.SIGN_PROFILES:
+        if not has_guide(word):
             continue
         try:
             guides[word] = ReferenceGuide(word)
@@ -608,11 +884,14 @@ def main(args):
     st = {"words": words, "wi": 0, "ci": 0, "mirror": True, "recording": False, "fps": 0.0, "cam_fps": 0.0,
           "counts": {w: {c: count_videos(w, c) for c in CLASSES} for w in words}, "log": read_log(),
           "page": 0, "review": None, "confirm": None, "hits": [], "view_w": 0,
-          "cams": cams, "cam_src": src, "switch": None, "unmirror": cam.unmirror}
+          "cams": cams, "cam_src": src, "switch": None, "unmirror": cam.unmirror,
+          "signer": signer, "name": name, "signers": signers,
+          "signer_ids": sorted(set(known_signers(signers)) | ({signer} if signer else set()), key=lambda k: int(k[4:]))}
     times, n, events = deque(maxlen=30), -1, []
     win = "KSL capture (q: quit)"
     dpi_aware()
     cv2.namedWindow(win, cv2.WINDOW_NORMAL | cv2.WINDOW_KEEPRATIO)   # resizable, so it can fit the screen
+    aspect = AspectLock(win)                                         # resizing keeps the picture's ratio
     shown = None                                                     # composite size the window was fitted to
     cv2.setMouseCallback(win, lambda ev, x, y, flags, _: events.append((ev, x, y, flags))
                          if ev in (cv2.EVENT_LBUTTONDOWN, cv2.EVENT_MOUSEWHEEL) else None)
@@ -647,7 +926,9 @@ def main(args):
                 continue
             if cam.recording:
                 return                                   # nothing is clickable while recording
-            if action == "unmirror":
+            if action == "signer":
+                choose_signer(value)
+            elif action == "unmirror":
                 toggle_unmirror()
             elif action == "camera":
                 st["switch"] = value                     # done in the main loop (camera is reopened there)
@@ -673,6 +954,32 @@ def main(args):
                 else:
                     st["confirm"] = (value, time.time() + 3)   # click again within 3 s to delete
             return
+
+    def choose_signer(value):
+        """value: an ID, None (미지정) or "new" (the next free ID). Live: used for the next takes.
+        Review: the reviewed take is renamed to that ID (the review keeps playing it)."""
+        if value == "new":
+            value = next_signer(st["signer_ids"])
+            st["signers"].setdefault(value, "")
+            save_signers(st["signers"])
+            st["signer_ids"] = sorted(set(st["signer_ids"]) | {value}, key=lambda k: int(k[4:]))
+            print(f"새 수어자 번호 {value} (이름은 --signer {int(value[4:])} --name 이름 으로 붙일 수 있어요)")
+        name_ = st["signers"].get(value) or None if value else None
+        if st["review"]:
+            path = st["review"].path
+            close_review()                               # Windows cannot rename an open video
+            try:
+                new = retag_take(path, value, name_)
+            except OSError as exc:
+                print(f"수어자를 바꾸지 못했습니다: {exc}")
+                new = path
+            st["review"] = Review(new, Extractor)
+            refresh(words[st["wi"]], CLASSES[st["ci"]])
+            if new != path:
+                print(f"{os.path.basename(path)} -> {os.path.basename(new)}")
+        else:
+            st["signer"], st["name"] = value, name_
+            print(f"다음 촬영 수어자: {value or '미지정'}{' (' + name_ + ')' if name_ else ''}")
 
     def toggle_unmirror():
         """좌우 보정 on/off for the current camera, remembered under its name. Takes effect on the next frame."""
@@ -728,13 +1035,15 @@ def main(args):
             frame = np.hstack([view, draw_panel(view.shape[0], text, st)])
             if frame.shape[:2] != shown:                 # first frame, or the camera size changed
                 shown = frame.shape[:2]
+                aspect.ratio = shown[1] / shown[0]
                 fit_window(win, shown[1], shown[0])
-            cv2.imshow(win, frame)
+            picture, sx, sy = fit_to_window(win, frame)        # smooth scaling, so small windows keep crisp text
+            cv2.imshow(win, picture)
 
             k = cv2.waitKeyEx(1)
             while events:
                 ev, x, y, flags = events.pop(0)
-                click(x, y, (1 if flags > 0 else -1) if ev == cv2.EVENT_MOUSEWHEEL else 0)
+                click(round(x / sx), round(y / sy), (1 if flags > 0 else -1) if ev == cv2.EVENT_MOUSEWHEEL else 0)
             if k == 27 and st["review"]:
                 close_review()
                 continue
@@ -745,11 +1054,12 @@ def main(args):
                 if not cam.recording:
                     close_review()
                     n = -1                               # back to the live image right away
-                    cam.start(f"{OUT}/{word}/{cls}/{word}_{cls}_{time.strftime('%Y%m%d_%H%M%S')}.mp4",
+                    tag = f"_{st['signer']}" if st["signer"] else ""
+                    cam.start(f"{OUT}/{word}/{cls}/{word}_{cls}{tag}_{time.strftime('%Y%m%d_%H%M%S')}.mp4",
                               guides.get(word))
                     print(f"REC  {word}/{cls}")
                 else:
-                    r = append_log(cam.stop(), word, cls)
+                    r = append_log(cam.stop(), word, cls, st["signer"], st["name"])
                     if r is None:
                         print("too short, not saved")
                     else:
@@ -765,7 +1075,11 @@ def main(args):
                 cur = order.index(st["cam_src"]) if st["cam_src"] in order else -1
                 st["switch"] = order[(cur + 1) % len(order)]
             elif cam.recording:
-                continue                                 # word / class are fixed while recording
+                continue                                 # word / class / signer are fixed while recording
+            elif k == ord("p"):
+                options = [None] + st["signer_ids"]
+                cur = take_signer(st["review"].path) if st["review"] else st["signer"]
+                choose_signer(options[(options.index(cur) + 1) % len(options)] if cur in options else None)
             elif k in (KEY_LEFT, ord("a")):
                 select(wi=st["wi"] - 1)
             elif k in (KEY_RIGHT, ord("d")):
@@ -777,7 +1091,7 @@ def main(args):
             elif ord("1") <= k <= ord(str(len(CLASSES))):
                 select(ci=k - ord("1"))
     if cam.recording:                                    # window closed mid-take: keep what was recorded
-        r = append_log(cam.stop(), words[st["wi"]], CLASSES[st["ci"]])
+        r = append_log(cam.stop(), words[st["wi"]], CLASSES[st["ci"]], st["signer"], st["name"])
         if r:
             print(f"saved {r['file']} (window closed while recording)")
     close_review()

@@ -394,7 +394,7 @@ def load_templates(words=WORDS, *, background=False):
     for word in words:
         if word in PART_WORDS:
             if not background:                 # the phrase's own backgrounds already cover before / after
-                templates += _part_templates(word)
+                templates += _part_templates(word) + _own_templates(word)   # NIA cut-outs + our own (add_reference)
             continue
         if not background:
             templates += _own_templates(word)

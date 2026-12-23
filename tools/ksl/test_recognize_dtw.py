@@ -261,6 +261,40 @@ class OwnReferenceTests(unittest.TestCase):
         self.assertNotIn(nia["name"], [t["name"] for t in templates])
         self.assertEqual(templates[0]["source"], 'no_normal_20261207_011018')
 
+    def test_reference_name_with_signer(self):
+        import add_reference as A
+        self.assertEqual(A.signer_id("19"), "REAL19")
+        self.assertEqual(A.signer_id("real19"), "REAL19")
+        self.assertEqual(A.signer_id(7), "REAL07")
+        with self.assertRaises(SystemExit):
+            A.signer_id("abc")
+        self.assertEqual(A.reference_name("no", "no_normal_20261223_142534"), "OWN_no_142534_F")      # as before
+        self.assertEqual(A.reference_name("no", "no_normal_20261223_142534", "REAL19"),
+                         "OWN_no_20261223_142534_REAL19_F")
+        self.assertEqual(A.reference_name("no", "no_normal_REAL19_20261223_142534"),                 # from ksl_capture --signer
+                         "OWN_no_20261223_142534_REAL19_F")
+        name = A.reference_name("no", "no_normal_REAL19_20261223_142534")
+        self.assertEqual(name.split("_")[-2], "REAL19")                     # recognize_dtw --check / evaluate_recognizer
+        from tools.ksl.cnn_baseline import signer
+        self.assertEqual(signer(name), "REAL19")
+
+    def test_own_name_references_join_the_nia_cut_outs(self):
+        import add_reference
+        clip = record(line((0, 0.5), (0, -0.8), 20)) | {"width": 600, "height": 400, "fps": 10}
+        cut = {"word": "name", "name": "NIA_SL_SEN0336_REAL01_F", "phase": "sign", "range": [0, 5], "seq": None}
+        with tempfile.TemporaryDirectory() as tmp, \
+                patch.object(R, 'segment', return_value=(3, 12)), \
+                patch.object(add_reference.ew, 'read_record', return_value=clip):
+            written = add_reference.add('name', [Path(tmp) / 'name_normal_REAL19_20261223_150000.json'], tmp)
+            self.assertEqual([p.name for p in written], ['OWN_name_20261223_150000_REAL19_F.json'])
+            with patch.object(R, 'OWN_REF_ROOT', Path(tmp)), patch.object(R, '_part_templates', return_value=[cut]):
+                templates = R.load_templates(("name",))
+                background = R.load_templates(("name",), background=True)
+        self.assertEqual([t["name"] for t in templates], ['NIA_SL_SEN0336_REAL01_F', 'OWN_name_20261223_150000_REAL19_F'])
+        self.assertEqual(background, [])                                  # own clips are signs, never backgrounds
+        with self.assertRaises(SystemExit):
+            add_reference.add('thanks', [], None)
+
     def test_missing_own_reference_is_an_error(self):
         with tempfile.TemporaryDirectory() as tmp, patch.object(R, 'OWN_REF_ROOT', Path(tmp)):
             with self.assertRaises(ValueError):

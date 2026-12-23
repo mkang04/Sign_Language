@@ -1,0 +1,68 @@
+/* 색은 데스크톱 앱(tools/app/theme.py)과 같다 */
+:root {
+  --bg: #F5F2EC; --surface: #FFFFFF; --ink: #1F1B2E; --muted: #5E5873; --line: #E8E2D8;
+  --primary: #FFB22C; --primary-deep: #E39400;
+  --ok: #15803D; --ok-soft: #DCFCE7; --try: #BE123C; --try-soft: #FFE4E8; --almost: #B45309; --almost-soft: #FEF3C7;
+  --rec: #E11D48; --left: #2563EB; --right: #E11D48;
+  --radius: 18px;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; background: var(--bg); color: var(--ink);
+  font-family: "Pretendard", "Apple SD Gothic Neo", "Malgun Gothic", system-ui, sans-serif; }
+body { padding: max(12px, env(safe-area-inset-top)) 12px max(16px, env(safe-area-inset-bottom)); }
+main { max-width: 720px; margin: 0 auto; display: flex; flex-direction: column; gap: 12px; }
+[hidden] { display: none !important; }
+
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius);
+  padding: 14px; box-shadow: 0 2px 0 var(--line); }
+.muted { color: var(--muted); }
+.small { font-size: 13px; }
+.error { color: var(--try); }
+
+.screen { min-height: 90vh; display: grid; place-items: center; }
+.start-card { max-width: 420px; text-align: center; padding: 28px 22px; }
+.start-card h1 { margin: 0 0 8px; font-size: 26px; }
+
+.btn { font: inherit; font-weight: 600; border: 2px solid var(--line); background: var(--surface); color: var(--ink);
+  border-radius: 14px; padding: 12px 16px; min-height: 48px; cursor: pointer; }
+.btn:active { transform: translateY(1px); }
+.btn.primary { background: var(--primary); border-color: var(--primary-deep); }
+.btn.big { width: 100%; font-size: 18px; margin-top: 12px; }
+.btn.subtle { color: var(--muted); }
+.row { display: flex; gap: 8px; flex-wrap: wrap; }
+.actions .btn { flex: 1 1 auto; }
+
+.topbar { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.pill { font-size: 12px; padding: 4px 10px; border-radius: 999px; background: var(--almost-soft); color: var(--almost); }
+.pill.ok { background: var(--ok-soft); color: var(--ok); }
+.pill.bad { background: var(--try-soft); color: var(--try); }
+.pill.subtle { background: transparent; color: var(--muted); border: 1px solid var(--line); }
+.stage { font-weight: 700; }
+
+/* 카메라: 거울처럼 보이게 영상과 관절을 같이 뒤집는다 (서버로 가는 좌표는 뒤집지 않은 원본) */
+.camera { position: relative; padding: 0; overflow: hidden; aspect-ratio: 4 / 3; background: #111; }
+.camera video, .camera canvas { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover;
+  transform: scaleX(-1); }
+.rec { position: absolute; top: 10px; left: 10px; background: var(--rec); color: #fff; font-weight: 700;
+  font-size: 13px; padding: 4px 10px; border-radius: 999px; }
+.countdown { position: absolute; inset: 0; display: grid; place-items: center; font-size: 96px; font-weight: 800;
+  color: #fff; text-shadow: 0 4px 16px rgba(0, 0, 0, .5); }
+.legend { position: absolute; bottom: 8px; right: 10px; font-size: 12px; color: #fff;
+  background: rgba(0, 0, 0, .45); padding: 3px 8px; border-radius: 999px; }
+.dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin: 0 3px 0 6px; }
+.dot.l { background: var(--left); } .dot.r { background: var(--right); }
+
+.message { min-height: 96px; }
+.message.ok { background: var(--ok-soft); border-color: var(--ok); }
+.message.bad { background: var(--try-soft); border-color: var(--try); }
+.target { font-size: 22px; font-weight: 800; margin-bottom: 4px; }
+#message { margin: 0; font-size: 17px; line-height: 1.45; }
+.issues { margin: 6px 0 0; padding-left: 18px; color: var(--try); font-size: 14px; }
+
+.words { display: grid; grid-template-columns: repeat(auto-fit, minmax(100px, 1fr)); gap: 8px; margin-top: 8px; }
+.word { font: inherit; font-weight: 700; font-size: 17px; padding: 12px 6px; border-radius: 14px; cursor: pointer;
+  background: var(--bg); border: 2px solid var(--line); color: var(--ink); display: flex; flex-direction: column;
+  align-items: center; gap: 2px; min-height: 64px; }
+.word small { font-size: 11px; font-weight: 600; color: var(--muted); letter-spacing: .04em; }
+
+#guide { width: 100%; border-radius: 12px; background: #000; max-height: 50vh; }

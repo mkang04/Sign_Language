@@ -24,3 +24,9 @@ scikit-learn==1.9.1
 
 # final GUI app (tools/app/sign_app.py)
 PySide6==6.12.1
+
+# phone demo server (tools/phone_demo). httpx is only for its tests (fastapi TestClient)
+fastapi==0.168.4
+uvicorn==0.58.0
+websockets==17.4
+httpx==0.29.0

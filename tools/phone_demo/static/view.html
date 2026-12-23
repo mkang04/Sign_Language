@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>수어 따라 하기 · 관전 화면</title>
+  <link rel="stylesheet" href="/static/style.css">
+  <link rel="stylesheet" href="/static/view.css">
+</head>
+<body class="viewer">
+  <!-- PC 관전 화면: 보기 전용. 서버가 폰에서 받은 좌표와 판정 결과를 그대로 보여 준다 (카메라 영상은 오지 않는다) -->
+  <header class="topbar">
+    <h1>수어 따라 하기 <span class="muted">관전 화면</span></h1>
+    <div class="row">
+      <span id="phone" class="pill bad">폰 연결 안 됨</span>
+      <span id="fps" class="pill subtle">-- fps</span>
+    </div>
+  </header>
+
+  <div class="layout">
+    <section class="card skeleton-card">
+      <div class="skeleton">
+        <canvas id="overlay"></canvas>
+        <div id="recBadge" class="rec" hidden>● 녹화 중</div>
+        <div id="countdown" class="countdown" hidden></div>
+        <div id="waiting" class="waiting">폰에서 <b>카메라 켜고 시작</b>을 누르면 여기에 관절이 보여요.</div>
+        <div class="legend"><span class="dot l"></span>왼손 <span class="dot r"></span>오른손 · 노란 선 위로 손을 올리면 녹화</div>
+      </div>
+      <p class="muted small note">폰은 카메라 영상을 보내지 않아요. 폰에서 뽑은 관절 좌표만 서버로 와서 판정됩니다.</p>
+    </section>
+
+    <aside class="side">
+      <div class="card">
+        <div class="label">단계</div>
+        <ol id="steps" class="steps">
+          <li data-state="asl">영어 수어</li>
+          <li data-state="guide">안내 영상</li>
+          <li data-state="preparing">준비</li>
+          <li data-state="ksl">한국수어</li>
+          <li data-state="success">완료</li>
+        </ol>
+      </div>
+
+      <div id="messageCard" class="card message">
+        <div id="target" class="target"></div>
+        <p id="message">폰 연결을 기다리는 중이에요.</p>
+        <ul id="issues" class="issues"></ul>
+      </div>
+
+      <div class="card">
+        <div class="label">마지막 인식 결과</div>
+        <div id="prediction" class="prediction muted">아직 없음</div>
+        <div id="bar" class="bar" hidden><span></span></div>
+        <p id="scoreNote" class="muted small"></p>
+      </div>
+
+      <div id="guidePanel" class="card" hidden>
+        <div class="label">한국수어 안내 영상</div>
+        <video id="guide" playsinline muted></video>
+        <p class="muted small">출처: 국립국어원 한국수어사전</p>
+      </div>
+
+      <div class="card log-card">
+        <div class="label">기록</div>
+        <ul id="log" class="log"></ul>
+      </div>
+    </aside>
+  </div>
+
+  <script src="/static/view.js"></script>
+</body>
+</html>

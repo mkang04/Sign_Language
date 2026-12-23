@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#F5F2EC">
+  <title>수어 따라 하기 · 폰 시연</title>
+  <link rel="stylesheet" href="/static/style.css">
+  <!-- MediaPipe Holistic (JS): 학습 데이터를 뽑은 Python Holistic과 같은 계열. 버전 고정 -->
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/holistic@0.5.1675471629/holistic.js" crossorigin="anonymous"></script>
+</head>
+<body>
+  <!-- 시작 화면: 카메라 권한과 영상 재생은 사용자의 터치가 있어야 켜진다 (특히 iPhone) -->
+  <section id="start" class="screen">
+    <div class="card start-card">
+      <h1>수어 따라 하기</h1>
+      <p class="muted">카메라 영상은 폰 밖으로 나가지 않아요.<br>폰에서 관절 좌표만 뽑아 컴퓨터로 보내요.</p>
+      <button id="startBtn" class="btn primary big">카메라 켜고 시작</button>
+      <p id="startError" class="error" hidden></p>
+    </div>
+  </section>
+
+  <main id="app" hidden>
+    <header class="topbar">
+      <span id="conn" class="pill">연결 중</span>
+      <span id="stage" class="stage">준비</span>
+      <span id="fps" class="pill subtle">-- fps</span>
+    </header>
+
+    <!-- 카메라 + 관절 + 노란 선 -->
+    <div class="camera card">
+      <video id="cam" playsinline muted autoplay></video>
+      <canvas id="overlay"></canvas>
+      <div id="recBadge" class="rec" hidden>● 녹화 중</div>
+      <div id="countdown" class="countdown" hidden></div>
+      <div class="legend"><span class="dot l"></span>왼손 <span class="dot r"></span>오른손</div>
+    </div>
+
+    <!-- 안내 문구 -->
+    <div class="card message">
+      <div id="target" class="target"></div>
+      <p id="message">모델을 불러오는 중이에요...</p>
+      <p id="prediction" class="muted small"></p>
+      <ul id="issues" class="issues"></ul>
+    </div>
+
+    <!-- 단어 고르기 (ASL 단계) -->
+    <div id="wordPanel" class="card">
+      <p class="muted small">영어 수어(ASL)로 단어를 하거나, 아래에서 골라 바로 시작하세요.</p>
+      <div class="words">
+        <button class="word" data-word="hello">안녕하세요<small>HELLO</small></button>
+        <button class="word" data-word="no">아니<small>NO</small></button>
+        <button class="word" data-word="what">무엇<small>WHAT</small></button>
+        <button class="word" data-word="yes">맞다<small>CORRECT</small></button>
+        <button class="word" data-word="you">당신<small>YOU</small></button>
+      </div>
+    </div>
+
+    <!-- 한국수어 안내 영상 -->
+    <div id="guidePanel" class="card" hidden>
+      <video id="guide" playsinline muted controls></video>
+      <p class="muted small">출처: 국립국어원 한국수어사전</p>
+      <div class="row">
+        <button id="skipBtn" class="btn">영상 건너뛰기</button>
+      </div>
+    </div>
+
+    <!-- 버튼 -->
+    <div class="row actions">
+      <button id="replayBtn" class="btn" hidden>안내 영상 다시 보기</button>
+      <button id="resetBtn" class="btn">처음으로</button>
+      <button id="swapBtn" class="btn subtle" title="왼손·오른손 색이 반대로 보이면 누르세요">좌우 바꾸기</button>
+    </div>
+  </main>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>
