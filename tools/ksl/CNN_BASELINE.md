@@ -4,13 +4,14 @@
 앱·DTW·자세 피드백·원본 데이터는 변경하지 않습니다. 속도 입력, 증강,
 ASL 전이학습은 이 기준 실험과 비교할 다음 단계입니다.
 
-프로젝트 루트에서 필요한 패키지가 설치된 Python으로 실행합니다.
-현재 `.venv`는 원래 Python 경로가 없어 실행되지 않습니다.
+프로젝트 루트에서 `.venv`의 Python으로 실행합니다.
+`.venv`는 설치된 Python 3.12(`anaconda3/envs/vision312`)를 기반으로 하며,
+패키지는 프로젝트 `.venv`에 설치된 것을 사용합니다.
 
 ```powershell
-& C:/Users/user/anaconda3/envs/kn/python.exe -m tools.ksl.cnn_baseline train
-& C:/Users/user/anaconda3/envs/kn/python.exe -m tools.ksl.cnn_baseline predict recording.json --trimmed
-& C:/Users/user/anaconda3/envs/kn/python.exe -m unittest tools.ksl.test_cnn_baseline
+.\.venv\Scripts\python.exe -m tools.ksl.cnn_baseline train
+.\.venv\Scripts\python.exe -m tools.ksl.cnn_baseline predict recording.json --trimmed
+.\.venv\Scripts\python.exe -m unittest tools.ksl.test_cnn_baseline
 ```
 
 기본 결과: `output/check/ksl_cnn_baseline/model.pt`, `metrics.json`.
