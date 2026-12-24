@@ -36,7 +36,6 @@ output/example_evaluate/keypoint/<word>/<class>/<video>.json)가 있으면 몸·
 import argparse
 import bisect
 import math
-import bisect
 from functools import lru_cache
 import csv
 import json
@@ -650,8 +649,7 @@ button:hover{background:#3a3550}#slider{flex:1;min-width:200px}
  <div class="help">← → 또는 A D 1프레임 (Shift 10) · Space 재생 · Home/End · ↑ ↓ 영상 이동 · M 프레임 표시 · [ ] Evaluation 구간 시작/끝 (evaluation_ranges.json에 저장) · T 영상 보기/숨기기 (직접 찍은 영상) · R 이 영상의 JSON 전체 이상함 · E Evaluation 구간 재지정 필요 (R·E 모두 메모 칸 = 이유, 메모 후 Esc → R/E) · 표시는 frame_marks.csv / bad_files.csv / range_redo.csv에 저장</div>
 </div>
 <script>
-let run='',showVideo=false,hasVideo=false,list=[],cur=null,n=0,fps=30,fi=0,timer=null,imgs=[],marks=[],counts={},badMap={},curBad=null,curKp='',rangeMap={},curRange=null,ev=null;
-let run='',showNumbers=false,showVideo=false,hasVideo=false,list=[],cur=null,n=0,fps=30,fi=0,timer=null,imgs=[],marks=[],counts={},badMap={},curBad=null,curKp='';
+let run='',showNumbers=false,showVideo=false,hasVideo=false,list=[],cur=null,n=0,fps=30,fi=0,timer=null,imgs=[],marks=[],counts={},badMap={},curBad=null,curKp='',rangeMap={},curRange=null,ev=null;
 const $=id=>document.getElementById(id);
 async function init(){
   const r=await (await fetch('/api/videos')).json();list=r.videos;badMap=r.bad||{};rangeMap=r.range||{};run=r.run;

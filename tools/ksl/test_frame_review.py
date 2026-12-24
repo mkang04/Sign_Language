@@ -1,4 +1,7 @@
 import json
+import re
+import shutil
+import subprocess
 import tempfile
 import threading
 import unittest
@@ -79,6 +82,14 @@ class FrameReviewTests(unittest.TestCase):
             self.assertEqual(fr.set_eval_range("hello/REAL01.mp4", reset=True)["current"], (2, 6))
             self.assertEqual(list(json.loads(settings.read_text(encoding="utf-8"))), ["OTHER_F"])   # others kept
             self.assertIsNone(fr.range_info("hello_group01.mp4", 12))             # no keypoint folder: no range
+
+    @unittest.skipUnless(shutil.which("node"), "node not installed")
+    def test_page_script_has_no_syntax_error(self):
+        """One syntax error (a line doubled by a merge) stops the whole page: it stays at "영상을 고르세요"."""
+        script = self.root / "page.js"
+        script.write_text(re.search(r"<script>(.*)</script>", fr.PAGE, re.S)[1], encoding="utf-8")
+        done = subprocess.run(["node", "--check", str(script)], capture_output=True, text=True, encoding="utf-8")
+        self.assertEqual(done.returncode, 0, done.stderr)
 
     def test_lists_and_decodes_every_frame(self):
         listed = json.loads(self.get("/api/videos")[1])["videos"]
