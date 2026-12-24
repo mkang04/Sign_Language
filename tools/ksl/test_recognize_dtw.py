@@ -197,9 +197,15 @@ class RecognizerTests(unittest.TestCase):
             with patch.object(R, 'REF_ROOT', root), patch.object(R.ew, 'read_record', return_value=source), \
                     patch.object(R.ew, 'annotated_reference_range', return_value=(8, 20)) as interval:
                 bank = R.load_templates(('yes',), background=True)
-            interval.assert_called_once_with(source, use_overrides=False)
+            interval.assert_any_call(source, use_overrides=False)
             self.assertEqual([t['range'] for t in bank], [[0, 7], [21, 29]])
             self.assertEqual([t['phase'] for t in bank], ['before', 'after'])
+            for reviewed, expected in (((10, 18), [[0, 7], [21, 29]]),          # narrowed: the cut part is not background
+                                       ((4, 24), [[0, 3], [25, 29]])):          # widened: the added part is not either
+                with patch.object(R, 'REF_ROOT', root), patch.object(R.ew, 'read_record', return_value=source), \
+                        patch.object(R.ew, 'annotated_reference_range',
+                                     side_effect=lambda r, use_overrides=True: reviewed if use_overrides else (8, 20)):
+                    self.assertEqual([t['range'] for t in R.load_templates(('yes',), background=True)], expected)
 
 
 class ReferenceExclusionTests(unittest.TestCase):

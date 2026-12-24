@@ -21,7 +21,7 @@
 
 준비·마무리 거절: 각 원본 동작 구간(use_overrides=False)의 시작 전/종료 후를 거절용 템플릿으로 읽는다.
     후보 단어보다 이 앞뒤 구간에 더 가깝거나 동률이면 recognized=False, reason=background_closer.
-    평가 구간을 좁히며 제외한 정상 동작 부분은 거절 자료에 넣지 않는다. 앞뒤 자료는 순수 정지가 아닌
+    평가 구간을 좁히며 제외한 정상 동작 부분과, 원본 구간 밖으로 넓힌 부분은 거절 자료에 넣지 않는다. 앞뒤 자료는 순수 정지가 아닌
     준비·복귀 동작도 포함하며, 모든 비수어를 대표하지 않는다. --check와 별도로 check_background.py로 검증.
 
 단어별 가중치 (tools/ksl/dtw_weights.json, 없으면 기본값 DEFAULT_WEIGHTS):
@@ -414,6 +414,8 @@ def load_templates(words=WORDS, *, background=False):
                 raise SystemExit(f"정답 동작 구간이 없습니다 (data/morpheme 필요): {path}")
             if background:
                 first, last, _ = ew.frames_in_range(record, None)
+                reviewed = ew.annotated_reference_range(record)      # widened past the label: sign, not background
+                bounds = (min(bounds[0], reviewed[0]), max(bounds[1], reviewed[1]))
                 ranges = [('before', (first, bounds[0] - 1)), ('after', (bounds[1] + 1, last))]
             else:
                 ranges = [('sign', bounds)]
