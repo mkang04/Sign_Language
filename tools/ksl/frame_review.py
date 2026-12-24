@@ -11,14 +11,22 @@ ASL trim_review.py처럼 서버가 영상을 프레임별 JPEG로 풀어서 보�
     .venv\\Scripts\\python.exe tools\\ksl\\frame_review.py --port 8800 --no-browser
     Ctrl+C로 종료.
 
-키:  ← →  1프레임 (Shift: 10프레임)   Space  재생 / 멈춤   Home End  처음 / 끝
+키:  ← →  또는 A D  1프레임 (Shift: 10프레임)   Space  재생 / 멈춤   Home End  처음 / 끝
      ↑ ↓  이전 / 다음 영상             M  이 프레임 표시 (메모와 함께) / 표시 지우기
      R    이 영상의 키포인트 JSON 전체를 "이상함"으로 표시 / 다시 누르면 해제 (메모 칸 내용이 이유로 저장)
+     E    이 영상의 Evaluation 구간(evaluation_ranges.json의 start/end_frame)을 다시 정해야 함 / 다시 누르면 해제
+          (누른 프레임과 메모 칸 내용이 함께 저장)
+     [ ]  지금 프레임을 Evaluation 구간의 시작 / 끝으로 정해 evaluation_ranges.json에 바로 저장
+          (화면 아래에 지금 구간과 키포인트 프레임 번호가 보인다. "구간 원래대로" 버튼 = 그 영상 줄 삭제)
+          NIA 확인 영상은 라벨 구간 안에서만, 직접 찍은 영상(--own)은 영상 안 어디든 정할 수 있다. 직접 찍은 영상은
+          인식용 템플릿(references/kr_<word>/OWN_*.json)도 새 구간으로 바로 다시 잘라 쓴다 (아직 없으면 구간만 저장)
      K    양손 확대 화면의 관절 번호 (0~20) 표시 / 숨기기
      T    (--own) 원본 영상을 키포인트 아래에 보이기 / 숨기기. 처음에는 키포인트만 보인다
 영상 속 "frame N" 글자는 원본 키포인트 프레임 번호이고, 화면 아래 "영상 프레임"은 이 영상의 프레임 번호다.
 표시는 <root>/frame_marks.csv 에 바로 저장된다: video, frame (영상 프레임, 0부터), seconds, note, time.
 R 표시는 <root>/bad_files.csv: video, keypoint (그 영상의 키포인트 JSON / 폴더, 프로젝트 기준), note, time.
+E 표시는 <root>/range_redo.csv: video, keypoint, reference (evaluation_ranges.json에 쓰는 이름), frame (누른 영상 프레임),
+note, time.
 
 --own (data/example, ksl_capture.py로 찍은 원본 영상): 그 영상의 키포인트(extract_examples.py 결과,
 output/example_evaluate/keypoint/<word>/<class>/<video>.json)가 있으면 몸·손 점을 그리고 오른쪽에 왼손 /
@@ -26,6 +34,8 @@ output/example_evaluate/keypoint/<word>/<class>/<video>.json)가 있으면 몸·
 여기서는 영상 프레임 = 키포인트 프레임 번호다.
 """
 import argparse
+import bisect
+import math
 import bisect
 from functools import lru_cache
 import csv
@@ -56,6 +66,8 @@ COLORS = {"left_hand": (255, 140, 60), "right_hand": (60, 60, 255)}   # BGR: lef
 VIEW_H, PANEL_W = 720, 420      # own videos: picture scaled to 720 high, hand panel on the right
 MARK_FIELDS = ["video", "frame", "seconds", "note", "time"]
 BAD_FIELDS = ["video", "keypoint", "note", "time"]
+RANGE_FIELDS = ["video", "keypoint", "reference", "frame", "note", "time"]
+REVIEW_FPS = 30                  # render_face_review.py writes every review video at 30 fps
 CACHE_VIDEOS = 6                 # decoded videos kept in memory
 
 lock = threading.Lock()
@@ -328,6 +340,167 @@ def set_bad(video, bad, note=""):
         return row
 
 
+def range_path():
+    return state["root"] / "range_redo.csv"
+
+
+def read_range():
+    path = range_path()
+    if not path.is_file():
+        return []
+    with open(path, encoding="utf-8-sig", newline="") as f:
+        return list(csv.DictReader(f))
+
+
+def set_range(video, redo, frame=0, note=""):
+    """Mark (redo=True) or unmark one video as needing its evaluation range set again. Returns its row or None.
+    reference: the key evaluation_ranges.json uses for that keypoint file (NIA_..._REALnn_F / OWN_...)."""
+    with lock:
+        rows = [r for r in read_range() if r["video"] != video]
+        row = None
+        if redo:
+            kp = keypoint_source(video)
+            row = {"video": video, "keypoint": kp, "reference": Path(kp).stem if kp else "", "frame": str(frame),
+                   "note": note, "time": time.strftime("%Y-%m-%d %H:%M:%S")}
+            rows.append(row)
+        with open(range_path(), "w", encoding="utf-8-sig", newline="") as f:
+            w = csv.DictWriter(f, fieldnames=RANGE_FIELDS, extrasaction="ignore")
+            w.writeheader()
+            w.writerows(sorted(rows, key=lambda r: r["video"]))
+        return row
+
+
+def range_record(video):
+    """NIA review video <word>/REALnn.mp4 -> its keypoint record (frame numbers only), or None."""
+    kp = keypoint_source(video)
+    if not kp.startswith("data/keypoint/"):
+        return None
+    folder = ROOT / kp
+    prefix = folder.name + "_"
+    ids = sorted(int(f.name[len(prefix):-len("_keypoints.json")]) for f in folder.glob(prefix + "*_keypoints.json"))
+    if not ids:
+        return None
+    return {"source": kp, "frames": [{"frame": i} for i in ids]}
+
+
+def own_reference(video):
+    """Own recording with keypoints -> (word, clip record, reference path), else None. The path may not exist yet:
+    the clip was not added with add_reference.py."""
+    from tools.ksl import add_reference as ar
+    path = resolve(state["root"], video)
+    try:
+        rel = path.relative_to(OWN_ROOT.resolve())
+    except (AttributeError, ValueError):
+        return None
+    word, kp = rel.parts[0], OWN_KEYPOINTS / rel.with_suffix(".json")
+    if not kp.is_file() or word not in ar.rd.WORDS + tuple(ar.rd.PART_WORDS):
+        return None
+    folder = ar.rd.OWN_REF_ROOT / f"kr_{word}"
+    source = f'"source":{json.dumps(path.stem)}'
+    target = next((p for p in sorted(folder.glob("OWN_*.json"))                # added with --signer: other name
+                   if source in p.read_text(encoding="utf-8")[:400]), None)
+    return word, json.loads(kp.read_text(encoding="utf-8")), target or folder / f"{ar.reference_name(word, path.stem)}.json"
+
+
+def own_range_info(video, n):
+    """range_info of an own recording (video frame = keypoint frame). label: the Segmenter's interval."""
+    from tools.ksl import add_reference as ar
+    own = own_reference(video)
+    if own is None or not own[1]["frames"]:
+        return None
+    _, record, target = own
+    ids = [f["frame"] for f in record["frames"]]
+    entry = read_ranges().get(target.stem)
+    auto = ar.rd.segment(record)
+    return {"reference": target.stem, "kp_frames": list(range(n)), "label": auto,
+            "current": (entry["start_frame"], entry["end_frame"]) if entry else auto,
+            "limit": (min(ids), max(ids)), "overridden": entry is not None, "own": True, "template": target.is_file()}
+
+
+def cut_own_reference(video, bounds):
+    """Cut an own recording's reference again (bounds None: the Segmenter's interval). Not added yet: only checked."""
+    from tools.ksl import add_reference as ar
+    _, record, target = own_reference(video)
+    ref = ar.slim(record, Path(video).stem, bounds)
+    if ref is None or not any(f.get("left_hand") or f.get("right_hand") for f in ref["frames"]):
+        raise ValueError("이 구간에는 손 키포인트가 없어서 정답 템플릿으로 쓸 수 없어요.")
+    if target.is_file():
+        target.write_text(json.dumps(ref, separators=(",", ":")), encoding="utf-8")
+
+
+def range_info(video, n):
+    """Evaluation range of a NIA review video or an own recording (own_range_info), in keypoint frame numbers:
+    kp_frames: keypoint frame shown at each video frame (as render_face_review.py samples them),
+    current: range in use now (label + evaluation_ranges.json), label: range from data/morpheme (None: no label),
+    limit: what evaluation_ranges.json may hold (inside the label range when there is one), overridden: has an entry."""
+    from tools.ksl import evaluate_wrist as ew
+    record = range_record(video)
+    if record is None:
+        return own_range_info(video, n)
+    ids = [f["frame"] for f in record["frames"]]
+    source = Path(record["source"])
+    annotation = ROOT / "data/morpheme" / Path(*source.parts[2:]).with_name(f"{source.name}_morpheme.json")
+    fps = REVIEW_FPS
+    if annotation.is_file():
+        fps = (ids[-1] + 1) / json.loads(annotation.read_text(encoding="utf-8-sig"))["metaData"]["duration"]
+    kp_frames = [ids[max(0, bisect.bisect_right(ids, step / REVIEW_FPS * fps) - 1)] for step in range(n)]
+    label = ew.annotated_reference_range(record, use_overrides=False)
+    try:
+        current = ew.annotated_reference_range(record)
+    except ValueError:                                           # a broken entry: show the label range
+        current = label
+    settings = read_ranges()
+    return {"reference": source.name, "kp_frames": kp_frames, "current": current, "label": label,
+            "limit": label or (ids[0], ids[-1]), "overridden": source.name in settings}
+
+
+def read_ranges():
+    from tools.ksl import evaluate_wrist as ew
+    if not ew.RANGE_SETTINGS.is_file():
+        return {}
+    return json.loads(ew.RANGE_SETTINGS.read_text(encoding="utf-8-sig"))
+
+
+def write_ranges(settings):
+    """evaluation_ranges.json in its own layout: one reference per line, existing order kept."""
+    from tools.ksl import evaluate_wrist as ew
+    body = ",\n".join(f"  {json.dumps(k)}: {json.dumps(v)}" for k, v in settings.items())
+    with open(ew.RANGE_SETTINGS, "w", encoding="utf-8", newline="\r\n") as f:
+        f.write("{\n" + body + "\n}\n")
+
+
+def set_eval_range(video, start=None, end=None, reset=False):
+    """Save (or with reset remove) the evaluation range of a video, in keypoint frame numbers.
+    Own recording: its reference is cut again to that range.
+    start / end None: keep the current one. Returns the new range_info (without kp_frames)."""
+    n = len(video_data(video)["frames"])                      # before the lock: video_data takes it too
+    with lock:
+        info = range_info(video, n)
+        if info is None:
+            raise ValueError("이 영상은 구간을 정할 수 없어요 (키포인트가 없거나 비교 영상이에요).")
+        settings = read_ranges()
+        bounds = None
+        if reset:
+            settings.pop(info["reference"], None)
+        else:
+            cur = info["current"] or info["limit"]
+            lo, hi = info["limit"]
+            a, b = cur[0] if start is None else int(start), cur[1] if end is None else int(end)
+            if not a < b:
+                raise ValueError(f"시작({a})이 끝({b})보다 앞이어야 해요.")
+            if a < lo or b > hi:
+                where = "라벨(data/morpheme) 구간" if info["label"] and not info.get("own") else "영상"
+                raise ValueError(f"{where} {lo}~{hi} 안에서만 정할 수 있어요 (지금 {a}~{b}).")
+            bounds = (a, b)
+            settings[info["reference"]] = {"start_frame": a, "end_frame": b}
+        if info.get("own"):
+            cut_own_reference(video, bounds)                      # first: a refused range is not saved
+        write_ranges(settings)
+        info = range_info(video, n)
+        info.pop("kp_frames")
+        return info
+
+
 def marks_path():
     return state["root"] / "frame_marks.csv"
 
@@ -382,14 +555,17 @@ class Handler(BaseHTTPRequestHandler):
             if url.path == "/api/videos":
                 return self.js({"root": str(state["root"]), "run": state["run"],
                                 "videos": videos(state["root"], state["signers"]),
-                                "bad": {r["video"]: r["note"] for r in read_bad()}})
+                                "bad": {r["video"]: r["note"] for r in read_bad()},
+                                "range": {r["video"]: r["note"] for r in read_range()}})
             if url.path == "/api/info":
                 d = video_data(q["v"])
                 marks = [r for r in read_marks() if r["video"] == q["v"]]
                 bad = next((r for r in read_bad() if r["video"] == q["v"]), None)
                 return self.js({"n": len(d["frames"]), "fps": d["fps"], "w": d["w"], "h": d["h"], "marks": marks,
                                 "has_video": d["video_frames"] is not None,
-                                "bad": bad, "keypoint": keypoint_source(q["v"])})
+                                "bad": bad, "keypoint": keypoint_source(q["v"]),
+                                "range": next((r for r in read_range() if r["video"] == q["v"]), None),
+                                "eval": range_info(q["v"], len(d["frames"]))})
             if url.path == "/frame":
                 d = video_data(q["v"])
                 i = int(q["i"])
@@ -408,13 +584,18 @@ class Handler(BaseHTTPRequestHandler):
             body = json.loads(self.rfile.read(int(self.headers.get("Content-Length") or 0)) or b"{}")
             if urlparse(self.path).path == "/api/bad" and resolve(state["root"], body["video"]):
                 return self.js({"bad": set_bad(body["video"], bool(body.get("bad")), str(body.get("note", "")))})
+            if urlparse(self.path).path == "/api/range" and resolve(state["root"], body["video"]):
+                return self.js({"range": set_range(body["video"], bool(body.get("redo")), int(body.get("frame", 0)),
+                                                   str(body.get("note", "")))})
+            if urlparse(self.path).path == "/api/eval" and resolve(state["root"], body["video"]):
+                return self.js(set_eval_range(body["video"], body.get("start"), body.get("end"), bool(body.get("reset"))))
             if urlparse(self.path).path == "/api/mark" and resolve(state["root"], body["video"]):
                 fps = video_data(body["video"])["fps"]
                 return self.js(set_mark(body["video"], int(body["frame"]), str(body.get("note", "")), fps,
                                         bool(body.get("remove"))))
             self.js({"error": "not found"}, 404)
         except PermissionError:
-            self.js({"error": "frame_marks.csv / bad_files.csv가 다른 프로그램(Excel 등)에서 열려 있어요. 닫고 다시 해 주세요."}, 409)
+            self.js({"error": "frame_marks.csv / bad_files.csv / range_redo.csv / evaluation_ranges.json이 다른 프로그램(Excel 등)에서 열려 있어요. 닫고 다시 해 주세요."}, 409)
         except (KeyError, ValueError, TypeError) as e:
             self.js({"error": str(e)}, 400)
 
@@ -424,8 +605,13 @@ PAGE = r"""<!DOCTYPE html><html lang="ko"><head><meta charset="utf-8"><title>프
 body{margin:0;font-family:"Malgun Gothic",system-ui,sans-serif;background:#16141d;color:#e8e4f0;display:flex;height:100vh}
 #side{width:270px;overflow:auto;border-right:1px solid #2c2838;padding:8px;font-size:13px;flex:none}
 #side .dir{color:#9a93ad;margin:10px 4px 4px;font-weight:700}
-#side a{display:block;padding:4px 8px;border-radius:6px;color:#d8d2e6;text-decoration:none;cursor:pointer}
-#side a.on{background:#3b3550;color:#fff}#side a .m{color:#ffb22c;float:right}#side a .x{color:#ff5b6e;font-weight:700;margin-left:4px}
+#side a{display:flex;align-items:center;gap:2px;padding:4px 8px;border-radius:6px;color:#d8d2e6;text-decoration:none;cursor:pointer}
+#side a.on{background:#3b3550;color:#fff}#side a .n{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#side a .m{color:#ffb22c;flex:none;margin-left:4px}#side a .x,#side a .e{flex:none}#side a .x{color:#ff5b6e;font-weight:700;margin-left:4px}
+#side a .e{color:#5bc8ff;font-weight:700;margin-left:4px}
+#rangebox{display:none;background:#123a52;color:#cdeeff;border:1px solid #5bc8ff;border-radius:6px;padding:4px 10px}
+#evalbox{color:#9be6a8}#evalbox b{color:#c8ffd0}
+#slider{accent-color:#6fd88a}
 #badbox{display:none;background:#5a1622;color:#ffd0d6;border:1px solid #ff5b6e;border-radius:6px;padding:4px 10px}
 #main{flex:1;display:flex;flex-direction:column;min-width:0;padding:10px;gap:8px}
 #view{flex:1;display:flex;align-items:center;justify-content:center;min-height:0;background:#0d0c12;border-radius:8px}
@@ -441,7 +627,7 @@ button:hover{background:#3a3550}#slider{flex:1;min-width:200px}
 </style></head><body>
 <div id="side"></div>
 <div id="main">
- <div id="bar"><b id="title">영상을 고르세요</b><span id="badbox"></span><span id="err"></span></div>
+ <div id="bar"><b id="title">영상을 고르세요</b><span id="badbox"></span><span id="rangebox"></span><span id="evalbox"></span><span id="err"></span></div>
  <div id="view"><img id="img" alt=""></div>
  <div id="bar">
   <button onclick="seek(0)">⏮</button><button onclick="step(-10)">-10</button><button onclick="step(-1)">◀</button>
@@ -455,32 +641,39 @@ button:hover{background:#3a3550}#slider{flex:1;min-width:200px}
   <input id="note" placeholder="메모 (예: 오른손 엄지 튐)" onkeydown="if(event.key==='Enter'){event.preventDefault();mark();this.blur()}else if(event.key==='Escape')this.blur()">
   <button onclick="mark()">M 이 프레임 표시</button><button onclick="unmark()">표시 지우기</button>
   <button onclick="toggleBad()">R 이 JSON 이상함 표시 / 해제</button>
+  <button onclick="toggleRange()">E 구간 재지정 필요 / 해제</button>
+  <span id="evalctl" style="display:none"><button onclick="setEval('start')">[ 여기서 시작</button><button onclick="setEval('end')">] 여기서 끝</button><button onclick="resetEval()">구간 원래대로</button></span>
   <button id="kbtn" onclick="toggleNumbers()">K 번호 표시</button>
   <button id="vbtn" onclick="toggleVideo()" style="display:none">T 영상 보기</button>
  </div>
  <div id="marks"></div>
- <div class="help">← → 1프레임 (Shift 10) · Space 재생 · Home/End · ↑ ↓ 영상 이동 · M 프레임 표시 · T 영상 보기/숨기기 (직접 찍은 영상) · R 이 영상의 JSON 전체 이상함 (메모 칸 = 이유, 메모 후 Esc → R) · 표시는 frame_marks.csv / bad_files.csv에 저장</div>
+ <div class="help">← → 또는 A D 1프레임 (Shift 10) · Space 재생 · Home/End · ↑ ↓ 영상 이동 · M 프레임 표시 · [ ] Evaluation 구간 시작/끝 (evaluation_ranges.json에 저장) · T 영상 보기/숨기기 (직접 찍은 영상) · R 이 영상의 JSON 전체 이상함 · E Evaluation 구간 재지정 필요 (R·E 모두 메모 칸 = 이유, 메모 후 Esc → R/E) · 표시는 frame_marks.csv / bad_files.csv / range_redo.csv에 저장</div>
 </div>
 <script>
+let run='',showVideo=false,hasVideo=false,list=[],cur=null,n=0,fps=30,fi=0,timer=null,imgs=[],marks=[],counts={},badMap={},curBad=null,curKp='',rangeMap={},curRange=null,ev=null;
 let run='',showNumbers=false,showVideo=false,hasVideo=false,list=[],cur=null,n=0,fps=30,fi=0,timer=null,imgs=[],marks=[],counts={},badMap={},curBad=null,curKp='';
 const $=id=>document.getElementById(id);
 async function init(){
-  const r=await (await fetch('/api/videos')).json();list=r.videos;badMap=r.bad||{};run=r.run;
+  const r=await (await fetch('/api/videos')).json();list=r.videos;badMap=r.bad||{};rangeMap=r.range||{};run=r.run;
   let html='',dir=null;
   for(const v of list){const d=v.includes('/')?v.slice(0,v.lastIndexOf('/')):'비교 영상';
     if(d!==dir){html+=`<div class="dir">${d}</div>`;dir=d}
-    html+=`<a data-v="${v}" onclick="open_('${v}')">${v.split('/').pop()}<span class="x">${v in badMap?'✖':''}</span><span class="m"></span></a>`}
+    html+=`<a data-v="${v}" title="${v}" onclick="open_('${v}')"><span class="n">${label(v)}</span><span class="x">${v in badMap?'✖':''}</span><span class="e">${v in rangeMap?'⟷':''}</span><span class="m"></span></a>`}
   $('side').innerHTML=html||'<p>영상이 없습니다: '+r.root+'</p>';
   if(list.length)open_(list[0]);
 }
+function label(v){   // file name without what the folder already says: hello/normal/hello_normal_REAL21_20261223_152211.mp4 -> REAL21 12-23 15:22:11
+  const parts=v.split('/');let f=parts.pop().replace(/\.mp4$/i,'');
+  const pre=parts.join('_')+'_';if(parts.length&&f.startsWith(pre))f=f.slice(pre.length);
+  return f.replace(/(?:^|_)\d{4}(\d{2})(\d{2})_(\d{2})(\d{2})(\d{2})$/,(m,mo,d,h,mi,se)=>(m.startsWith('_')?' ':'')+`${mo}-${d} ${h}:${mi}:${se}`)}
 async function open_(v){
   pause();cur=v;$('err').textContent='';$('title').textContent=v+' (불러오는 중...)';
   document.querySelectorAll('#side a').forEach(a=>a.classList.toggle('on',a.dataset.v===v));
   const res=await fetch('/api/info?v='+encodeURIComponent(v));const d=await res.json();
   if(d.error||!res.ok){$('err').textContent=d.error||'열 수 없음';return}
   if(cur!==v)return;
-  n=d.n;fps=d.fps;marks=d.marks;curBad=d.bad;curKp=d.keypoint||'';showBad();$('slider').max=n-1;$('title').textContent=`${v}  (${d.w}×${d.h}, ${fps.toFixed(1)} fps, ${n}프레임)`;
-  hasVideo=d.has_video;loadImgs();showMode();
+  n=d.n;fps=d.fps;marks=d.marks;curBad=d.bad;curKp=d.keypoint||'';curRange=d.range;ev=d.eval;showBad();showRange();$('slider').max=n-1;$('title').textContent=`${v}  (${d.w}×${d.h}, ${fps.toFixed(1)} fps, ${n}프레임)`;
+  hasVideo=d.has_video;loadImgs();showMode();$('evalctl').style.display=ev?'':'none';
   seek(0);showMarks();
 }
 function loadImgs(){const bg=hasVideo&&showVideo?1:0;   // preload the frames of the current view
@@ -491,7 +684,8 @@ function toggleNumbers(){showNumbers=!showNumbers;$('kbtn').textContent=showNumb
 function toggleVideo(){if(!hasVideo)return;showVideo=!showVideo;loadImgs();showMode();seek(fi)}
 function seek(i){if(!cur)return;fi=Math.max(0,Math.min(n-1,i));$('img').src=imgs[fi].src;$('slider').value=fi;
   const m=marks.find(r=>+r.frame===fi);
-  $('pos').innerHTML=`영상 프레임 <b>${fi}</b> / ${n-1} · ${(fi/fps).toFixed(2)}s`+(m?` <span class="mk">● 표시됨</span>`:'');
+  $('pos').innerHTML=`영상 프레임 <b>${fi}</b> / ${n-1} · ${(fi/fps).toFixed(2)}s`+(ev?` · 키포인트 프레임 <b>${ev.kp_frames[fi]}</b>`:'')+(m?` <span class="mk">● 표시됨</span>`:'');
+  showEval();
   $('note').value=m?m.note:'';document.querySelectorAll('#marks span').forEach(s=>s.classList.toggle('on',+s.dataset.f===fi))}
 function step(d){pause();seek(fi+d)}
 function play(){if(timer||!cur)return;$('play').textContent='❚❚ 멈춤';
@@ -513,15 +707,34 @@ function showBad(){const b=$('badbox');
 async function toggleBad(){if(!cur)return;
   const r=await fetch('/api/bad',{method:'POST',body:JSON.stringify({video:cur,bad:!curBad,note:$('note').value})});const d=await r.json();
   if(!r.ok){$('err').textContent=d.error;return}curBad=d.bad;if(curBad)badMap[cur]=curBad.note;else delete badMap[cur];showBad()}
+function showRange(){const b=$('rangebox');
+  if(curRange){b.style.display='inline-block';b.textContent='⟷ 구간 재지정 필요 (프레임 '+curRange.frame+')'+(curRange.note?' · '+curRange.note:'')}
+  else b.style.display='none';
+  const a=document.querySelector(`#side a[data-v="${cur}"] .e`);if(a)a.textContent=curRange?'⟷':''}
+async function toggleRange(){if(!cur)return;
+  const r=await fetch('/api/range',{method:'POST',body:JSON.stringify({video:cur,redo:!curRange,frame:fi,note:$('note').value})});const d=await r.json();
+  if(!r.ok){$('err').textContent=d.error;return}curRange=d.range;if(curRange)rangeMap[cur]=curRange.note;else delete rangeMap[cur];showRange()}
+function showEval(){const b=$('evalbox');if(!ev){b.textContent='';$('slider').style.background='';return}
+  const c=ev.current,k=ev.kp_frames[fi],inR=c&&c[0]<=k&&k<=c[1];
+  b.innerHTML=c?`Evaluation <b>${c[0]}~${c[1]}</b>${ev.overridden?' (직접 지정)':ev.own?' (자동)':' (라벨)'} · 지정 가능 ${ev.limit[0]}~${ev.limit[1]} · 지금 ${inR?'<b>구간 안</b>':'구간 밖'}${ev.own&&!ev.template?' · 아직 정답 템플릿에 없음':''}`:'Evaluation 구간 없음 · [ ]로 지정';
+  if(c){const first=ev.kp_frames.findIndex(x=>x>=c[0]),last=ev.kp_frames.reduce((a,x,i)=>x<=c[1]?i:a,-1);   // range on the slider
+    const p=i=>(i/Math.max(n-1,1)*100).toFixed(2)+'%';
+    $('slider').style.background=first>=0&&last>=first?`linear-gradient(90deg,#2a2638 ${p(first)},#2f6b3d ${p(first)},#2f6b3d ${p(last)},#2a2638 ${p(last)})`:''}}
+async function postEval(body){const r=await fetch('/api/eval',{method:'POST',body:JSON.stringify({video:cur,...body})});const d=await r.json();
+  if(!r.ok){$('err').textContent=d.error;return}$('err').textContent='';Object.assign(ev,d);showEval()}
+function setEval(which){if(cur&&ev)postEval({[which]:ev.kp_frames[fi]})}
+function resetEval(){if(cur&&ev&&confirm(`이 영상의 evaluation_ranges.json 줄을 지우고 ${ev.own?'자동으로 찾은':'라벨'} 구간으로 되돌릴까요?`))postEval({reset:true})}
 function nav(d){const i=list.indexOf(cur)+d;if(i>=0&&i<list.length)open_(list[i])}
 document.addEventListener('keydown',e=>{
   if(e.target.tagName==='INPUT'&&e.target.type!=='range')return;const k=e.code;
   if(k==='Space'){e.preventDefault();toggle()}
-  else if(k==='ArrowRight'||k==='ArrowLeft'){e.preventDefault();step((k==='ArrowRight'?1:-1)*(e.shiftKey?10:1))}
+  else if(['ArrowRight','ArrowLeft','KeyD','KeyA'].includes(k)&&!e.ctrlKey&&!e.metaKey&&!e.altKey){e.preventDefault();step((k==='ArrowRight'||k==='KeyD'?1:-1)*(e.shiftKey?10:1))}
   else if(k==='ArrowDown'){e.preventDefault();nav(1)}else if(k==='ArrowUp'){e.preventDefault();nav(-1)}
   else if(k==='Home'){e.preventDefault();step(-n)}else if(k==='End'){e.preventDefault();step(n)}
   else if(k==='KeyM'){e.preventDefault();pause();$('note').focus()}
   else if(k==='KeyR'){e.preventDefault();toggleBad()}
+  else if(k==='KeyE'){e.preventDefault();toggleRange()}
+  else if(e.key==='['){e.preventDefault();setEval('start')}else if(e.key===']'){e.preventDefault();setEval('end')}
   else if(k==='KeyK'){e.preventDefault();if(!e.repeat)toggleNumbers()}
   else if(k==='KeyT'){e.preventDefault();toggleVideo()}});
 init();

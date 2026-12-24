@@ -50,6 +50,36 @@ class FrameReviewTests(unittest.TestCase):
         with urllib.request.urlopen(req) as r:
             return json.loads(r.read())
 
+    def test_brackets_set_the_evaluation_range(self):
+        from tools.ksl import evaluate_wrist as ew
+        proj = self.root / "proj"
+        folder = proj / "data/keypoint/kr_hello/REAL01/NIA_X_REAL01_F"
+        folder.mkdir(parents=True)
+        for i in range(7):
+            (folder / f"NIA_X_REAL01_F_{i:012}_keypoints.json").write_text("{}", encoding="utf-8")
+        label = proj / "data/morpheme/kr_hello/REAL01/NIA_X_REAL01_F_morpheme.json"
+        label.parent.mkdir(parents=True)
+        label.write_text(json.dumps({"metaData": {"duration": 7 / 30}, "data": [{"start": 0.05, "end": 0.2}]}),
+                         encoding="utf-8")
+        settings = proj / "evaluation_ranges.json"
+        settings.write_text('{\n  "OTHER_F": {"end_frame": 9}\n}\n', encoding="utf-8")
+        with unittest.mock.patch.object(fr, "ROOT", proj), unittest.mock.patch.object(ew, "ROOT", proj), \
+                unittest.mock.patch.object(ew, "RANGE_SETTINGS", settings):
+            info = fr.range_info("hello/REAL01.mp4", 7)
+            self.assertEqual((info["reference"], info["label"], info["current"]), ("NIA_X_REAL01_F", (2, 6), (2, 6)))
+            self.assertEqual(info["kp_frames"], list(range(7)))
+            saved = fr.set_eval_range("hello/REAL01.mp4", end=5)                  # start kept
+            self.assertEqual((saved["current"], saved["overridden"]), ((2, 5), True))
+            self.assertEqual(json.loads(settings.read_text(encoding="utf-8"))["NIA_X_REAL01_F"],
+                             {"start_frame": 2, "end_frame": 5})
+            with self.assertRaises(ValueError):                                  # outside the label range
+                fr.set_eval_range("hello/REAL01.mp4", start=1)
+            with self.assertRaises(ValueError):                                  # start after end
+                fr.set_eval_range("hello/REAL01.mp4", start=5)
+            self.assertEqual(fr.set_eval_range("hello/REAL01.mp4", reset=True)["current"], (2, 6))
+            self.assertEqual(list(json.loads(settings.read_text(encoding="utf-8"))), ["OTHER_F"])   # others kept
+            self.assertIsNone(fr.range_info("hello_group01.mp4", 12))             # no keypoint folder: no range
+
     def test_lists_and_decodes_every_frame(self):
         listed = json.loads(self.get("/api/videos")[1])["videos"]
         self.assertEqual(listed, ["hello_group01.mp4", "hello/REAL01.mp4"])     # comparison videos first
@@ -125,6 +155,45 @@ class OwnRecordingTests(unittest.TestCase):
         self.assertEqual([(r["video"], r["note"]) for r in fr.read_bad()], [(video, "왼손이 계속 안 잡힘")])
         self.assertIsNone(fr.set_bad(video, False))
         self.assertEqual(fr.read_bad(), [])
+
+    def test_e_marks_the_range_for_redo(self):
+        video = "no/normal/no_normal_REAL21_20261223_150000.mp4"
+        row = fr.set_range(video, True, 42, "끝이 너무 늦음")
+        self.assertEqual((row["reference"], row["frame"]), ("no_normal_REAL21_20261223_150000", "42"))
+        fr.set_range(video, True, 50, "끝 다시")                                  # replaced, not doubled
+        self.assertEqual([(r["frame"], r["note"]) for r in fr.read_range()], [("50", "끝 다시")])
+        self.assertIsNone(fr.set_range(video, False))
+        self.assertEqual(fr.read_range(), [])
+
+    def test_brackets_cut_the_own_reference_again(self):
+        from tools.ksl import add_reference as ar
+        from tools.ksl import evaluate_wrist as ew
+        video = "no/normal/no_normal_REAL21_20261223_150000.mp4"
+        name = "OWN_no_20261223_150000_REAL21_F"
+        base = Path(self.tmp.name)
+        settings, refs = base / "ranges.json", base / "references"
+        settings.write_text('{\n  "OTHER_F": {"end_frame": 9}\n}\n', encoding="utf-8")
+        clip = self.kp / "no/normal/no_normal_REAL21_20261223_150000.json"
+        with unittest.mock.patch.object(ew, "RANGE_SETTINGS", settings), \
+                unittest.mock.patch.object(ar.ew, "RANGE_SETTINGS", settings), \
+                unittest.mock.patch.object(ar.rd, "OWN_REF_ROOT", refs):
+            info = fr.range_info(video, 5)
+            self.assertEqual((info["reference"], info["limit"], info["template"]), (name, (0, 4), False))
+            fr.set_eval_range(video, start=0, end=3)                              # not a template: only the range
+            self.assertFalse((refs / "kr_no" / f"{name}.json").exists())
+            target, = ar.add("no", [clip], out_root=refs)                         # add_reference uses the saved range
+            self.assertEqual(json.loads(target.read_text(encoding="utf-8"))["range"], [0, 3])
+            fr.set_eval_range(video, start=1)                                     # template: cut again
+            ref = json.loads(target.read_text(encoding="utf-8"))
+            self.assertEqual((ref["range"], [f["frame"] for f in ref["frames"]]), ([0, 2], [0, 1, 2]))
+            self.assertEqual(json.loads(settings.read_text(encoding="utf-8"))[name], {"start_frame": 1, "end_frame": 3})
+            before = target.read_bytes()
+            with self.assertRaises(ValueError):                                  # past the end of the clip
+                fr.set_eval_range(video, end=9)
+            self.assertEqual(target.read_bytes(), before)
+            fr.set_eval_range(video, reset=True)
+            self.assertEqual(list(json.loads(settings.read_text(encoding="utf-8"))), ["OTHER_F"])
+            self.assertIsNone(fr.range_info("no/normal/no_normal_REAL22_20261223_150100.mp4", 3))   # no keypoints
 
 if __name__ == "__main__":
     unittest.main()

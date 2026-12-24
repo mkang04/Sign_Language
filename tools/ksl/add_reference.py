@@ -20,6 +20,9 @@ signer ID, OWN_<word>_<YYYYmmdd>_<HHMMSS>_REAL19_F. The ID comes from --signer (
 (ksl_capture.py --signer writes it there). The NIA data has REAL01-18, so 19 onwards are our own signers: then the
 leave-one-signer-out checks (recognize_dtw --check, cnn_baseline, evaluate_recognizer) hold out all of that
 person's clips together.
+
+Interval set by hand: frame_review.py --own ([ and ] keys) writes it to evaluation_ranges.json under the reference
+name, in frame numbers of the whole clip, and cuts the reference again. Such an entry replaces the Segmenter here too.
 """
 import json
 import re
@@ -38,9 +41,13 @@ def _round(points, digits=(1, 1, 3, 2)):
             for p in points]
 
 
-def slim(record, source):
-    """The Segmenter's sign interval of `record` as a small reference record (or None: no sign found)."""
-    bounds = rd.segment(record)
+def slim(record, source, bounds=None):
+    """The sign interval of `record` as a small reference record (or None: no sign found).
+    bounds: inclusive frame range set by hand; None = the Segmenter's."""
+    if bounds is None:
+        bounds = rd.segment(record)
+    else:
+        ew.frames_in_range(record, bounds)
     if bounds is None:
         return None
     lo, hi = bounds
@@ -48,6 +55,14 @@ def slim(record, source):
               for f in record["frames"] if lo <= f["frame"] <= hi]
     return {"source": source, "fps": record.get("fps"), "width": record.get("width"),
             "height": record.get("height"), "range": [0, hi - lo], "frames": frames}
+
+
+def set_bounds(name):
+    """Interval set by hand for reference `name` (evaluation_ranges.json), or None."""
+    if not ew.RANGE_SETTINGS.is_file():
+        return None
+    entry = json.loads(ew.RANGE_SETTINGS.read_text(encoding="utf-8-sig")).get(name)
+    return (entry["start_frame"], entry["end_frame"]) if entry else None
 
 
 def signer_id(value):
@@ -78,11 +93,12 @@ def add(word, paths, out_root=None, signer=None):
     out.mkdir(parents=True, exist_ok=True)
     written = []
     for path in map(Path, paths):
-        ref = slim(ew.read_record(path), path.stem)
+        name = reference_name(word, path.stem, signer)
+        ref = slim(ew.read_record(path), path.stem, set_bounds(name))
         if ref is None:
             print(f"no sign interval found, skipped: {path}")
             continue
-        target = out / f"{reference_name(word, path.stem, signer)}.json"
+        target = out / f"{name}.json"
         target.write_text(json.dumps(ref, separators=(",", ":")), encoding="utf-8")
         written.append(target)
         print(f"{path.name} -> {target}  ({len(ref['frames'])} frames)")
