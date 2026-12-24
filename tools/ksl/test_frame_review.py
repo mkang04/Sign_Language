@@ -126,5 +126,14 @@ class OwnRecordingTests(unittest.TestCase):
         self.assertIsNone(fr.set_bad(video, False))
         self.assertEqual(fr.read_bad(), [])
 
+    def test_e_marks_the_range_for_redo(self):
+        video = "no/normal/no_normal_REAL21_20261223_150000.mp4"
+        row = fr.set_range(video, True, 42, "끝이 너무 늦음")
+        self.assertEqual((row["reference"], row["frame"]), ("no_normal_REAL21_20261223_150000", "42"))
+        fr.set_range(video, True, 50, "끝 다시")                                  # replaced, not doubled
+        self.assertEqual([(r["frame"], r["note"]) for r in fr.read_range()], [("50", "끝 다시")])
+        self.assertIsNone(fr.set_range(video, False))
+        self.assertEqual(fr.read_range(), [])
+
 if __name__ == "__main__":
     unittest.main()
