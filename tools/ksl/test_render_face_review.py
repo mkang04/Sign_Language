@@ -26,7 +26,7 @@ class ReviewTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             source = self.fixture(root)
-            with patch.object(review.ev, 'ROOT', root), patch.object(review, 'convert_frame', side_effect=self.frame):
+            with patch.object(review.ev, 'ROOT', root), patch.object(review.ev, 'RANGE_SETTINGS', root / 'none'), patch.object(review, 'convert_frame', side_effect=self.frame):
                 data = review.load(source)
             self.assertEqual(data['frame_ids'], [0, 2])
             self.assertIsNone(data['bounds'])

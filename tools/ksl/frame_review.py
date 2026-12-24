@@ -18,8 +18,7 @@ ASL trim_review.py처럼 서버가 영상을 프레임별 JPEG로 풀어서 보�
           (누른 프레임과 메모 칸 내용이 함께 저장)
      [ ]  지금 프레임을 Evaluation 구간의 시작 / 끝으로 정해 evaluation_ranges.json에 바로 저장
           (화면 아래에 지금 구간과 키포인트 프레임 번호가 보인다. "구간 원래대로" 버튼 = 그 영상 줄 삭제)
-          NIA 확인 영상은 라벨 구간 안에서만, 직접 찍은 영상(--own)은 영상 안 어디든 정할 수 있다. 직접 찍은 영상은
-          인식용 템플릿(references/kr_<word>/OWN_*.json)도 새 구간으로 바로 다시 잘라 쓴다 (아직 없으면 구간만 저장)
+          라벨(data/morpheme) 구간보다 넓혀도 되고, 영상 안 어디든 정할 수 있다. 직접 찍은 영상(--own)은 인식용 템플릿(references/kr_<word>/OWN_*.json)도 새 구간으로 바로 다시 잘라 쓴다 (아직 없으면 구간만 저장)
      K    양손 확대 화면의 관절 번호 (0~20) 표시 / 숨기기
      T    (--own) 원본 영상을 키포인트 아래에 보이기 / 숨기기. 처음에는 키포인트만 보인다
 영상 속 "frame N" 글자는 원본 키포인트 프레임 번호이고, 화면 아래 "영상 프레임"은 이 영상의 프레임 번호다.
@@ -431,7 +430,7 @@ def range_info(video, n):
     """Evaluation range of a NIA review video or an own recording (own_range_info), in keypoint frame numbers:
     kp_frames: keypoint frame shown at each video frame (as render_face_review.py samples them),
     current: range in use now (label + evaluation_ranges.json), label: range from data/morpheme (None: no label),
-    limit: what evaluation_ranges.json may hold (inside the label range when there is one), overridden: has an entry."""
+    limit: what evaluation_ranges.json may hold (the whole clip, also outside the label), overridden: has an entry."""
     from tools.ksl import evaluate_wrist as ew
     record = range_record(video)
     if record is None:
@@ -450,7 +449,23 @@ def range_info(video, n):
         current = label
     settings = read_ranges()
     return {"reference": source.name, "kp_frames": kp_frames, "current": current, "label": label,
-            "limit": label or (ids[0], ids[-1]), "overridden": source.name in settings}
+            "limit": (ids[0], ids[-1]), "overridden": source.name in settings}
+
+
+def check_nia_range(video, bounds):
+    """Refuse a range the recognizer could not load as a reference (no hand in it; 이름 무엇: one word cut off)."""
+    from tools.ksl import evaluate_wrist as ew
+    source = Path(keypoint_source(video))
+    path = ROOT / "output/keypoints" / source.parts[2] / f"{source.name}.json"
+    if not path.is_file():
+        return
+    record = ew.read_record(path)
+    if not any(f.get("left_hand") or f.get("right_hand") for f in ew.frames_in_range(record, bounds)[2]):
+        raise ValueError("이 구간에는 손 키포인트가 없어서 정답으로 쓸 수 없어요.")
+    if source.parts[2] == "kr_what_name":
+        first, second = (ew.annotated_morpheme_range(record, i) for i in (0, 1))
+        if bounds[0] >= first[1] - 1 or bounds[1] <= second[0] + 1:
+            raise ValueError(f"이름({first[0]}~{first[1]})과 무엇({second[0]}~{second[1]})이 모두 들어가야 해요.")
 
 
 def read_ranges():
@@ -488,12 +503,13 @@ def set_eval_range(video, start=None, end=None, reset=False):
             if not a < b:
                 raise ValueError(f"시작({a})이 끝({b})보다 앞이어야 해요.")
             if a < lo or b > hi:
-                where = "라벨(data/morpheme) 구간" if info["label"] and not info.get("own") else "영상"
-                raise ValueError(f"{where} {lo}~{hi} 안에서만 정할 수 있어요 (지금 {a}~{b}).")
+                raise ValueError(f"영상 {lo}~{hi} 안에서만 정할 수 있어요 (지금 {a}~{b}).")
             bounds = (a, b)
             settings[info["reference"]] = {"start_frame": a, "end_frame": b}
-        if info.get("own"):
-            cut_own_reference(video, bounds)                      # first: a refused range is not saved
+        if info.get("own"):                                       # first: a refused range is not saved
+            cut_own_reference(video, bounds)
+        elif bounds:
+            check_nia_range(video, bounds)
         write_ranges(settings)
         info = range_info(video, n)
         info.pop("kp_frames")
@@ -714,7 +730,7 @@ async function toggleRange(){if(!cur)return;
   if(!r.ok){$('err').textContent=d.error;return}curRange=d.range;if(curRange)rangeMap[cur]=curRange.note;else delete rangeMap[cur];showRange()}
 function showEval(){const b=$('evalbox');if(!ev){b.textContent='';$('slider').style.background='';return}
   const c=ev.current,k=ev.kp_frames[fi],inR=c&&c[0]<=k&&k<=c[1];
-  b.innerHTML=c?`Evaluation <b>${c[0]}~${c[1]}</b>${ev.overridden?' (직접 지정)':ev.own?' (자동)':' (라벨)'} · 지정 가능 ${ev.limit[0]}~${ev.limit[1]} · 지금 ${inR?'<b>구간 안</b>':'구간 밖'}${ev.own&&!ev.template?' · 아직 정답 템플릿에 없음':''}`:'Evaluation 구간 없음 · [ ]로 지정';
+  b.innerHTML=c?`Evaluation <b>${c[0]}~${c[1]}</b>${ev.overridden?' (직접 지정)':ev.own?' (자동)':' (라벨)'} ${ev.overridden&&ev.label?` · ${ev.own?'자동':'라벨'} ${ev.label[0]}~${ev.label[1]}`:''} · 지정 가능 ${ev.limit[0]}~${ev.limit[1]} · 지금 ${inR?'<b>구간 안</b>':'구간 밖'}${ev.own&&!ev.template?' · 아직 정답 템플릿에 없음':''}`:'Evaluation 구간 없음 · [ ]로 지정';
   if(c){const first=ev.kp_frames.findIndex(x=>x>=c[0]),last=ev.kp_frames.reduce((a,x,i)=>x<=c[1]?i:a,-1);   // range on the slider
     const p=i=>(i/Math.max(n-1,1)*100).toFixed(2)+'%';
     $('slider').style.background=first>=0&&last>=first?`linear-gradient(90deg,#2a2638 ${p(first)},#2f6b3d ${p(first)},#2f6b3d ${p(last)},#2a2638 ${p(last)})`:''}}

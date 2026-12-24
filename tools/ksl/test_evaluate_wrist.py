@@ -62,7 +62,7 @@ class ReferenceRangeTests(unittest.TestCase):
             evaluation.annotated_reference_range(self.reference)
 
     def test_invalid_end_is_rejected(self):
-        for end in (20, 19, 81, True, 50.5, '50', None):
+        for end in (20, 19, 100, True, 50.5, '50', None):
             with self.subTest(end=end):
                 self.settings.write_text(json.dumps({'demo': {'end_frame': end}}), encoding='utf-8')
                 with self.assertRaises(ValueError):
@@ -72,11 +72,16 @@ class ReferenceRangeTests(unittest.TestCase):
         self.settings.write_text(json.dumps({'demo': {'start_frame': 30, 'end_frame': 50}}), encoding='utf-8')
         self.assertEqual(evaluation.annotated_reference_range(self.reference), (30, 50))
         self.assertEqual(evaluation.annotated_reference_range(self.reference, use_overrides=False), (20, 80))
-        for start in (19, 50, 51, True, 30.5, '30', None):
+        for start in (-1, 50, 51, True, 30.5, '30', None):
             with self.subTest(start=start):
                 self.settings.write_text(json.dumps({'demo': {'start_frame': start, 'end_frame': 50}}), encoding='utf-8')
                 with self.assertRaises(ValueError):
                     evaluation.annotated_reference_range(self.reference)
+
+    def test_range_may_be_wider_than_the_label(self):
+        self.settings.write_text(json.dumps({'demo': {'start_frame': 5, 'end_frame': 99}}), encoding='utf-8')
+        self.assertEqual(evaluation.annotated_reference_range(self.reference), (5, 99))
+        self.assertEqual(evaluation.annotated_reference_range(self.reference, use_overrides=False), (20, 80))
 
     def test_old_capture_cannot_silently_use_a_different_reference_interval(self):
         ref_path = self.root / 'reference.json'

@@ -20,5 +20,9 @@
   "NIA_SL_WORD1174_REAL03_F": {"start_frame": 62, "end_frame": 78},
   "NIA_SL_WORD1174_REAL04_F": {"start_frame": 74, "end_frame": 94},
   "NIA_SL_WORD1174_REAL05_F": {"start_frame": 39, "end_frame": 56},
-  "NIA_SL_SEN0337_REAL02_F": {"end_frame": 70}
+  "NIA_SL_SEN0337_REAL02_F": {"end_frame": 70},
+  "NIA_SL_SEN0354_REAL07_F": {"start_frame": 26, "end_frame": 55},
+  "NIA_SL_SEN0337_REAL18_F": {"start_frame": 56, "end_frame": 92},
+  "NIA_SL_WORD1174_REAL06_F": {"start_frame": 40, "end_frame": 63},
+  "NIA_SL_WORD1174_REAL17_F": {"start_frame": 38, "end_frame": 59}
 }
