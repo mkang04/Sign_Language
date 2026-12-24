@@ -58,7 +58,7 @@ def extent(points):
             max(p[0] for p in points), max(p[1] for p in points))
 
 
-def draw_scene(frame, size, box, anchors=False, parts=None):
+def draw_scene(frame, size, box, anchors=False, parts=None, numbers=False):
     width, height = size
     image = np.full((height, width, 3), 24, np.uint8)
     x0, y0, x1, y1 = box
@@ -76,6 +76,29 @@ def draw_scene(frame, size, box, anchors=False, parts=None):
         for point in points:
             if point is not None:
                 cv2.circle(image, pixel(point), 2, color, -1, cv2.LINE_AA)
+        if numbers and part in ('left_hand', 'right_hand'):
+            occupied = []
+            positions = [(i, pixel(p)) for i, p in enumerate(points) if p is not None]
+            for i, (x, y) in positions:
+                label = str(i)
+                (tw, th), baseline = cv2.getTextSize(label, cv2.FONT_HERSHEY_SIMPLEX, .42, 1)
+                candidates = [(x + dx, y + dy) for dx, dy in
+                              ((5, -5), (5, 15), (-tw-5, -5), (-tw-5, 15),
+                               (-tw//2, -14), (-tw//2, 26), (15, 4), (-tw-15, 4))]
+                def penalty(pos):
+                    u, v = pos
+                    rect = (u-2, v-th-2, u+tw+2, v+baseline+2)
+                    return (sum(not (rect[2] < a or rect[0] > c or rect[3] < b or rect[1] > d)
+                                for a, b, c, d in occupied)
+                            + sum(rect[0] <= px <= rect[2] and rect[1] <= py <= rect[3]
+                                  for _, (px, py) in positions))
+                candidates = [(max(2, min(width-tw-3, u)), max(th+2, min(height-baseline-3, v)))
+                              for u, v in candidates]
+                u, v = min(candidates, key=penalty)
+                occupied.append((u-2, v-th-2, u+tw+2, v+baseline+2))
+                cv2.line(image, (x, y), (u+tw//2, v-th//2), color, 1, cv2.LINE_AA)
+                cv2.putText(image, label, (u, v), cv2.FONT_HERSHEY_SIMPLEX, .42, (24, 24, 24), 3, cv2.LINE_AA)
+                cv2.putText(image, label, (u, v), cv2.FONT_HERSHEY_SIMPLEX, .42, (245, 245, 245), 1, cv2.LINE_AA)
     for name, point in frame['face_anchors'].items():
         if point is None or parts is not None:
             continue
@@ -148,7 +171,7 @@ def render(data, index, word):
         hand_view = name in ('left_hand', 'right_hand')
         box = extent(frame.get(name) or []) if hand_view else data['boxes'][name]
         image[y:y + height, x:x + width] = draw_scene(frame, (width, height), box, name == 'face',
-                                                    (name,) if hand_view else None)
+                                                    (name,) if hand_view else None, numbers=hand_view)
     image = caption(image, [((14, 8), f"{NAMES[word]} · {data['signer']} · 원본 전체 키포인트"),
                              ((440, 38), '얼굴 확대 · 노란색: 공통 기준점'),
                              ((435, 407), '수어자 왼손'), ((705, 407), '수어자 오른손')])
