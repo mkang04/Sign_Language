@@ -376,8 +376,9 @@ PAGE = r"""<!DOCTYPE html><html lang="ko"><head><meta charset="utf-8"><title>프
 body{margin:0;font-family:"Malgun Gothic",system-ui,sans-serif;background:#16141d;color:#e8e4f0;display:flex;height:100vh}
 #side{width:270px;overflow:auto;border-right:1px solid #2c2838;padding:8px;font-size:13px;flex:none}
 #side .dir{color:#9a93ad;margin:10px 4px 4px;font-weight:700}
-#side a{display:block;padding:4px 8px;border-radius:6px;color:#d8d2e6;text-decoration:none;cursor:pointer}
-#side a.on{background:#3b3550;color:#fff}#side a .m{color:#ffb22c;float:right}#side a .x{color:#ff5b6e;font-weight:700;margin-left:4px}
+#side a{display:flex;align-items:center;gap:2px;padding:4px 8px;border-radius:6px;color:#d8d2e6;text-decoration:none;cursor:pointer}
+#side a.on{background:#3b3550;color:#fff}#side a .n{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#side a .m{color:#ffb22c;flex:none;margin-left:4px}#side a .x,#side a .e{flex:none}#side a .x{color:#ff5b6e;font-weight:700;margin-left:4px}
 #side a .e{color:#5bc8ff;font-weight:700;margin-left:4px}
 #rangebox{display:none;background:#123a52;color:#cdeeff;border:1px solid #5bc8ff;border-radius:6px;padding:4px 10px}
 #badbox{display:none;background:#5a1622;color:#ffd0d6;border:1px solid #ff5b6e;border-radius:6px;padding:4px 10px}
@@ -423,10 +424,14 @@ async function init(){
   let html='',dir=null;
   for(const v of list){const d=v.includes('/')?v.slice(0,v.lastIndexOf('/')):'비교 영상';
     if(d!==dir){html+=`<div class="dir">${d}</div>`;dir=d}
-    html+=`<a data-v="${v}" onclick="open_('${v}')">${v.split('/').pop()}<span class="x">${v in badMap?'✖':''}</span><span class="e">${v in rangeMap?'⟷':''}</span><span class="m"></span></a>`}
+    html+=`<a data-v="${v}" title="${v}" onclick="open_('${v}')"><span class="n">${label(v)}</span><span class="x">${v in badMap?'✖':''}</span><span class="e">${v in rangeMap?'⟷':''}</span><span class="m"></span></a>`}
   $('side').innerHTML=html||'<p>영상이 없습니다: '+r.root+'</p>';
   if(list.length)open_(list[0]);
 }
+function label(v){   // file name without what the folder already says: hello/normal/hello_normal_REAL21_20261223_152211.mp4 -> REAL21 12-23 15:22:11
+  const parts=v.split('/');let f=parts.pop().replace(/\.mp4$/i,'');
+  const pre=parts.join('_')+'_';if(parts.length&&f.startsWith(pre))f=f.slice(pre.length);
+  return f.replace(/(?:^|_)\d{4}(\d{2})(\d{2})_(\d{2})(\d{2})(\d{2})$/,(m,mo,d,h,mi,se)=>(m.startsWith('_')?' ':'')+`${mo}-${d} ${h}:${mi}:${se}`)}
 async function open_(v){
   pause();cur=v;$('err').textContent='';$('title').textContent=v+' (불러오는 중...)';
   document.querySelectorAll('#side a').forEach(a=>a.classList.toggle('on',a.dataset.v===v));
