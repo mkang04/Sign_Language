@@ -70,8 +70,26 @@ REF_ROOT = ROOT / "output" / "keypoints"
 # two-handed one (answer video). The NIA recordings still give the before / after background templates.
 OWN_REF_ROOT = Path(__file__).resolve().parent / "references"
 OWN_ONLY_WORDS = ("no",)
-# Raw files remain for inspection; exclude this unreliable take from sign AND background banks.
-EXCLUDED_REFERENCES = frozenset({('yes', 'NIA_SL_WORD1174_REAL05_F')})
+# Raw files remain for inspection; exclude these unreliable takes from sign AND background banks (DTW and CNN).
+# Reviewed frame by frame in frame_review.py (R key = keypoints wrong; you 09, 10, 12 = not used, 2026-12-24).
+# A what_name take is also left out of the 이름 (name) cut-outs.
+_EXCLUDED_NIA = {                    # word: (sequence, signers)
+    'hello': ('SEN0354', (1, 2, 5, 8, 9, 14, 16, 17, 18)),
+    'no': ('SEN1045', (2, 18)),
+    'what_name': ('SEN0337', (7, 13)),
+    'yes': ('WORD1174', (2, 3, 4, 5, 7, 8, 10, 11, 13, 14, 16, 18)),
+    'you': ('SEN0021', (3, 7, 9, 10, 12)),
+}
+_EXCLUDED_OWN = {                    # word: <date>_<time>_<signer>
+    'name': ('20261223_152011_REAL22', '20261223_152019_REAL22', '20261223_154004_REAL23',
+             '20261223_154010_REAL23', '20261223_154029_REAL23'),
+    'no': ('20261223_152422_REAL21', '20261223_152433_REAL21'),
+    'what': ('20261223_151253_REAL22',),
+    'yes': ('20261223_152759_REAL21', '20261223_152814_REAL21'),
+}
+EXCLUDED_REFERENCES = frozenset(
+    [(word, f'NIA_SL_{seq}_REAL{n:02d}_F') for word, (seq, signers) in _EXCLUDED_NIA.items() for n in signers]
+    + [(word, f'OWN_{word}_{take}_F') for word, takes in _EXCLUDED_OWN.items() for take in takes])
 EXAMPLE_ROOT = ROOT / "output" / "example_evaluate" / "keypoint"
 
 L = 32              # 다시 뽑는 프레임 수
@@ -371,6 +389,8 @@ def _part_templates(word):
         raise ValueError(f"Reference missing for {word}: kr_{phrase}; run tools/ksl/prepare_reference.py")
     out = []
     for path in paths:
+        if (phrase, path.stem) in EXCLUDED_REFERENCES:
+            continue
         record = ew.read_record(path)
         bounds = ew.annotated_morpheme_range(record, index, pad)
         out.append({"word": word, "name": path.stem, "phase": "sign", "range": list(bounds),
@@ -381,6 +401,8 @@ def _part_templates(word):
 def _own_templates(word):
     out = []
     for path in sorted((OWN_REF_ROOT / f"kr_{word}").glob("*.json")):
+        if (word, path.stem) in EXCLUDED_REFERENCES:
+            continue
         record = json.loads(path.read_text(encoding="utf-8"))
         out.append({"word": word, "name": path.stem, "phase": "sign", "range": list(record["range"]),
                     "source": record.get("source"), "seq": sequence(record, tuple(record["range"]))})

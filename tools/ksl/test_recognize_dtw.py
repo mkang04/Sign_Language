@@ -209,11 +209,11 @@ class RecognizerTests(unittest.TestCase):
 
 
 class ReferenceExclusionTests(unittest.TestCase):
-    def test_only_yes_real05_is_excluded_from_sign_and_background_banks(self):
+    def test_excluded_take_is_left_out_of_sign_and_background_banks(self):
         with tempfile.TemporaryDirectory() as directory:
             root=Path(directory)
             paths=[root/'kr_yes/NIA_SL_WORD1174_REAL05_F.json',
-                   root/'kr_yes/demo_REAL01_F.json',root/'kr_hello/NIA_SL_SEN0354_REAL05_F.json']
+                   root/'kr_yes/demo_REAL01_F.json',root/'kr_hello/NIA_SL_SEN0354_REAL03_F.json']
             for path in paths:
                 path.parent.mkdir(parents=True,exist_ok=True)
                 path.write_text('{}',encoding='utf-8')
@@ -229,6 +229,21 @@ class ReferenceExclusionTests(unittest.TestCase):
                     self.assertIn(paths[2].stem,{t['name'] for t in bank})
                     self.assertEqual(read.call_count,2)
             self.assertTrue(paths[0].is_file())
+
+    def test_excluded_own_take_and_name_cut_out_are_left_out(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root=Path(directory)
+            own=[root/'own/kr_name'/f'OWN_name_20261223_{t}_F.json' for t in ('152011_REAL22','150000_REAL19')]
+            phrase=[root/'nia/kr_what_name'/f'NIA_SL_SEN0337_REAL{n}_F.json' for n in ('07','01')]
+            source=record(line((0,.5),(0,-.8),30))|{'range':[0,29]}
+            for path in own+phrase:
+                path.parent.mkdir(parents=True,exist_ok=True)
+                path.write_text(json.dumps(source),encoding='utf-8')
+            with patch.object(R,'REF_ROOT',root/'nia'), patch.object(R,'OWN_REF_ROOT',root/'own'), \
+                    patch.object(R.ew,'read_record',return_value=source), \
+                    patch.object(R.ew,'annotated_morpheme_range',return_value=(8,20)):
+                names={t['name'] for t in R.load_templates(('name',))}
+            self.assertEqual(names,{own[1].stem,phrase[1].stem})
 
 
 class BonusVocabularyTests(unittest.TestCase):
