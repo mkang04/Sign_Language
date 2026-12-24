@@ -14,6 +14,7 @@ ASL trim_review.py처럼 서버가 영상을 프레임별 JPEG로 풀어서 보�
 키:  ← →  1프레임 (Shift: 10프레임)   Space  재생 / 멈춤   Home End  처음 / 끝
      ↑ ↓  이전 / 다음 영상             M  이 프레임 표시 (메모와 함께) / 표시 지우기
      R    이 영상의 키포인트 JSON 전체를 "이상함"으로 표시 / 다시 누르면 해제 (메모 칸 내용이 이유로 저장)
+     K    양손 확대 화면의 관절 번호 (0~20) 표시 / 숨기기
      T    (--own) 원본 영상을 키포인트 아래에 보이기 / 숨기기. 처음에는 키포인트만 보인다
 영상 속 "frame N" 글자는 원본 키포인트 프레임 번호이고, 화면 아래 "영상 프레임"은 이 영상의 프레임 번호다.
 표시는 <root>/frame_marks.csv 에 바로 저장된다: video, frame (영상 프레임, 0부터), seconds, note, time.
@@ -25,6 +26,8 @@ output/example_evaluate/keypoint/<word>/<class>/<video>.json)가 있으면 몸·
 여기서는 영상 프레임 = 키포인트 프레임 번호다.
 """
 import argparse
+import bisect
+from functools import lru_cache
 import csv
 import json
 import os
@@ -213,6 +216,90 @@ def keypoint_source(video):
     return ""
 
 
+def draw_numbers(img, points, pixel):
+    """Label visible hand joints using their original indices."""
+    occupied = []
+    for i, point in enumerate(points or []):
+        if point is None:
+            continue
+        x, y = pixel(point)
+        label = str(i)
+        (w, h), base = cv2.getTextSize(label, cv2.FONT_HERSHEY_SIMPLEX, .45, 1)
+        candidates = [(x+dx, y+dy) for dx, dy in
+                      ((5,-5), (5,16), (-w-5,-5), (-w-5,16), (15,4), (-w-15,4))]
+        candidates = [(max(2, min(img.shape[1]-w-2, u)),
+                       max(h+2, min(img.shape[0]-base-2, v))) for u,v in candidates]
+        def score(pos):
+            u,v = pos
+            return sum(not (u+w < a or u > c or v < b or v-h > d)
+                       for a,b,c,d in occupied)
+        u,v = min(candidates, key=score)
+        occupied.append((u-2,v-h-2,u+w+2,v+base+2))
+        cv2.line(img, (x,y), (u+w//2,v-h//2), (170,170,170), 1, cv2.LINE_AA)
+        cv2.putText(img, label, (u,v), cv2.FONT_HERSHEY_SIMPLEX, .45, (24,24,24), 3, cv2.LINE_AA)
+        cv2.putText(img, label, (u,v), cv2.FONT_HERSHEY_SIMPLEX, .45, (250,250,250), 1, cv2.LINE_AA)
+
+
+@lru_cache(maxsize=18)
+def review_source(source):
+    from tools.ksl import render_face_review as rv
+    return rv.load(Path(source))
+
+
+def review_sources(video):
+    source = keypoint_source(video)
+    if source:
+        return [source]
+    manifest = state["root"] / "manifest.json"
+    if manifest.is_file():
+        for word, entry in json.loads(manifest.read_text(encoding="utf-8")).items():
+            for group in entry.get("groups", []):
+                if Path(group["comparison"]).name == video:
+                    return [str(next((ROOT / "data/keypoint" / f"kr_{word}" / item["signer"]).glob("*_F"), ""))
+                            for item in group["signers"]]
+    return []
+
+
+def numbered_frame(video, index, jpeg, fps):
+    img = cv2.imdecode(np.frombuffer(jpeg, np.uint8), cv2.IMREAD_COLOR)
+    path = resolve(state["root"], video)
+    own = keypoints_for(path)
+    if own is not None:
+        frame = own.get(index, {})
+        half = (VIEW_H - 40) // 2
+        for j, hand in enumerate(COLORS):
+            points = frame.get(hand)
+            pts = [p for p in (points or []) if p is not None]
+            if not pts:
+                continue
+            xs, ys = [p[0] for p in pts], [p[1] for p in pts]
+            scale = min((PANEL_W-40)/max(max(xs)-min(xs),1), (half-60)/max(max(ys)-min(ys),1))
+            ox = PANEL_W/2-(min(xs)+max(xs))/2*scale
+            oy = (half+20)/2-(min(ys)+max(ys))/2*scale
+            tile = img[j*half:(j+1)*half, -PANEL_W:]
+            draw_numbers(tile, points, lambda p: (round(p[0]*scale+ox), round(p[1]*scale+oy)))
+    else:
+        from tools.ksl import render_face_review as rv
+        sources = review_sources(video)
+        for j, source in enumerate(sources):
+            if not source:
+                continue
+            data = review_source(str(ROOT / source))
+            idx = max(0, bisect.bisect_right(data["frame_ids"], index/fps*data["fps"])-1)
+            frame = data["frames"][idx]
+            grouped = len(sources)>1 or "/" not in video
+            panel = img[j//3*480:(j//3+1)*480, j%3*640:(j%3+1)*640] if grouped else img
+            for hand, x in (("left_hand",430), ("right_hand",700)):
+                points = frame.get(hand)
+                x0,y0,x1,y1 = rv.extent(points or [])
+                scale = min(200/max(x1-x0,1),180/max(y1-y0,1))
+                sx,sy = panel.shape[1]/rv.W,panel.shape[0]/rv.H
+                draw_numbers(panel, points, lambda p: (round((x+125+(p[0]-(x0+x1)/2)*scale)*sx),
+                                                       round((435+120+(p[1]-(y0+y1)/2)*scale)*sy)))
+    ok, encoded = cv2.imencode(".jpg", img, [cv2.IMWRITE_JPEG_QUALITY, 92])
+    return encoded.tobytes() if ok else jpeg
+
+
 def bad_path():
     return state["root"] / "bad_files.csv"
 
@@ -308,7 +395,8 @@ class Handler(BaseHTTPRequestHandler):
                 i = int(q["i"])
                 frames = d["video_frames"] if q.get("bg") == "1" and d["video_frames"] else d["frames"]
                 if 0 <= i < len(frames):
-                    return self.send(200, frames[i], "image/jpeg", cache_ok=True)
+                    body = numbered_frame(q["v"], i, frames[i], d["fps"]) if q.get("k") == "1" else frames[i]
+                    return self.send(200, body, "image/jpeg", cache_ok=True)
         except (KeyError, ValueError, FileNotFoundError):
             pass
         except OSError as e:
@@ -367,13 +455,14 @@ button:hover{background:#3a3550}#slider{flex:1;min-width:200px}
   <input id="note" placeholder="메모 (예: 오른손 엄지 튐)" onkeydown="if(event.key==='Enter'){event.preventDefault();mark();this.blur()}else if(event.key==='Escape')this.blur()">
   <button onclick="mark()">M 이 프레임 표시</button><button onclick="unmark()">표시 지우기</button>
   <button onclick="toggleBad()">R 이 JSON 이상함 표시 / 해제</button>
+  <button id="kbtn" onclick="toggleNumbers()">K 번호 표시</button>
   <button id="vbtn" onclick="toggleVideo()" style="display:none">T 영상 보기</button>
  </div>
  <div id="marks"></div>
  <div class="help">← → 1프레임 (Shift 10) · Space 재생 · Home/End · ↑ ↓ 영상 이동 · M 프레임 표시 · T 영상 보기/숨기기 (직접 찍은 영상) · R 이 영상의 JSON 전체 이상함 (메모 칸 = 이유, 메모 후 Esc → R) · 표시는 frame_marks.csv / bad_files.csv에 저장</div>
 </div>
 <script>
-let run='',showVideo=false,hasVideo=false,list=[],cur=null,n=0,fps=30,fi=0,timer=null,imgs=[],marks=[],counts={},badMap={},curBad=null,curKp='';
+let run='',showNumbers=false,showVideo=false,hasVideo=false,list=[],cur=null,n=0,fps=30,fi=0,timer=null,imgs=[],marks=[],counts={},badMap={},curBad=null,curKp='';
 const $=id=>document.getElementById(id);
 async function init(){
   const r=await (await fetch('/api/videos')).json();list=r.videos;badMap=r.bad||{};run=r.run;
@@ -395,9 +484,10 @@ async function open_(v){
   seek(0);showMarks();
 }
 function loadImgs(){const bg=hasVideo&&showVideo?1:0;   // preload the frames of the current view
-  imgs=[];for(let i=0;i<n;i++){const im=new Image();im.src=`/frame?v=${encodeURIComponent(cur)}&i=${i}&bg=${bg}&run=${run}`;imgs.push(im)}}
+  imgs=[];for(let i=0;i<n;i++){const im=new Image();im.src=`/frame?v=${encodeURIComponent(cur)}&i=${i}&bg=${bg}&k=${showNumbers?1:0}&run=${run}`;imgs.push(im)}}
 function showMode(){const b=$('vbtn');b.style.display=hasVideo?'':'none';
   b.textContent=showVideo?'T 영상 숨기기 (키포인트만)':'T 영상 보기 (키포인트 아래)'}
+function toggleNumbers(){showNumbers=!showNumbers;$('kbtn').textContent=showNumbers?'K 번호 숨기기':'K 번호 표시';if(cur&&n){loadImgs();seek(fi)}}
 function toggleVideo(){if(!hasVideo)return;showVideo=!showVideo;loadImgs();showMode();seek(fi)}
 function seek(i){if(!cur)return;fi=Math.max(0,Math.min(n-1,i));$('img').src=imgs[fi].src;$('slider').value=fi;
   const m=marks.find(r=>+r.frame===fi);
@@ -432,6 +522,7 @@ document.addEventListener('keydown',e=>{
   else if(k==='Home'){e.preventDefault();step(-n)}else if(k==='End'){e.preventDefault();step(n)}
   else if(k==='KeyM'){e.preventDefault();pause();$('note').focus()}
   else if(k==='KeyR'){e.preventDefault();toggleBad()}
+  else if(k==='KeyK'){e.preventDefault();if(!e.repeat)toggleNumbers()}
   else if(k==='KeyT'){e.preventDefault();toggleVideo()}});
 init();
 </script></body></html>"""
