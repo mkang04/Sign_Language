@@ -2,6 +2,7 @@ import json
 import tempfile
 import threading
 import unittest
+import unittest.mock
 import urllib.error
 import urllib.request
 from http.server import ThreadingHTTPServer
@@ -74,6 +75,56 @@ class FrameReviewTests(unittest.TestCase):
         self.assertEqual(self.post({"video": "hello/REAL01.mp4", "frame": 3, "remove": True}), [])
         self.assertEqual([m["video"] for m in fr.read_marks()], ["hello_group01.mp4"])
 
+
+class OwnRecordingTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        base = Path(self.tmp.name)
+        self.own, self.kp = base / "example", base / "keypoint"
+        video = self.own / "no" / "normal" / "no_normal_REAL21_20261223_150000.mp4"
+        make_video(video, n=5, size=(160, 120))
+        make_video(self.own / "no" / "normal" / "no_normal_REAL22_20261223_150100.mp4", n=3)
+        hand = [[60.0 + i, 50.0 + i, 0.0, 1.0] for i in range(21)]
+        frames = [{"frame": i, "pose": [[80.0, 60.0, 0.0, 1.0]] * 33, "left_hand": None,
+                   "right_hand": hand if i != 2 else None} for i in range(5)]
+        (self.kp / "no" / "normal").mkdir(parents=True)
+        (self.kp / "no" / "normal" / "no_normal_REAL21_20261223_150000.json").write_text(
+            json.dumps({"frames": frames}), encoding="utf-8")
+        self.patches = [unittest.mock.patch.object(fr, "OWN_ROOT", self.own),
+                        unittest.mock.patch.object(fr, "OWN_KEYPOINTS", self.kp),
+                        unittest.mock.patch.object(fr, "ROOT", base)]
+        for p in self.patches:
+            p.start()
+        fr.state.update(root=self.own.resolve(), signers=None)
+        fr.cache.clear()
+
+    def tearDown(self):
+        for p in self.patches:
+            p.stop()
+        fr.cache.clear()
+        fr.state.update(root=fr.DEFAULT_ROOT, signers=None)
+        self.tmp.cleanup()
+
+    def test_signer_filter_and_keypoint_overlay(self):
+        self.assertEqual(len(fr.videos(self.own)), 2)
+        self.assertEqual(fr.videos(self.own, ["REAL21"]), ["no/normal/no_normal_REAL21_20261223_150000.mp4"])
+        with_kp = fr.video_data("no/normal/no_normal_REAL21_20261223_150000.mp4")
+        without = fr.video_data("no/normal/no_normal_REAL22_20261223_150100.mp4")
+        self.assertEqual((with_kp["h"], with_kp["w"]), (fr.VIEW_H, round(160 * fr.VIEW_H / 120) + fr.PANEL_W))
+        self.assertEqual((without["h"], without["w"]), (48, 64))                 # no keypoints: picture as it is
+        self.assertEqual(len(with_kp["frames"]), 5)
+        self.assertEqual(len(with_kp["video_frames"]), 5)                     # T: the same frames on the camera picture
+        self.assertNotEqual(with_kp["frames"][0], with_kp["video_frames"][0])
+        self.assertIsNone(without["video_frames"])
+
+    def test_r_marks_the_keypoint_json(self):
+        video = "no/normal/no_normal_REAL21_20261223_150000.mp4"
+        row = fr.set_bad(video, True, "왼손이 안 잡힘")
+        self.assertEqual(row["keypoint"], "keypoint/no/normal/no_normal_REAL21_20261223_150000.json")
+        fr.set_bad(video, True, "왼손이 계속 안 잡힘")                             # replaced, not doubled
+        self.assertEqual([(r["video"], r["note"]) for r in fr.read_bad()], [(video, "왼손이 계속 안 잡힘")])
+        self.assertIsNone(fr.set_bad(video, False))
+        self.assertEqual(fr.read_bad(), [])
 
 if __name__ == "__main__":
     unittest.main()

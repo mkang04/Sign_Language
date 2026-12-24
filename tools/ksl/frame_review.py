@@ -6,13 +6,23 @@ ASL trim_review.py처럼 서버가 영상을 프레임별 JPEG로 풀어서 보�
 사용법 (어디서 실행해도 됨; 경로는 프로젝트 루트 기준):
     .venv\\Scripts\\python.exe tools\\ksl\\frame_review.py                      # http://127.0.0.1:8767 열림
     .venv\\Scripts\\python.exe tools\\ksl\\frame_review.py --root output/check/face_anchor_review
+    .venv\\Scripts\\python.exe tools\\ksl\\frame_review.py --own                  # 직접 찍은 영상 (data/example)
+    .venv\\Scripts\\python.exe tools\\ksl\\frame_review.py --own --signer 19 21    # 그 수어자 영상만
     .venv\\Scripts\\python.exe tools\\ksl\\frame_review.py --port 8800 --no-browser
     Ctrl+C로 종료.
 
 키:  ← →  1프레임 (Shift: 10프레임)   Space  재생 / 멈춤   Home End  처음 / 끝
      ↑ ↓  이전 / 다음 영상             M  이 프레임 표시 (메모와 함께) / 표시 지우기
+     R    이 영상의 키포인트 JSON 전체를 "이상함"으로 표시 / 다시 누르면 해제 (메모 칸 내용이 이유로 저장)
+     T    (--own) 원본 영상을 키포인트 아래에 보이기 / 숨기기. 처음에는 키포인트만 보인다
 영상 속 "frame N" 글자는 원본 키포인트 프레임 번호이고, 화면 아래 "영상 프레임"은 이 영상의 프레임 번호다.
 표시는 <root>/frame_marks.csv 에 바로 저장된다: video, frame (영상 프레임, 0부터), seconds, note, time.
+R 표시는 <root>/bad_files.csv: video, keypoint (그 영상의 키포인트 JSON / 폴더, 프로젝트 기준), note, time.
+
+--own (data/example, ksl_capture.py로 찍은 원본 영상): 그 영상의 키포인트(extract_examples.py 결과,
+output/example_evaluate/keypoint/<word>/<class>/<video>.json)가 있으면 몸·손 점을 그리고 오른쪽에 왼손 /
+오른손 확대를 붙인다. 처음에는 점만 어두운 바탕에 보이고, T를 누르면 원본 영상이 점 아래에 깔린다 (파랑 = 수어자 왼손, 빨강 = 수어자 오른손, 앱과 같은 색). 키포인트가 없으면 원본만 보인다.
+여기서는 영상 프레임 = 키포인트 프레임 번호다.
 """
 import argparse
 import csv
@@ -28,21 +38,106 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
 import cv2
+import numpy as np
 
 ROOT = Path(__file__).resolve().parents[2]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
 DEFAULT_ROOT = ROOT / "output/check/face_anchor_review_all"
+OWN_ROOT = ROOT / "data/example"
+OWN_KEYPOINTS = ROOT / "output/example_evaluate/keypoint"
+BODY = ((11, 12), (11, 13), (13, 15), (12, 14), (14, 16), (11, 23), (12, 24), (23, 24))
+HAND = ((0, 1), (1, 2), (2, 3), (3, 4), (0, 5), (5, 6), (6, 7), (7, 8), (5, 9), (9, 10), (10, 11), (11, 12),
+        (9, 13), (13, 14), (14, 15), (15, 16), (13, 17), (0, 17), (17, 18), (18, 19), (19, 20))
+COLORS = {"left_hand": (255, 140, 60), "right_hand": (60, 60, 255)}   # BGR: left blue, right red (app colours)
+VIEW_H, PANEL_W = 720, 420      # own videos: picture scaled to 720 high, hand panel on the right
 MARK_FIELDS = ["video", "frame", "seconds", "note", "time"]
+BAD_FIELDS = ["video", "keypoint", "note", "time"]
 CACHE_VIDEOS = 6                 # decoded videos kept in memory
 
 lock = threading.Lock()
 cache = OrderedDict()            # video -> {"fps", "w", "h", "frames": [jpeg bytes]}
-state = {"root": DEFAULT_ROOT}
+state = {"root": DEFAULT_ROOT, "signers": None, "run": str(int(time.time()))}   # run: changes every start
 
 
-def videos(root):
-    """Review videos under root (relative, '/'), comparison videos first, then each word folder."""
+class Server(ThreadingHTTPServer):
+    # Windows lets a second server bind a port that is already taken when SO_REUSEADDR is on, and the browser then
+    # talks to whichever one answers (an old one without --own shows no keypoints). One server per port.
+    allow_reuse_address = False
+
+
+def videos(root, signers=None):
+    """Review videos under root (relative, '/'), comparison videos first, then each word folder.
+    signers: only videos whose name has one of these IDs (REAL19 ...)."""
     found = [p.relative_to(root).as_posix() for p in root.rglob("*.mp4")]
+    if signers:
+        found = [v for v in found if any(f"_{s}_" in f"_{Path(v).stem}_" for s in signers)]
     return sorted(found, key=lambda v: (v.count("/"), v))
+
+
+def keypoints_for(path):
+    """Keypoint frames of an own recording (data/example/...mp4), by frame number, or None."""
+    try:
+        rel = path.resolve().relative_to(OWN_ROOT.resolve())
+    except ValueError:
+        return None
+    kp = OWN_KEYPOINTS / rel.with_suffix(".json")
+    if not kp.is_file():
+        return None
+    return {f["frame"]: f for f in json.loads(kp.read_text(encoding="utf-8"))["frames"]}
+
+
+def _line(img, pts, pairs, color, scale, ox=0.0, oy=0.0, thick=2):
+    if not pts:
+        return
+    xy = [None if p is None else (round(p[0] * scale + ox), round(p[1] * scale + oy)) for p in pts]
+    for a, b in pairs:
+        if a < len(xy) and b < len(xy) and xy[a] and xy[b]:
+            cv2.line(img, xy[a], xy[b], color, thick, cv2.LINE_AA)
+    for p in xy:
+        if p:
+            cv2.circle(img, p, thick + 1, color, -1, cv2.LINE_AA)
+
+
+def hand_zoom(points, color, size, label):
+    """One hand enlarged to fill its box (the box follows the hand), 'no hand' if it was not found."""
+    w, h = size
+    tile = np.full((h, w, 3), 26, np.uint8)
+    pts = [p for p in (points or []) if p is not None]
+    if pts:
+        xs, ys = [p[0] for p in pts], [p[1] for p in pts]
+        scale = min((w - 40) / max(max(xs) - min(xs), 1), (h - 60) / max(max(ys) - min(ys), 1))
+        ox = w / 2 - (min(xs) + max(xs)) / 2 * scale
+        oy = (h + 20) / 2 - (min(ys) + max(ys)) / 2 * scale
+        _line(tile, points, HAND, color, scale, ox, oy, 2)
+    else:
+        cv2.putText(tile, "no hand", (16, h // 2), cv2.FONT_HERSHEY_SIMPLEX, 0.8, (90, 90, 230), 2, cv2.LINE_AA)
+    cv2.putText(tile, label, (10, 26), cv2.FONT_HERSHEY_SIMPLEX, 0.7, color, 2, cv2.LINE_AA)
+    return tile
+
+
+def compose(img, frame, index, show_video=False):
+    """Own recording frame + its keypoints (720 high), hands enlarged on the right.
+    show_video=False: the points on a dark background (default view); True: on the camera picture (T key)."""
+    scale = VIEW_H / img.shape[0]
+    size = (round(img.shape[1] * scale), VIEW_H)
+    view = (cv2.resize(img, size, interpolation=cv2.INTER_AREA) if show_video
+            else np.full((VIEW_H, size[0], 3), 24, np.uint8))
+    panel = np.full((VIEW_H, PANEL_W, 3), 20, np.uint8)
+    if frame is not None:
+        _line(view, frame.get("pose"), BODY, (230, 230, 230), scale)
+        face = (frame.get("pose") or [])[:11]                     # nose, eyes, ears, mouth: where the head is
+        _line(view, face, (), (200, 200, 200), scale)
+        for hand, color in COLORS.items():
+            _line(view, frame.get(hand), HAND, color, scale)
+        half = (VIEW_H - 40) // 2
+        panel[0:half] = hand_zoom(frame.get("left_hand"), COLORS["left_hand"], (PANEL_W, half), "LEFT hand")
+        panel[half:2 * half] = hand_zoom(frame.get("right_hand"), COLORS["right_hand"], (PANEL_W, half), "RIGHT hand")
+        text = f"frame {index}"
+    else:
+        text = f"frame {index} | no keypoints"
+    cv2.putText(panel, text, (10, VIEW_H - 14), cv2.FONT_HERSHEY_SIMPLEX, 0.7, (200, 200, 200), 2, cv2.LINE_AA)
+    return np.hstack([view, panel])
 
 
 def resolve(root, video):
@@ -59,21 +154,26 @@ def decode(path, quality=88):
     if not cap.isOpened():
         raise OSError(f"영상을 열 수 없습니다: {path}")
     fps = cap.get(cv2.CAP_PROP_FPS) or 30.0
-    frames, w, h = [], 0, 0
+    frames, videos_, w, h = [], [], 0, 0
+    kp = keypoints_for(path)
     try:
         while True:
             ok, img = cap.read()
             if not ok:
                 break
+            i = len(frames)
+            if kp is not None:                                     # own recording: points only + points on video
+                ok, jpg = cv2.imencode(".jpg", compose(img, kp.get(i), i, True), [cv2.IMWRITE_JPEG_QUALITY, quality])
+                videos_.append(jpg.tobytes())
+                img = compose(img, kp.get(i), i)
             h, w = img.shape[:2]
             ok, jpg = cv2.imencode(".jpg", img, [cv2.IMWRITE_JPEG_QUALITY, quality])
-            if ok:
-                frames.append(jpg.tobytes())
+            frames.append(jpg.tobytes())
     finally:
         cap.release()
     if not frames:
         raise OSError(f"프레임이 없습니다: {path}")
-    return {"fps": fps, "w": w, "h": h, "frames": frames}
+    return {"fps": fps, "w": w, "h": h, "frames": frames, "video_frames": videos_ or None}
 
 
 def video_data(video):
@@ -90,6 +190,55 @@ def video_data(video):
         while len(cache) > CACHE_VIDEOS:
             cache.popitem(last=False)
     return data
+
+
+def keypoint_source(video):
+    """The keypoint file behind a listed video, relative to the project ('' if unknown):
+    own recording -> output/example_evaluate/keypoint/<word>/<class>/<video>.json,
+    face review video <word>/REALnn.mp4 -> data/keypoint/kr_<word>/REALnn (the NIA frame folder)."""
+    path = resolve(state["root"], video)
+    if path is None:
+        return ""
+    try:
+        rel = path.relative_to(OWN_ROOT.resolve())
+        kp = OWN_KEYPOINTS / rel.with_suffix(".json")
+        return kp.relative_to(ROOT).as_posix() if kp.is_file() else ""
+    except ValueError:
+        pass
+    parts = Path(video).parts
+    if len(parts) == 2 and parts[1].startswith("REAL"):
+        folders = sorted((ROOT / "data/keypoint" / f"kr_{parts[0]}" / Path(parts[1]).stem).glob("*_F"))
+        if folders:
+            return folders[0].relative_to(ROOT).as_posix()
+    return ""
+
+
+def bad_path():
+    return state["root"] / "bad_files.csv"
+
+
+def read_bad():
+    path = bad_path()
+    if not path.is_file():
+        return []
+    with open(path, encoding="utf-8-sig", newline="") as f:
+        return list(csv.DictReader(f))
+
+
+def set_bad(video, bad, note=""):
+    """Mark (bad=True) or unmark one video's keypoint file as wrong. Returns that video's row or None."""
+    with lock:
+        rows = [r for r in read_bad() if r["video"] != video]
+        row = None
+        if bad:
+            row = {"video": video, "keypoint": keypoint_source(video), "note": note,
+                   "time": time.strftime("%Y-%m-%d %H:%M:%S")}
+            rows.append(row)
+        with open(bad_path(), "w", encoding="utf-8-sig", newline="") as f:
+            w = csv.DictWriter(f, fieldnames=BAD_FIELDS, extrasaction="ignore")
+            w.writeheader()
+            w.writerows(sorted(rows, key=lambda r: r["video"]))
+        return row
 
 
 def marks_path():
@@ -144,16 +293,22 @@ class Handler(BaseHTTPRequestHandler):
             if url.path == "/":
                 return self.send(200, PAGE.encode(), "text/html; charset=utf-8")
             if url.path == "/api/videos":
-                return self.js({"root": str(state["root"]), "videos": videos(state["root"])})
+                return self.js({"root": str(state["root"]), "run": state["run"],
+                                "videos": videos(state["root"], state["signers"]),
+                                "bad": {r["video"]: r["note"] for r in read_bad()}})
             if url.path == "/api/info":
                 d = video_data(q["v"])
                 marks = [r for r in read_marks() if r["video"] == q["v"]]
-                return self.js({"n": len(d["frames"]), "fps": d["fps"], "w": d["w"], "h": d["h"], "marks": marks})
+                bad = next((r for r in read_bad() if r["video"] == q["v"]), None)
+                return self.js({"n": len(d["frames"]), "fps": d["fps"], "w": d["w"], "h": d["h"], "marks": marks,
+                                "has_video": d["video_frames"] is not None,
+                                "bad": bad, "keypoint": keypoint_source(q["v"])})
             if url.path == "/frame":
                 d = video_data(q["v"])
                 i = int(q["i"])
-                if 0 <= i < len(d["frames"]):
-                    return self.send(200, d["frames"][i], "image/jpeg", cache_ok=True)
+                frames = d["video_frames"] if q.get("bg") == "1" and d["video_frames"] else d["frames"]
+                if 0 <= i < len(frames):
+                    return self.send(200, frames[i], "image/jpeg", cache_ok=True)
         except (KeyError, ValueError, FileNotFoundError):
             pass
         except OSError as e:
@@ -163,13 +318,15 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         try:
             body = json.loads(self.rfile.read(int(self.headers.get("Content-Length") or 0)) or b"{}")
+            if urlparse(self.path).path == "/api/bad" and resolve(state["root"], body["video"]):
+                return self.js({"bad": set_bad(body["video"], bool(body.get("bad")), str(body.get("note", "")))})
             if urlparse(self.path).path == "/api/mark" and resolve(state["root"], body["video"]):
                 fps = video_data(body["video"])["fps"]
                 return self.js(set_mark(body["video"], int(body["frame"]), str(body.get("note", "")), fps,
                                         bool(body.get("remove"))))
             self.js({"error": "not found"}, 404)
         except PermissionError:
-            self.js({"error": "frame_marks.csv가 다른 프로그램(Excel 등)에서 열려 있어요. 닫고 다시 해 주세요."}, 409)
+            self.js({"error": "frame_marks.csv / bad_files.csv가 다른 프로그램(Excel 등)에서 열려 있어요. 닫고 다시 해 주세요."}, 409)
         except (KeyError, ValueError, TypeError) as e:
             self.js({"error": str(e)}, 400)
 
@@ -180,7 +337,8 @@ body{margin:0;font-family:"Malgun Gothic",system-ui,sans-serif;background:#16141
 #side{width:270px;overflow:auto;border-right:1px solid #2c2838;padding:8px;font-size:13px;flex:none}
 #side .dir{color:#9a93ad;margin:10px 4px 4px;font-weight:700}
 #side a{display:block;padding:4px 8px;border-radius:6px;color:#d8d2e6;text-decoration:none;cursor:pointer}
-#side a.on{background:#3b3550;color:#fff}#side a .m{color:#ffb22c;float:right}
+#side a.on{background:#3b3550;color:#fff}#side a .m{color:#ffb22c;float:right}#side a .x{color:#ff5b6e;font-weight:700;margin-left:4px}
+#badbox{display:none;background:#5a1622;color:#ffd0d6;border:1px solid #ff5b6e;border-radius:6px;padding:4px 10px}
 #main{flex:1;display:flex;flex-direction:column;min-width:0;padding:10px;gap:8px}
 #view{flex:1;display:flex;align-items:center;justify-content:center;min-height:0;background:#0d0c12;border-radius:8px}
 #img{max-width:100%;max-height:100%;image-rendering:auto}
@@ -195,7 +353,7 @@ button:hover{background:#3a3550}#slider{flex:1;min-width:200px}
 </style></head><body>
 <div id="side"></div>
 <div id="main">
- <div id="bar"><b id="title">영상을 고르세요</b><span id="err"></span></div>
+ <div id="bar"><b id="title">영상을 고르세요</b><span id="badbox"></span><span id="err"></span></div>
  <div id="view"><img id="img" alt=""></div>
  <div id="bar">
   <button onclick="seek(0)">⏮</button><button onclick="step(-10)">-10</button><button onclick="step(-1)">◀</button>
@@ -206,21 +364,23 @@ button:hover{background:#3a3550}#slider{flex:1;min-width:200px}
   <span id="pos">-</span>
  </div>
  <div id="bar">
-  <input id="note" placeholder="메모 (예: 오른손 엄지 튐)" onkeydown="if(event.key==='Enter'){event.preventDefault();mark();this.blur()}">
+  <input id="note" placeholder="메모 (예: 오른손 엄지 튐)" onkeydown="if(event.key==='Enter'){event.preventDefault();mark();this.blur()}else if(event.key==='Escape')this.blur()">
   <button onclick="mark()">M 이 프레임 표시</button><button onclick="unmark()">표시 지우기</button>
+  <button onclick="toggleBad()">R 이 JSON 이상함 표시 / 해제</button>
+  <button id="vbtn" onclick="toggleVideo()" style="display:none">T 영상 보기</button>
  </div>
  <div id="marks"></div>
- <div class="help">← → 1프레임 (Shift 10) · Space 재생 · Home/End · ↑ ↓ 영상 이동 · M 표시 · 영상 속 "frame N" = 원본 키포인트 프레임 · 표시는 frame_marks.csv에 저장</div>
+ <div class="help">← → 1프레임 (Shift 10) · Space 재생 · Home/End · ↑ ↓ 영상 이동 · M 프레임 표시 · T 영상 보기/숨기기 (직접 찍은 영상) · R 이 영상의 JSON 전체 이상함 (메모 칸 = 이유, 메모 후 Esc → R) · 표시는 frame_marks.csv / bad_files.csv에 저장</div>
 </div>
 <script>
-let list=[],cur=null,n=0,fps=30,fi=0,timer=null,imgs=[],marks=[],counts={};
+let run='',showVideo=false,hasVideo=false,list=[],cur=null,n=0,fps=30,fi=0,timer=null,imgs=[],marks=[],counts={},badMap={},curBad=null,curKp='';
 const $=id=>document.getElementById(id);
 async function init(){
-  const r=await (await fetch('/api/videos')).json();list=r.videos;
+  const r=await (await fetch('/api/videos')).json();list=r.videos;badMap=r.bad||{};run=r.run;
   let html='',dir=null;
   for(const v of list){const d=v.includes('/')?v.slice(0,v.lastIndexOf('/')):'비교 영상';
     if(d!==dir){html+=`<div class="dir">${d}</div>`;dir=d}
-    html+=`<a data-v="${v}" onclick="open_('${v}')">${v.split('/').pop()}<span class="m"></span></a>`}
+    html+=`<a data-v="${v}" onclick="open_('${v}')">${v.split('/').pop()}<span class="x">${v in badMap?'✖':''}</span><span class="m"></span></a>`}
   $('side').innerHTML=html||'<p>영상이 없습니다: '+r.root+'</p>';
   if(list.length)open_(list[0]);
 }
@@ -230,10 +390,15 @@ async function open_(v){
   const res=await fetch('/api/info?v='+encodeURIComponent(v));const d=await res.json();
   if(d.error||!res.ok){$('err').textContent=d.error||'열 수 없음';return}
   if(cur!==v)return;
-  n=d.n;fps=d.fps;marks=d.marks;$('slider').max=n-1;$('title').textContent=`${v}  (${d.w}×${d.h}, ${fps.toFixed(1)} fps, ${n}프레임)`;
-  imgs=[];for(let i=0;i<n;i++){const im=new Image();im.src=`/frame?v=${encodeURIComponent(v)}&i=${i}`;imgs.push(im)}  // preload
+  n=d.n;fps=d.fps;marks=d.marks;curBad=d.bad;curKp=d.keypoint||'';showBad();$('slider').max=n-1;$('title').textContent=`${v}  (${d.w}×${d.h}, ${fps.toFixed(1)} fps, ${n}프레임)`;
+  hasVideo=d.has_video;loadImgs();showMode();
   seek(0);showMarks();
 }
+function loadImgs(){const bg=hasVideo&&showVideo?1:0;   // preload the frames of the current view
+  imgs=[];for(let i=0;i<n;i++){const im=new Image();im.src=`/frame?v=${encodeURIComponent(cur)}&i=${i}&bg=${bg}&run=${run}`;imgs.push(im)}}
+function showMode(){const b=$('vbtn');b.style.display=hasVideo?'':'none';
+  b.textContent=showVideo?'T 영상 숨기기 (키포인트만)':'T 영상 보기 (키포인트 아래)'}
+function toggleVideo(){if(!hasVideo)return;showVideo=!showVideo;loadImgs();showMode();seek(fi)}
 function seek(i){if(!cur)return;fi=Math.max(0,Math.min(n-1,i));$('img').src=imgs[fi].src;$('slider').value=fi;
   const m=marks.find(r=>+r.frame===fi);
   $('pos').innerHTML=`영상 프레임 <b>${fi}</b> / ${n-1} · ${(fi/fps).toFixed(2)}s`+(m?` <span class="mk">● 표시됨</span>`:'');
@@ -251,6 +416,13 @@ function showMarks(){
   $('marks').innerHTML=marks.length?'표시한 프레임: '+marks.map(r=>`<span data-f="${r.frame}" onclick="pause();seek(${r.frame})" title="${(r.note||'').replace(/"/g,'&quot;')}">${r.frame}${r.note?' · '+r.note:''}</span>`).join(''):'';
   const a=document.querySelector(`#side a[data-v="${cur}"] .m`);if(a)a.textContent=marks.length?'●'+marks.length:'';
 }
+function showBad(){const b=$('badbox');
+  if(curBad){b.style.display='inline-block';b.textContent='✖ 이상한 JSON'+(curBad.note?' · '+curBad.note:'')+(curKp?'  ('+curKp+')':'')}
+  else b.style.display='none';
+  const a=document.querySelector(`#side a[data-v="${cur}"] .x`);if(a)a.textContent=curBad?'✖':''}
+async function toggleBad(){if(!cur)return;
+  const r=await fetch('/api/bad',{method:'POST',body:JSON.stringify({video:cur,bad:!curBad,note:$('note').value})});const d=await r.json();
+  if(!r.ok){$('err').textContent=d.error;return}curBad=d.bad;if(curBad)badMap[cur]=curBad.note;else delete badMap[cur];showBad()}
 function nav(d){const i=list.indexOf(cur)+d;if(i>=0&&i<list.length)open_(list[i])}
 document.addEventListener('keydown',e=>{
   if(e.target.tagName==='INPUT'&&e.target.type!=='range')return;const k=e.code;
@@ -258,7 +430,9 @@ document.addEventListener('keydown',e=>{
   else if(k==='ArrowRight'||k==='ArrowLeft'){e.preventDefault();step((k==='ArrowRight'?1:-1)*(e.shiftKey?10:1))}
   else if(k==='ArrowDown'){e.preventDefault();nav(1)}else if(k==='ArrowUp'){e.preventDefault();nav(-1)}
   else if(k==='Home'){e.preventDefault();step(-n)}else if(k==='End'){e.preventDefault();step(n)}
-  else if(k==='KeyM'){e.preventDefault();pause();$('note').focus()}});
+  else if(k==='KeyM'){e.preventDefault();pause();$('note').focus()}
+  else if(k==='KeyR'){e.preventDefault();toggleBad()}
+  else if(k==='KeyT'){e.preventDefault();toggleVideo()}});
 init();
 </script></body></html>"""
 
@@ -266,18 +440,28 @@ init();
 def main():
     ap = argparse.ArgumentParser(description="확인용 영상을 프레임 단위로 보기")
     ap.add_argument("--root", type=Path, default=DEFAULT_ROOT, help="영상 폴더 (기본: output/check/face_anchor_review_all)")
+    ap.add_argument("--own", action="store_true", help="직접 찍은 영상 (data/example) + 추출한 키포인트")
+    ap.add_argument("--signer", nargs="+", help="이 수어자 영상만, 예: --signer 19 21 22 23")
     ap.add_argument("--port", type=int, default=8767)
     ap.add_argument("--no-browser", action="store_true")
     a = ap.parse_args()
     sys.stdout.reconfigure(errors="replace")
-    root = a.root if a.root.is_absolute() else ROOT / a.root
+    root = OWN_ROOT if a.own else a.root if a.root.is_absolute() else ROOT / a.root
+    if a.signer:
+        from tools.ksl.add_reference import signer_id
+        state["signers"] = [signer_id(s) for s in a.signer]
     if not root.is_dir():
         raise SystemExit(f"폴더가 없습니다: {root} (먼저 tools/ksl/render_face_review.py 실행)")
     state["root"] = root.resolve()
     os.chdir(ROOT)
-    srv = ThreadingHTTPServer(("127.0.0.1", a.port), Handler)
+    try:
+        srv = Server(("127.0.0.1", a.port), Handler)
+    except OSError:
+        raise SystemExit(f"포트 {a.port}을(를) 이미 다른 프로그램이 쓰고 있어요. 예전에 켠 frame_review가 있으면 그 창에서 "
+                         f"Ctrl+C로 끄거나, --port 8768처럼 다른 포트로 실행하세요.")
     url = f"http://127.0.0.1:{a.port}/"
-    print(f"프레임 단위 확인: {url}   ({len(videos(state['root']))}개 영상, {state['root']})  Ctrl+C로 종료", flush=True)
+    count = len(videos(state["root"], state["signers"]))
+    print(f"프레임 단위 확인: {url}   ({count}개 영상, {state['root']})  Ctrl+C로 종료", flush=True)
     if not a.no_browser:
         webbrowser.open(url)
     try:
