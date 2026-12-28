@@ -44,10 +44,9 @@ tools/
 ├── app/          데스크톱 앱 (PySide6): 화면, 카메라, 효과음
 ├── pipeline/     앱이 쓰는 공통 흐름: ASL → 안내 → 준비 → KSL → 판정 (README 별도)
 ├── asl/          ASL 데이터 정리, 모델 학습·추론, 실시간 데모
-├── ksl/          KSL DTW 인식기, 자세 피드백, 정답 데이터 준비, 평가·검증 도구
+├── ksl/          KSL DTW 인식기, 자세 피드백, 예제 촬영, 정답 데이터 준비, 평가·검증 도구
 ├── keypoints.py  MediaPipe Holistic 키포인트 추출 (팀 공통, 설정 고정)
-├── preprocess.py 키포인트 → 모델 입력 전처리
-└── ksl_capture.py 한국수어 예제 영상 촬영 도구
+└── preprocess.py 키포인트 → 모델 입력 전처리
 models/           학습된 ASL·KSL 모델과 성능 기록 (metrics.json, 혼동 행렬)
 preview/          키포인트 비교 미리보기 영상
 ```

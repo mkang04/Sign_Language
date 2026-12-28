@@ -8,8 +8,8 @@ from unittest.mock import Mock, patch
 
 import numpy as np
 
-from tools import ksl_capture as capture
-from tools.ksl_capture import Camera, ReferenceGuide, draw_view
+from tools.ksl import ksl_capture as capture
+from tools.ksl.ksl_capture import Camera, ReferenceGuide, draw_view
 
 
 class ReferenceGuideTests(unittest.TestCase):
@@ -26,8 +26,8 @@ class ReferenceGuideTests(unittest.TestCase):
             if word == 'you':
                 pose[16][1] = 700
             frames.append(dict(frame=index, pose=pose, left_hand=None, right_hand=None))
-        with patch('tools.ksl_capture.evaluation.read_record', return_value=dict(fps=fps, frames=frames)), \
-                patch('tools.ksl_capture.evaluation.annotated_reference_range',
+        with patch('tools.ksl.ksl_capture.evaluation.read_record', return_value=dict(fps=fps, frames=frames)), \
+                patch('tools.ksl.ksl_capture.evaluation.annotated_reference_range',
                       side_effect=lambda record, use_overrides=True: (2, end if use_overrides else 8)):
             return ReferenceGuide(word)
 
@@ -39,8 +39,8 @@ class ReferenceGuideTests(unittest.TestCase):
             pose[15] = [20, 90]
             pose[16] = [80, 90 - max(0, index - 30) * 3]
             frames.append(dict(frame=index, pose=pose, left_hand=None, right_hand=None))
-        with patch('tools.ksl_capture.evaluation.read_record', return_value=dict(fps=30, frames=frames)), \
-                patch('tools.ksl_capture.evaluation.annotated_morpheme_range', return_value=(35, 48)) as cut:
+        with patch('tools.ksl.ksl_capture.evaluation.read_record', return_value=dict(fps=30, frames=frames)), \
+                patch('tools.ksl.ksl_capture.evaluation.annotated_morpheme_range', return_value=(35, 48)) as cut:
             guide = ReferenceGuide('name')
         cut.assert_called_once()
         self.assertEqual(cut.call_args.args[1:], (0, 3))                       # same cut as recognize_dtw.PART_WORDS
@@ -140,7 +140,7 @@ class ReferenceGuideTests(unittest.TestCase):
                 return True, image
 
             camera.cap.read.side_effect = read_frame
-            with patch('tools.ksl_capture.time.time', side_effect=[0, 0.25, 0.5, 0.75, 1]):
+            with patch('tools.ksl.ksl_capture.time.time', side_effect=[0, 0.25, 0.5, 0.75, 1]):
                 camera._run()
             self.assertEqual(camera.rec['guide']['attempt_range'], [3, 4])
             with patch.object(capture, 'OUT', directory), patch.object(capture, 'LOG', str(Path(directory)/'log.csv')):

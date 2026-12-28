@@ -1,8 +1,8 @@
 """Draw the Korean OpenPose keypoints (data/keypoint) as skeleton preview videos.
 
 usage (from anywhere; paths are resolved from the project root):
-    .venv\\Scripts\\python.exe tools\\make_preview.py            # front view (F)
-    .venv\\Scripts\\python.exe tools\\make_preview.py L          # other view: D / F / L / R / U
+    .venv\\Scripts\\python.exe tools\\ksl\\make_preview.py            # front view (F)
+    .venv\\Scripts\\python.exe tools\\ksl\\make_preview.py L          # other view: D / F / L / R / U
 
 outputs:
     preview/<word>_<WORDID>_REAL01-05_<view>.mp4    one word, 5 signers side by side
@@ -17,7 +17,7 @@ import cv2
 import numpy as np
 from openpose import read_points, valid_edges
 
-ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 KP_ROOT = "data/keypoint"
 OUT = "preview"
 SRC_W, SRC_H = 1920, 1080          # original video size (camera principal point ~ 955, 570)
