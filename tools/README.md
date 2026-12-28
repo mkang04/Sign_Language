@@ -67,8 +67,7 @@ tools/
 │   │   ├── kr_hello/                 OWN_hello_*.json 15개
 │   │   └── kr_no/                    OWN_no_*.json 10개 (양손 버전 "아니")
 │   ├── ksl_capture.py            🔵  웹캠으로 KSL 예제 촬영 (단어·종류별로 data/example/에 저장)
-│   ├── openpose.py               🔵  NIA OpenPose JSON 읽기 (prepare_reference, make_preview가 사용)
-│   ├── prepare_reference.py      🔵  NIA OpenPose 정면 키포인트 → 정답 템플릿 (output/keypoints/)
+│   ├── prepare_reference.py      🔵  NIA OpenPose 좌표 읽기·검출 누락 처리·정면 정답 JSON 변환 (output/keypoints/)
 │   ├── add_reference.py          🔵  직접 촬영한 영상을 정답 템플릿으로 추가 (references/)
 │   ├── evaluate_examples.py      🔵  촬영 예제 영상 추출 및 평가 (--extract-only로 추출만 실행)
 │   ├── make_preview.py           🟡  NIA 키포인트 골격 미리보기 영상 (preview/)

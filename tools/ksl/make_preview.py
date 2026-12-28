@@ -15,7 +15,7 @@ import sys
 
 import cv2
 import numpy as np
-from openpose import read_points, valid_edges
+from prepare_reference import read_points, valid_edges
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 KP_ROOT = "data/keypoint"
