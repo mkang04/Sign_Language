@@ -244,12 +244,12 @@ DTW는 "오른손으로 왼팔을 쓸어내리는 동작"이 보이지 않으면
 - 2번 모델: `models/ksl_02_cnn_five_mixed/model.pt`, 평가 기록: 같은 폴더의 `metrics.json`
 - 3번 모델: `models/ksl_03_cnn_five_none/`. 학습 명령: `.venv\Scripts\python.exe -m tools.ksl.cnn_baseline train --none --vel --name cnn_five_none`. 점수와 단어별 결과는 `metrics.json`에 있음
 - 3번 방식을 시드 0, 1로 학습하면 단어 정답은 133, 129개, 수어가 아닌 동작에 답한 수는 37, 43개
-- 4번 모델: `models/ksl_04_cnn_gru_five_mixed/`. 다른 PC에서 학습했고 학습 코드가 저장소에 없어, 가중치를 보고 구조(`CNNGRUNet`)를 복원함. 같은 조건으로 다시 학습하면 최종 가중치 차이가 최대 0.009, 교차 검증 답은 142개 중 141개가 같음. 단어 점수는 원래 `metrics.json`, 수어가 아닌 동작은 다시 학습한 모델로 계산
+- 4번 모델: `models/ksl_04_cnn_gru_five_mixed/`. 다른 PC에서 학습함. 학습 명령: `.venv\Scripts\python.exe -m tools.ksl.cnn_baseline train --gru --name cnn_gru_five_mixed`. 이 PC에서 같은 조건으로 다시 학습하면 최종 가중치 차이가 최대 0.009, 교차 검증 답은 142개 중 141개가 같음. 단어 점수는 원래 `metrics.json`, 수어가 아닌 동작은 다시 학습한 모델로 계산
 - 5번 모델: `models/ksl_05_cnn_gru_five_none/`. 학습 명령: `.venv\Scripts\python.exe -m tools.ksl.cnn_baseline train --none --vel --gru --name cnn_gru_five_none`
 - CNN + GRU에 "수어 아님"만 넣고 속도를 빼면 단어 정답 128, 126개, 수어가 아닌 동작에 답한 수 48, 60개(시드 0, 1). 속도를 넣으면 128, 129개와 44, 42개라서 속도를 넣은 쪽을 5번으로 정함
 - 1번(DTW)의 수어가 아닌 동작: 같은 323개를, 시험 보는 수어자를 정답과 거절용 자료에서 모두 빼고 측정. 배우지 않은 "너"에는 25개 중 18개에 답함
 - "너"와 미국 수어 동작 시험은 저장된 모델로 직접 측정. "너"를 한 수어자들의 다른 영상은 학습에 쓰였음
-- 학습·평가 코드와 3~5번의 구조: `tools/ksl/cnn_baseline.py`(`VelNet`, `CNNGRUNet`), 2번의 구조: `tools/nets.py`의 `CNNNet`(채널 32)
+- 학습·평가 코드: `tools/ksl/cnn_baseline.py`. 모델 구조(채널 32): 2번은 `tools/nets.py`의 `CNNNet`, 4번은 `tools/nets.py`의 `CNNGRUNet`. 3번과 5번은 여기에 `cnn_baseline.py`의 `VelNet`(속도 입력)을 씌운 것
 - 입력: DTW와 같은 특징을 32프레임 × 46값으로 바꾼 것. 학습 100에폭, 시드 0
 - 채점 방법: 수어자 단위 교차 검증(leave-one-signer-out), 23개 묶음
 - 2번을 다시 학습해서 `metrics.json`의 예측 142개와 모두 같은 것을 확인함
