@@ -10,6 +10,8 @@ recognize_dtw와 같은 특징(sequence: 어깨 중심 / 어깨너비 단위)으
     too_high      dy <= HIGH_DY                                                             -> 낮추기
     too_small     움직임 크기 비율 log((시도 범위 + c) / (정답 범위 + c)) <= SMALL_LOG      -> 크게
     too_big       같은 값 >= BIG_LOG                                                        -> 작게
+    sweep_short   안녕하세요: 손끝이 팔 근처에 있지만 손목 쪽으로 덜 움직임 (hello_sweep.py)   -> 손목 쪽으로 더 쓸기
+    sweep_far     안녕하세요: 손과 팔은 보이는데 손끝이 팔에서 멂                             -> 팔 가까이 대고 쓸기
     hand_shape    손가락 관절 10개 중 가장 많이 다른 관절의 평균 각도 차이 >= SHAPE_DEG      -> 손 모양
                   (범위 = 경로 위 손목 위치의 가로세로 폭 대각선, c = SIZE_PAD 어깨너비)
 
@@ -21,6 +23,10 @@ recognize_dtw와 같은 특징(sequence: 어깨 중심 / 어깨너비 단위)으
     코·턱·귀가 안 잡혀 네모를 못 만들면 원래 높이 검사(too_low / too_high)를 쓴다.
 
 hand_shape는 참고용(blocking=False): 웹캠과 정답 영상의 손가락 검출 차이가 커서 정답 영상도 자주 걸린다.
+안내용 too_high / too_big (blocking=False, form_tips): 아니·무엇을 높은 곳에서, 무엇을 너무 크게 하면 정답으로 세면서
+고칠 점만 알려 준다. 낮은 동작은 가슴 범위 검사가 이미 불합격으로 알려 주므로 따로 없다.
+sweep_short / sweep_far도 안내용(blocking=False): 흐린 영상에서는 제대로 쓸어도 놓칠 때가 있다. 손과 팔이 적게 보이면
+아예 판단하지 않고, 왼손으로 오른팔을 쓸어도 인정한다.
 가슴 범위 단어(hello/no/what/you)는 턱~어깨 중앙 아래 0.65 어깨너비 사이에
 사용하는 손 각각의 손목이 2프레임 이상 들어와야 한다(좌우 제한 없음).
 구간 중앙값으로 범위를 만들고 기존 높이 차이 검사를 대체한다. 턱/어깨 누락 시 기존 높이 검사 유지.
@@ -43,6 +49,7 @@ try:
 except ImportError:
     import recognize_dtw as rd
 from face_anchors import mediapipe_anchors      # recognize_dtw puts tools/ on sys.path
+from hello_sweep import sweep_hint
 
 MISS_MAX = 0.3
 EXTRA_MAX = 0.5
@@ -59,10 +66,16 @@ CHEST_BAND_WORDS = ("hello", "no", "what", "you", "what_name")
 # 작게 3/3 검출이라 그대로 둔다. 정답 중앙값과 비교해도 나아지지 않았다.
 SIZE_FREE_WORDS = ("hello", "no")
 CHEST_DEPTH = 0.65             # 어깨 중앙 아래, 전체 어깨너비 단위; 좌우 제한 없음
+# 안내용 기준 (불합격 아님). 2026-12-28, 다른 사람의 정답과 비교하고 초당 10장으로도 줄여서 확인:
+# 높이 = 쓰는 손들의 dy 평균. 높게 한 영상 -0.39 이하, 정상 -0.31 이상 (한 손만 보면 정상 아니도 -0.39까지 나온다).
+# 크기 = 크게 한 무엇 0.84 이상, 정상 0.55 이하. 틀린 영상이 종류마다 3~4개뿐이라 임시값이다.
+TIP_HIGH_WORDS, TIP_HIGH_DY = ("no", "what"), -0.35
+TIP_BIG_WORDS, TIP_BIG_LOG = ("what",), 0.7
 BOX_MIN_FRAMES = 2              # 이 프레임 수 이상 손이 네모 안에 있어야 OK (한 프레임짜리 검출 튐은 무시)
 BOX_ANCHORS = ("nose", "chin", "ear_left", "ear_right")
 INDEX_TIP = 8                   # 손 21점 중 검지 끝 (MediaPipe와 OpenPose 번호가 같다)
-ORDER = ("hand_missing", "both_hands", "extra_hand", "out_of_box", "out_of_chest", "too_low", "too_high", "too_small", "too_big", "hand_shape")
+ORDER = ("hand_missing", "both_hands", "extra_hand", "out_of_box", "out_of_chest", "too_low", "too_high", "too_small", "too_big",
+         "sweep_short", "sweep_far", "hand_shape")
 HANDS = ("left", "right")
 KO_HAND = {"left": "왼손", "right": "오른손"}
 
@@ -139,6 +152,19 @@ def issues(measures):
     found.sort(key=lambda x: (ORDER.index(x[0]), HANDS.index(x[1])))
     return [{"code": code, "hand": hand, "value": round(float(value), 3), "blocking": code != "hand_shape"}
             for code, hand, value in found]
+
+
+def form_tips(target, measures, found):
+    """정답으로 세지만 알려 줄 점 (blocking=False). 같은 항목이 이미 found에 있으면 다시 넣지 않는다."""
+    used = {hand: m for hand, m in measures.items() if m["used"]}
+    if not used or not all("dy" in m for m in used.values()):
+        return []
+    have, tips = {i["code"] for i in found}, []
+    if target in TIP_HIGH_WORDS and "too_high" not in have and np.mean([m["dy"] for m in used.values()]) <= TIP_HIGH_DY:
+        tips += [("too_high", hand, m["dy"]) for hand, m in used.items()]
+    if target in TIP_BIG_WORDS and "too_big" not in have:
+        tips += [("too_big", hand, m["size"]) for hand, m in used.items() if m["size"] >= TIP_BIG_LOG]
+    return [{"code": code, "hand": hand, "value": round(float(value), 3), "blocking": False} for code, hand, value in tips]
 
 
 def _anchors(frame):
@@ -239,6 +265,12 @@ def check(recognizer, record, target):
     if band is not None:
         found = box_issues(found, measures, record, [-math.inf, band[0], math.inf, band[1]],
                            point_index=0, code="out_of_chest")
+    sweep = sweep_hint(record["frames"], rd.ew.pose_point) if target == "hello" else None
+    if sweep is not None:
+        code, hand, progress = sweep
+        found.append({"code": code, "hand": hand, "value": round(progress, 3), "blocking": False})
+    found += form_tips(target, measures, found)
+    found.sort(key=lambda i: (ORDER.index(i["code"]), HANDS.index(i["hand"])))
     return {"passed": not any(i["blocking"] for i in found), "issues": found,
             "template": best["name"], "box": box, "chest_band": band, "mirrored": False}
 
@@ -247,6 +279,7 @@ def message_ko(issue):
     """기본 한국어 안내 한 줄."""
     hand = KO_HAND[issue["hand"]]
     other = KO_HAND["left" if issue["hand"] == "right" else "right"]
+    arm = "왼팔" if issue["hand"] == "right" else "오른팔"
     return {
         "hand_missing": f"{hand}이 화면에 보이도록 올려 주세요.",
         "both_hands": f"이 수어는 양손으로 해요. {hand}도 {other}처럼 올려 주세요.",
@@ -257,5 +290,7 @@ def message_ko(issue):
         "too_high": f"{hand}을 조금 더 낮춰 주세요.",
         "too_small": "동작을 조금 더 크게 해 주세요.",
         "too_big": "동작을 조금 더 작게 해 주세요.",
+        "sweep_short": f"{hand}으로 {arm}을 손목 쪽으로 더 쓸어 주세요.",
+        "sweep_far": f"{hand}을 {arm} 가까이 대고 손목 쪽으로 쓸어 주세요.",
         "hand_shape": f"{hand} 모양을 영상과 맞춰 주세요.",
     }[issue["code"]]
