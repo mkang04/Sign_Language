@@ -130,6 +130,7 @@
 ## 부록: 개발자를 위한 정보
 
 - 코드 기준: 커밋 `a470d69`
+- 아래 파일은 모두 `tools/ksl/` 폴더에 있음
 - 인식기: `recognize_dtw.py`, 가중치: `dtw_weights.json`
 - 거절 기준: `MAX_RATIO = 2.5`, `MIN_MARGIN = 0.05` (둘 다 임시값), 준비·마무리 동작 비교, 안녕하세요 쓸기 검사(`hello_sweep.py`), 이름 무엇 순서 검사(`phrase_order.py`)
 - 채점 방법: 수어자 단위 교차 검증(leave-one-signer-out), 25개 묶음. 시험 보는 묶음은 정답과 거절용 자료에서 모두 제외
