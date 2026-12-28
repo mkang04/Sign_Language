@@ -130,7 +130,7 @@ KSL 인식 불가·다른 단어는 KSL 단계에서 재시도합니다. 기존 
 기존 `.venv`, `models/en_v1/`, 한국수어 `output/keypoints/kr_*`, `data/morpheme/`가 필요합니다. 인식기는 처음 사용할 때 로딩하며 파일 누락/모델 로딩 예외는 GUI에서 표시할 수 있도록 호출자에게 전달합니다. 다른 언어로 자동 대체하지 않습니다. 새 라이브러리 설치는 필요하지 않습니다.
 
 ```powershell
-.\.venv\Scripts\python.exe -m unittest tools.pipeline.test_controller tools.ksl.test_sign_feedback
+.\.venv\Scripts\python.exe -m unittest tools.pipeline.test_controller tools.ksl.tests.test_sign_feedback
 ```
 
 이 폴더는 GUI에서 import하는 라이브러리입니다. 실행하면 화면이 뜨는 프로그램이 아닙니다. 기존 데모와 촬영 파일은 변경하지 않습니다.
@@ -190,9 +190,3 @@ KSL 인식 불가·다른 단어는 KSL 단계에서 재시도합니다. 기존 
 ### 정답 품질 제외 목록
 
 `recognize_dtw.EXCLUDED_REFERENCES`에서 `yes / NIA_SL_WORD1174_REAL05_F`를 제외합니다. 원본 2D 엄지 좌표의 급격한 이동과 3D 마디 길이 불일치를 확인한 뒤 내린 결정입니다. 이 영상은 정답과 준비·마무리 거절 은행에서 모두 제외하지만 원본 데이터·morpheme·검토 영상은 보존합니다. 다른 단어의 REAL05는 제외하지 않습니다. 모델을 이미 로딩한 앱은 재시작해야 반영됩니다. 기존 실험 결과는 수정 전 기록이므로 새 기준의 결과와 구분해야 합니다.
-
-### 손 관절 약한 보정 시험
-
-`python tools/experiments/trial_joint_stabilization.py`는 `output/check/joint_stabilization/`에 보정 사본, 전후 비교 MP4, 인식 비교를 저장합니다. `stabilize_joints.stabilize(record)`는 양손 21점의 순간적인 튐을 약하게 줄이는 오프라인 함수입니다. 몸·얼굴·누락 점·시작과 끝점은 유지하며, 프레임 사이 손 전체 이동을 제외한 잔차가 손 크기의 8% 이상일 때 잔차의 25%만 보정합니다(최대 손 크기의 6%). 반복 적용하지 마세요.
-
-확인 노트북 마지막의 ‘손 관절 약한 보정 비교’ 셀에서도 켜 볼 수 있습니다. 이는 시각화와 실험용으로, 실제 앱·ASL 추출·원본 JSON·등록된 정답은 변경하지 않습니다. 보정 기준과 시도 양쪽에 같은 처리를 적용해 인식 부작용을 비교하고, 새로운 실촬영 검증 후 앱 연결 여부를 판단합니다.

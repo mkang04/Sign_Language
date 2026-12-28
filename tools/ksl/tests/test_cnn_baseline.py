@@ -7,7 +7,7 @@ import numpy as np
 import torch
 
 from tools.ksl import cnn_baseline as cnn
-from tools.ksl.test_recognize_dtw import record, line
+from tools.ksl.tests.test_recognize_dtw import record, line
 
 
 class BaselineTests(unittest.TestCase):

@@ -12,7 +12,7 @@ ASL 전이학습은 이 기준 실험과 비교할 다음 단계입니다.
 .\.venv\Scripts\python.exe -m tools.ksl.cnn_baseline train --none --vel --name five_none   # 5단어 + 수어 아님
 .\.venv\Scripts\python.exe -m tools.ksl.cnn_baseline train --name five                       # 5단어만
 .\.venv\Scripts\python.exe -m tools.ksl.cnn_baseline predict recording.json --trimmed
-.\.venv\Scripts\python.exe -m unittest tools.ksl.test_cnn_baseline
+.\.venv\Scripts\python.exe -m unittest tools.ksl.tests.test_cnn_baseline
 ```
 
 결과(`model.pt`, `metrics.json`)는 학습할 때마다 `models/ksl_<다음 번호>_<이름>/`에 새로 저장되고, 이전 모델은
