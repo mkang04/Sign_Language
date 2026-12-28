@@ -4,7 +4,9 @@ Run: .venv/Scripts/python.exe -m unittest tools/asl/test_live_demo.py
 """
 import contextlib
 import io
+import json
 import os
+import re
 import sys
 import tempfile
 import time
@@ -248,8 +250,8 @@ class CameraTests(unittest.TestCase):
 class ProgramTests(unittest.TestCase):
     """live() from start to end with scripted keys and clicks: no camera, no window, no real models."""
 
-    def play(self, script, mode="recognize", broken_model=False):
-        """script: one entry per window update: a key code / character, ("click", action, value), a function(st), or
+    def play(self, script, mode="recognize", broken_model=False, answers=()):
+        """answers: what is typed / clicked in the questions that open, in order. script: one entry per window update: a key code / character, ("click", action, value), a function(st), or
         None. Returns what happened."""
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
@@ -259,6 +261,13 @@ class ProgramTests(unittest.TestCase):
         self.tmp = tmp.name
         seen = SimpleNamespace(modes=[], shapes=[], saved=[], predicted=[], scales=[], st=None, reviews=0)
         steps, mouse = iter([None, *script, None, "q"]), []
+        seen.questions, answers = [], iter(answers)
+
+        def ask(title, text, *_):
+            seen.questions.append(text)
+            mouse[0](L.cv2.EVENT_LBUTTONDOWN, 5, 5, 0, None)            # clicks on the window meanwhile are ignored
+            return next(answers)
+
         hand = frame(350.0)
 
         class FakeExtractor:
@@ -328,23 +337,19 @@ class ProgramTests(unittest.TestCase):
         real_capture = L.cv2.VideoCapture
         cams = [{"index": i, "name": f"cam{i}", "ok": True, "live": True} for i in (0, 1)]
         nothing = lambda *a, **k: None  # noqa: E731
-        with patch.object(keypoints, "Extractor", FakeExtractor), patch.object(L, "ROOT", tmp.name), \
-                patch.object(L, "Models", FakeModels), patch.object(L, "compose", compose), \
-                patch.object(L, "has_guide", lambda w: False), patch.object(L, "client_size", lambda w: (1000, 640)), \
-                patch.object(L, "fit_window", lambda *a, scale=None: seen.scales.append(scale) or True), patch.object(L, "dpi_aware", nothing), \
-                patch.object(L, "load_cam_settings", dict), patch.object(L, "save_cam_settings", seen.saved.append), \
-                patch.object(L.cv2, "VideoCapture", open_cap), patch.object(L.cv2, "namedWindow", nothing), \
-                patch.object(L.cv2, "imshow", nothing), patch.object(L.cv2, "waitKeyEx", key), \
-                patch.object(L.cv2, "waitKey", nothing), patch.object(L.cv2, "destroyAllWindows", nothing), \
-                patch.object(L.cv2, "setMouseCallback", lambda w, f: mouse.append(f)), \
-                patch.object(L.cv2, "getWindowProperty", lambda *a: 1), \
+        fakes = dict(ROOT=tmp.name, Models=FakeModels, compose=compose, ask_text=ask, ask_yes=ask, no_ime=nothing, dpi_aware=nothing,
+                     has_guide=lambda w: False, client_size=lambda w: (1000, 640), load_cam_settings=dict,
+                     fit_window=lambda *a, scale=None: seen.scales.append(scale) or True, save_cam_settings=seen.saved.append)
+        window = dict(VideoCapture=open_cap, waitKeyEx=key, setMouseCallback=lambda w, f: mouse.append(f),
+                      getWindowProperty=lambda *a: 1, namedWindow=nothing, imshow=nothing, waitKey=nothing, destroyAllWindows=nothing)
+        with patch.object(keypoints, "Extractor", FakeExtractor), patch.multiple(L, **fakes), patch.multiple(L.cv2, **window), \
                 contextlib.redirect_stdout(io.StringIO()) as printed:
             L.live(0, cams, None, "ksl_02_a", mode, {"words": ["no"], "signer": "REAL19", "name": None, "signers": {}})
         seen.caps, seen.printed = caps, printed.getvalue()
         return seen
 
-    def takes(self):
-        return [os.path.join(d, f) for d, _, files in os.walk(os.path.join(self.tmp, "data")) for f in files if f.endswith(".mp4")]
+    def takes(self, suffix=".mp4"):
+        return [os.path.join(d, f) for d, _, files in os.walk(os.path.join(self.tmp, "data")) for f in files if f.endswith(suffix)]
 
     def test_tab_and_click_switch_the_screens(self):
         seen = self.play([None, L.KEY_TAB, None, ("click", "mode", "recognize"), None, ("click", "mode", "capture"), None])
@@ -396,6 +401,41 @@ class ProgramTests(unittest.TestCase):
     def test_a_take_can_be_deleted_with_two_clicks(self):
         self.play([None, None, " ", None, None, None, " ", ("click", "delete", ...), None, ("click", "delete", ...)], mode="capture")
         self.assertEqual(self.takes(), [])
+
+    def test_photo(self):
+        got = []
+        seen = self.play([None, None, "t", None, lambda st: got.append(st["counts"]["no"]["normal"]), ("click", "photo", None),
+                          ("click", "play", ...), None, None, " ", None, "t", None, None, " "], mode="capture")
+        self.assertEqual(got, [(0, 1)])
+        photo = self.takes(".jpg")[0]
+        self.assertRegex(os.path.basename(photo), r"^no_normal_REAL19_\d{8}_\d{6}\.jpg$")
+        self.assertEqual(L.cv2.imread(photo).shape, (720, 1280, 3))
+        self.assertGreater(seen.reviews, 1)
+        self.assertEqual(len(self.takes()), 1)                       # t while recording did not stop the video
+
+    def test_add_a_class_record_in_it_rename_and_delete(self):
+        got = []
+        look = lambda st: got.append((list(st["classes"])[st["ci"]], len(st["classes"])))  # noqa: E731
+        seen = self.play([None, None, ("click", "class_add", None), look, " ", None, None, None, " ", "t", None,
+                          ("click", "class_rename", None), look, ("click", "class_delete", None), look,
+                          ("click", "class_delete", None), look], mode="capture",
+                         answers=["normal", "무동작", "가만히 있기", False, True])
+        self.assertEqual(got, [("무동작", 9), ("가만히_있기", 9), ("가만히_있기", 9), ("amplitude_small", 8)])
+        self.assertIn("이미 있어요", seen.questions[1])               # asked again with the reason
+        self.assertIn("영상 1개, 사진 1장", seen.questions[-1])
+        self.assertEqual(sorted(re.sub(r"\d(?=.*\.)", "0", os.path.basename(p)) for p in self.takes() + self.takes(".jpg")),
+                         ["no_가만히_있기_REAL00_00000000_000000.jpg", "no_가만히_있기_REAL00_00000000_000000.mp4"])
+        self.assertTrue(all("example_deleted" in p for p in self.takes() + self.takes(".jpg")))
+        with open(os.path.join(self.tmp, "data", "example", "classes.json"), encoding="utf-8") as f:
+            self.assertEqual(json.load(f), {c: c for c in L.CLASS_INFO})
+
+    def test_normal_cannot_be_renamed_or_deleted_and_cancel_changes_nothing(self):
+        seen = self.play([None, ("click", "class_rename", None), ("click", "class_delete", None), None,
+                          ("click", "class_add", None), "2", ("click", "class_rename", None), None], mode="capture", answers=[None, None])
+        self.assertEqual(len(seen.questions), 2)
+        self.assertEqual(list(seen.st["classes"]), list(L.CLASS_INFO))
+        self.assertIn("바꿀 수 없어요", seen.printed)
+        self.assertIn("지울 수 없어요", seen.printed)
 
     def test_shared_camera_settings(self):
         seen = self.play([L.KEY_TAB, "m", "c", None, None, L.KEY_TAB, None])

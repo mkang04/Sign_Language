@@ -1,7 +1,7 @@
-"""실시간 데모와 예제 촬영을 한 창에서: 웹캠 / 휴대폰 카메라 -> (1) 수어 인식 (2) KSL 예제 영상 촬영.
+"""실시간 데모와 예제 촬영을 한 창에서: 웹캠 / 휴대폰 카메라 -> (1) 수어 인식 (2) KSL 예제 영상 / 사진 촬영.
 Tab 또는 패널 맨 위 버튼으로 두 화면을 오간다. 카메라, 좌우 보정, 거울 보기, 창은 두 화면이 같이 쓴다.
     수어 인식 (기본)   수어를 하면 잘라서 단어를 맞힌다. 모델 비교, KSL 가중치 조절, 기록 저장 (output/live/)
-    예제 촬영          단어와 종류(클래스)를 골라 영상을 찍고, 다시 보고, 지운다 (data/example/)
+    예제 촬영          단어와 종류(클래스)를 골라 영상이나 사진을 찍고, 다시 보고, 지운다 (data/example/)
     수동 녹화나 촬영 중에는 화면을 바꿀 수 없다 (먼저 Space로 끝낸다).
 
 ====================================================================== 수어 인식
@@ -47,7 +47,7 @@ Segmenter (수동 자르기 규칙의 스트림 버전. 실시간 fps(CPU에서 
 
 ====================================================================== 예제 촬영
 저장 위치 (단어마다 폴더를 만든다):
-    data/example/<word>/<class>/<word>_<class>[_REAL19]_<YYYYmmdd_HHMMSS>.mp4
+    data/example/<word>/<class>/<word>_<class>[_REAL19]_<YYYYmmdd_HHMMSS>.mp4      (사진은 .jpg)
         normal           정답
         shape            손모양 변경     정답과 손모양이 다름
         reshape          손 방향 변경    정답의 손목 앵글과 다름
@@ -56,15 +56,29 @@ Segmenter (수동 자르기 규칙의 스트림 버전. 실시간 fps(CPU에서 
         direction        이동 방향 반전  정답과 반대 방향으로 손이 이동함
         amplitude_big    이동 범위 확대  동작을 과장되게 함
         amplitude_small  이동 범위 축소  동작을 소심하게 함
-    data/example/capture_log.csv    영상마다 한 줄: file, word, class, frames, seconds, real fps, ...
+        (직접 추가한 클래스)
+    data/example/capture_log.csv    영상 / 사진마다 한 줄: file, word, class, frames, seconds, real fps, ...
 
     카메라가 보낸 프레임을 모두 저장한다 (화면에 그리는 속도와 상관없음). 저장되는 영상은 반전되지 않은 영상이다
     (좌우 보정을 거친 뒤의 프레임). f(거울 보기)는 저장되는 영상을 바꾸지 않는다.
     촬영 화면에서는 카메라에 1280x720을 요청하고, 인식 화면에서는 앱처럼 카메라의 원래 크기를 쓴다.
 
+사진 (T 또는 "사진 (T)" 클릭):
+    지금 카메라 화면을 그대로 .jpg로 저장한다 (골격 없이, 반전 없이). 영상 도구(evaluate_examples.py, frame_review.py)는
+    .mp4만 읽으므로 사진은 평가나 검수 목록에 나오지 않는다.
+
+클래스 추가 / 이름 변경 / 삭제 (클래스 카드의 버튼):
+    모든 단어에 한꺼번에 적용되고 data/example/classes.json에 기억된다. 한글 이름도 된다 (예: 무동작).
+    이름 변경  폴더, 파일 이름, capture_log.csv, frame_review.py의 표시 목록까지 같이 바꾼다. 뽑아 둔 키포인트
+               (output/example_evaluate)는 바꾸지 않으므로 필요하면 evaluate_examples.py로 다시 뽑는다.
+    삭제       파일을 지우지 않고 data/example_deleted/<시각>_<클래스>/ 로 옮긴다. 되돌리려면 그 안의 <word> 폴더를
+               data/example/<word>/<클래스> 로 옮긴다.
+    normal     인식 점검(evaluate_recognizer.py)이 이름으로 찾는 폴더라서 바꾸거나 지울 수 없다.
+
 안내 골격 (초록색, 화면에만 보이고 영상에는 저장되지 않음):
     고른 단어의 정답 동작을 상반신 크기에 맞춰 70% 진하기로 보여준다. 대기 중에는 첫 자세에 몸을 맞춘다.
     Space를 누르면 0.4초 뒤에 0.5배속으로 준비 동작부터 내리는 동작까지 재생되고, 끝나면 마지막 자세로 멈춘다.
+    직접 추가한 클래스에는 정해진 동작이 없으므로 안내 골격이 나오지 않는다.
     Space를 다시 누르면 저장된다. 평가에 쓰는 실제 동작 구간은 .capture.json에 같이 저장된다.
 
 수어자 번호:
@@ -74,7 +88,7 @@ Segmenter (수동 자르기 규칙의 스트림 버전. 실시간 fps(CPU에서 
 마우스:
     단어 / 클래스를 클릭해서 고른다. 촬영한 영상을 클릭하면 키포인트와 함께 반복 재생된다 (노란 테두리, 리뷰).
     "■ 라이브" 또는 Esc로 카메라로 돌아간다. "삭제"를 3초 안에 두 번 누르면 영상과 기록이 지워진다.
-    ◀ ▶ 또는 마우스 휠로 영상 목록을 넘긴다.
+    ◀ ▶ 또는 마우스 휠로 영상 목록을 넘긴다. 클래스 목록 위에서 휠을 돌리면 클래스가 바뀐다.
 
 ====================================================================== 두 화면 공통
 휴대폰을 웹캠으로 쓰기 (Windows):
@@ -126,7 +140,7 @@ Segmenter (수동 자르기 규칙의 스트림 버전. 실시간 fps(CPU에서 
     1..6  마지막 결과에서 실제로 한 수어 (1 hello 2 no 3 what 4 yes 5 you 6 name)   0  수어가 아니었음
     - / =  기준값 (ASL 신뢰도 -0.05 / +0.05, KSL 거리 비율 -0.25 / +0.25)
 키 (촬영 화면):
-    space  촬영 시작/저장      ← → (또는 a d)  단어      ↑ ↓ (또는 w s) / 1..8  클래스
+    space  영상 촬영 시작/저장      t  사진      ← → (또는 a d)  단어      ↑ ↓ (또는 w s) / 1..9  클래스
     p  다음 수어자 (라이브: 다음에 찍을 영상, 리뷰 중: 보고 있는 영상의 번호를 바꿈)
 
 인식 화면의 출력 ("인식 불가" 기준값을 나중에 조정하기 위함): output/live/<date_time>/
@@ -148,6 +162,7 @@ from statistics import median
 import sys
 import threading
 import time
+import unicodedata
 from collections import deque
 
 import cv2
@@ -157,7 +172,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)
 sys.path[:0] = [os.path.join(ROOT, "tools", "asl"), os.path.join(ROOT, "tools")]
 from cameras import (camera_key, default_camera, find_cameras, load_cam_settings,  # noqa: E402
                      print_cameras, save_cam_settings)
-from demo_window import AspectLock, client_size, dpi_aware, fit_window  # noqa: E402
+from demo_window import AspectLock, ask_text, ask_yes, client_size, dpi_aware, fit_window, no_ime  # noqa: E402
 from ksl import evaluate_wrist as evaluation  # noqa: E402
 
 WORDS = ("hello", "no", "what", "yes", "you")     # 표현 ID 0..4, 키 1..5 (ASL / KSL 공통)
@@ -1201,8 +1216,13 @@ class Models:
 TAKES = "data/example"
 TAKE_LOG = f"{TAKES}/capture_log.csv"
 SIGNERS = f"{TAKES}/signers.json"   # {"REAL19": "name"}: local only (data/ is not in git)
+CLASS_FILE = f"{TAKES}/classes.json"   # the class list, {folder: built-in class it comes from or ""}
+DELETED = "data/example_deleted"    # deleted classes are moved here with their files
+REVIEW_LISTS = [f"{TAKES}/{f}.csv" for f in ("frame_marks", "bad_files", "range_redo")]   # frame_review.py --own
 FIRST_OWN_SIGNER = 19             # NIA signers are REAL01-18
-CLASS_INFO = {                    # folder: (short label for the list, what to perform)
+VIDEO, PHOTO = ".mp4", ".jpg"
+KEEP_CLASS = "normal"             # evaluate_recognizer.py / evaluate_examples.py look for this folder by name
+CLASS_INFO = {                    # built-in classes. folder: (short label for the list, what to perform)
     "normal": ("정답", "정답 동작"),
     "shape": ("손모양 변경", "정답과 손모양이 다름"),
     "reshape": ("손 방향 변경", "정답의 손목 앵글과 다름"),
@@ -1212,10 +1232,10 @@ CLASS_INFO = {                    # folder: (short label for the list, what to p
     "amplitude_big": ("이동 범위 확대", "동작을 과장되게 함"),
     "amplitude_small": ("이동 범위 축소", "동작을 소심하게 함"),
 }
-CLASSES = list(CLASS_INFO)
 CAPTURE_PANEL_W = 420
 CAPTURE_MIN_H = 1192              # the panel needs this height; smaller camera images are padded below
 PAGE = 6                  # takes listed per page
+CLASS_ROWS = 9            # classes listed at once; ↑ ↓ still go through all of them
 TAKE_FIELDS = ["file", "word", "class", "frames", "seconds", "real_fps", "written_fps", "width", "height", "time",
               "signer", "name"]
 
@@ -1355,16 +1375,23 @@ def take_time(path):
     return "_".join(Path(path).stem.split("_")[-2:])
 
 
+def is_photo(path):
+    return str(path).endswith(PHOTO)
+
+
 def list_takes(word, cls):
-    """Videos of one word / class, newest first (the file name ends with the recording time)."""
+    """Videos and photos of one word / class, newest first (the file name ends with the recording time)."""
     d = f"{TAKES}/{word}/{cls}"
     if not os.path.isdir(d):
         return []
-    return sorted((f"{d}/{f}" for f in os.listdir(d) if f.endswith(".mp4")), key=take_time, reverse=True)
+    return sorted((f"{d}/{f}" for f in os.listdir(d) if f.endswith((VIDEO, PHOTO))), key=take_time, reverse=True)
 
 
-def count_videos(word, cls):
-    return len(list_takes(word, cls))
+def count_takes(word, cls):
+    """(videos, photos)"""
+    takes = list_takes(word, cls)
+    photos = sum(map(is_photo, takes))
+    return len(takes) - photos, photos
 
 
 def read_log():
@@ -1431,7 +1458,7 @@ def known_signers(signers):
     ids = set(signers)
     if os.path.isdir(TAKES):
         for root, _, files in os.walk(TAKES):
-            ids.update(filter(None, (take_signer(f) for f in files if f.endswith(".mp4"))))
+            ids.update(filter(None, (take_signer(f) for f in files if f.endswith((VIDEO, PHOTO)))))
     return sorted(ids, key=lambda k: int(k[4:]))
 
 
@@ -1439,8 +1466,8 @@ def next_signer(ids):
     return f"REAL{max([FIRST_OWN_SIGNER - 1] + [int(k[4:]) for k in ids]) + 1:02d}"
 
 
-def write_log(rows):
-    with open(TAKE_LOG, "w", newline="", encoding="utf-8-sig") as f:
+def write_log(rows, path=None):
+    with open(path or TAKE_LOG, "w", newline="", encoding="utf-8-sig") as f:
         w = csv.DictWriter(f, fieldnames=TAKE_FIELDS, restval="", extrasaction="ignore")
         w.writeheader()
         w.writerows(rows)
@@ -1448,11 +1475,11 @@ def write_log(rows):
 
 def retag_take(path, signer, name=None):
     """Give a recorded take another signer ID (None: no ID) by renaming it (and its .capture.json sidecar) to
-    <word>_<class>[_REALnn]_<date>_<time>.mp4 and fixing its capture_log.csv row. Returns the new path.
+    <word>_<class>[_REALnn]_<date>_<time>.mp4 (.jpg) and fixing its capture_log.csv row. Returns the new path.
     The video must not be open (close a Review first: Windows cannot rename an open file)."""
     old = Path(path)
     word, cls = old.parent.parent.name, old.parent.name
-    new = old.with_name(f"{word}_{cls}{'_' + signer if signer else ''}_{take_time(old)}.mp4")
+    new = old.with_name(f"{word}_{cls}{'_' + signer if signer else ''}_{take_time(old)}{old.suffix}")
     if new == old:
         return path
     if new.exists():
@@ -1484,6 +1511,24 @@ def append_log(rec, word, cls, signer=None, name=None):
            "frames": rec["frames"], "seconds": round(secs, 2), "real_fps": round(rec["frames"] / secs, 2),
            "written_fps": rec["fps"], "width": rec["w"], "height": rec["h"], "time": time.strftime("%Y-%m-%d %H:%M:%S"),
            "signer": signer or "", "name": name or ""}
+    add_log_row(row)
+    return row
+
+
+def save_photo(frame, path, word, cls, signer=None, name=None):
+    """Write one camera frame as a .jpg and log it (frames 1, no seconds / fps)."""
+    ok, data = cv2.imencode(PHOTO, frame, [cv2.IMWRITE_JPEG_QUALITY, 95])
+    if not ok:
+        raise OSError(f"cannot write {path}")
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    Path(path).write_bytes(data.tobytes())               # not cv2.imwrite: it cannot open a 한글 path
+    row = {"file": rel(path), "word": word, "class": cls, "frames": 1, "seconds": 0, "width": frame.shape[1],
+           "height": frame.shape[0], "time": time.strftime("%Y-%m-%d %H:%M:%S"), "signer": signer or "", "name": name or ""}
+    add_log_row(row)
+    return row
+
+
+def add_log_row(row):
     if os.path.exists(TAKE_LOG):                                  # a log from before the signer / name columns: rewrite it
         with open(TAKE_LOG, encoding="utf-8-sig") as f:
             header = next(csv.reader(f), [])
@@ -1495,11 +1540,126 @@ def append_log(rec, word, cls, signer=None, name=None):
         if new:
             w.writeheader()
         w.writerow(row)
-    return row
+
+
+def load_classes():
+    """{class folder: built-in class it comes from, or ""} in the order of the list: classes.json (all built-in classes
+    if there is none yet), then folders that exist on disk but not there, e.g. copied from another PC."""
+    try:
+        saved = json.loads(Path(CLASS_FILE).read_text(encoding="utf-8"))
+        saved = {str(k): v if v in CLASS_INFO else "" for k, v in saved.items()}
+    except (OSError, ValueError, AttributeError):
+        saved = {c: c for c in CLASS_INFO}
+    classes = {KEEP_CLASS: KEEP_CLASS} | saved
+    for d in sorted(Path(TAKES).glob("*/*")):
+        if d.is_dir() and d.name not in classes:
+            classes[d.name] = d.name if d.name in CLASS_INFO else ""
+    return classes
+
+
+def save_classes(classes):
+    os.makedirs(TAKES, exist_ok=True)
+    Path(CLASS_FILE).write_text(json.dumps(classes, ensure_ascii=False, indent=2), encoding="utf-8")
+
+
+def class_name(typed, taken):
+    """What was typed -> a usable folder name (spaces become _). ValueError with the reason if it cannot be one."""
+    name = "_".join(unicodedata.normalize("NFC", typed).split())
+    if not name:
+        raise ValueError("이름을 입력해 주세요.")
+    if len(name) > 30:
+        raise ValueError("이름은 30자까지 쓸 수 있어요.")
+    if any(ch in '\\/:*?"<>|,.' or not ch.isprintable() for ch in name):
+        raise ValueError('이름에 \\ / : * ? " < > | , . 은 쓸 수 없어요.')
+    if name.upper() in {"CON", "PRN", "AUX", "NUL"} or re.fullmatch(r"(COM|LPT)\d", name.upper()):
+        raise ValueError(f"{name}은(는) Windows에서 폴더 이름으로 쓸 수 없어요.")
+    if any(re.fullmatch(r"REAL\d+", part) for part in name.split("_")):
+        raise ValueError("REAL19 같은 말은 수어자 번호로 쓰고 있어요. 다른 이름으로 해 주세요.")
+    if name.casefold() in {c.casefold() for c in taken}:
+        raise ValueError(f"{name} 클래스가 이미 있어요.")
+    return name
+
+
+def word_folders():
+    return sorted(d.name for d in Path(TAKES).iterdir() if d.is_dir())
+
+
+def move_all(moves):
+    """Rename (from, to) pairs in order. If one fails (e.g. a video is open in a player), undo the others: OSError."""
+    done = []
+    try:
+        for a, b in moves:
+            os.makedirs(os.path.dirname(b), exist_ok=True)
+            os.rename(a, b)
+            done.append((b, a))
+    except OSError:
+        for b, a in reversed(done):
+            os.rename(b, a)
+        raise
+
+
+def check_writable(paths):
+    """OSError now, before anything is moved, if one of these files is locked (e.g. open in Excel)."""
+    for path in paths:
+        if os.path.exists(path):
+            open(path, "r+b").close()
+
+
+def rename_class(old, new):
+    """Rename a class in every word: its folders, the takes in them (<word>_<class>_...), and their rows in
+    capture_log.csv and in the lists of frame_review.py. All or nothing: OSError if a file is in use."""
+    check_writable([TAKE_LOG, *REVIEW_LISTS])
+    moves, paths = [], []
+    for w in word_folders():
+        src, dst = Path(TAKES, w, old), Path(TAKES, w, new)
+        if not src.is_dir():
+            continue
+        moves.append((src, dst))
+        moves += [(dst / f.name, dst / (f"{w}_{new}_" + f.name[len(f"{w}_{old}_"):]))
+                  for f in sorted(src.iterdir()) if f.name.startswith(f"{w}_{old}_")]
+        paths.append((f"{w}/{old}/{w}_{old}_", f"{w}/{new}/{w}_{new}_"))
+    move_all(moves)
+    for path in [TAKE_LOG, *REVIEW_LISTS]:
+        if not os.path.exists(path):
+            continue
+        with open(path, encoding="utf-8-sig", newline="") as f:
+            reader = csv.DictReader(f)
+            rows, fields = list(reader), reader.fieldnames
+        changed = False
+        for row in rows:
+            for a, b in paths:
+                for col in ("file", "video", "keypoint"):
+                    if a in (row.get(col) or ""):
+                        row[col], changed = row[col].replace(a, b), True
+                        if "class" in row:
+                            row["class"] = new
+        if changed:
+            with open(path, "w", encoding="utf-8-sig", newline="") as f:
+                w = csv.DictWriter(f, fieldnames=fields, extrasaction="ignore")
+                w.writeheader()
+                w.writerows(rows)
+
+
+def delete_class(name):
+    """Take a class out of every word. Its files and their capture_log.csv rows are moved to
+    data/example_deleted/<time>_<class>/ (returned; None if the class was empty), never erased."""
+    check_writable([TAKE_LOG])
+    dest = f"{DELETED}/{time.strftime('%Y%m%d_%H%M%S')}_{name}"
+    folders = {w: Path(TAKES, w, name) for w in word_folders() if Path(TAKES, w, name).is_dir()}
+    full = {w: d for w, d in folders.items() if any(d.iterdir())}
+    move_all([(d, Path(dest, w)) for w, d in full.items()])
+    for w in folders.keys() - full.keys():
+        os.rmdir(folders[w])
+    log = read_log()
+    gone = [log.pop(f) for f in list(log) if any(f.startswith(f"{w}/{name}/") for w in full)]
+    if gone:
+        write_log(log.values())
+        write_log(gone, f"{dest}/capture_log.csv")
+    return dest if full else None
 
 
 def delete_take(path):
-    """Delete one video and its row in capture_log.csv."""
+    """Delete one video or photo and its row in capture_log.csv."""
     os.remove(path)
     Path(path).with_suffix(".capture.json").unlink(missing_ok=True)
     log = read_log()
@@ -1538,6 +1698,28 @@ class Review:
         self.ex.close()
 
 
+class PhotoReview:
+    """Shows one photo with its keypoints (same methods as Review)."""
+    i, n = 0, 1
+
+    def __init__(self, path, extractor_cls):
+        self.path = path
+        self.img = cv2.imdecode(np.fromfile(path, np.uint8), cv2.IMREAD_COLOR)
+        with extractor_cls() as ex:
+            self.kp = ex.process(self.img)
+
+    def frame(self):
+        time.sleep(0.03)                                 # nothing changes: do not redraw as fast as possible
+        return self.img, self.kp
+
+    def close(self):
+        pass
+
+
+def open_review(path, extractor_cls):
+    return (PhotoReview if is_photo(path) else Review)(path, extractor_cls)
+
+
 def draw_capture_view(img, kp, mirror, recording, rec_secs, review=None, guide=None, scale=1.0):
     """The 촬영 camera picture: skeleton + the reference guide (live), or the reviewed take."""
     def reference(view):
@@ -1551,7 +1733,8 @@ def draw_capture_view(img, kp, mirror, recording, rec_secs, review=None, guide=N
         pill(view, 3 * S, 3 * S, f"REC {rec_secs:4.1f}s", bgr("rec"))
     elif review is not None:
         cv2.rectangle(view, (0, 0), (w - 1, h - 1), bgr("warn"), 6)
-        pill(view, 3 * S, 3 * S, f"REVIEW {os.path.basename(review.path)[:-4]}  {review.i + 1}/{review.n}", bgr("warn"))
+        what = "PHOTO" if is_photo(review.path) else f"{review.i + 1}/{review.n}"
+        pill(view, 3 * S, 3 * S, f"REVIEW {take_time(review.path)}  {what}", bgr("warn"))   # cv2 cannot draw a 한글 name
     if review is None:
         if guide is None:
             label = "NO REFERENCE GUIDE"
@@ -1616,7 +1799,17 @@ def draw_capture_panel(h, text, st):
     y = draw_mode_tabs(t, PAD, x0, x1, st, hits) + GAP
     rec, review = st["recording"], st["review"]
     cap_h, body_h = t.height("caption"), t.height("body")
-    word, cls = st["words"][st["wi"]], CLASSES[st["ci"]]
+    classes = list(st["classes"])
+    word, cls = st["words"][st["wi"]], classes[st["ci"]]
+    cap_font = t.font(FS["caption"])
+
+    def button(x1, mid, label, action, value, on=True):
+        """Small clickable chip ending at x1. Returns its left edge."""
+        w, h = int(t.d.textlength(label, font=cap_font)) + 2 * S, cap_h + S
+        t.box(x1 - w, mid - h // 2, x1, mid + h // 2, fill=None, outline="muted" if on else "line", r=h // 2)
+        t.text(x1 - w // 2, mid, label, "caption", "fg" if on else "line", anchor="mm")
+        hits.insert(0, (x1 - w, mid - h // 2, x1, mid + h // 2, action, value))
+        return x1 - w
 
     # status
     sh = 2 * CARD_PAD + t.height("title", True) + S // 2 + cap_h
@@ -1627,7 +1820,10 @@ def draw_capture_panel(h, text, st):
            anchor="ra")
     hint = ("Space를 다시 누르면 저장" if rec else "Space를 누르면 리뷰를 닫고 촬영 시작" if review
             else "Space를 누르면 촬영 시작")
-    t.text(ix0, y + CARD_PAD + t.height("title", True) + S // 2, hint, "caption", "muted")
+    note = st["notice"] if st["notice"] and st["notice"][1] > time.time() else None      # (text, until, colour)
+    ty = y + CARD_PAD + t.height("title", True) + S // 2
+    right = ix1 if rec else button(ix1, ty + cap_h // 2, "사진 (T)", "photo", None) - S
+    t.text(ix0, ty, shorten(t, note[0] if note else hint, cap_font, right - ix0), "caption", note[2] if note else "muted")
     y += sh + GAP
 
     # signer: chips (미지정, 19, 20, ..., + 새 번호). Live: for the next takes. Review: re-tags the reviewed take.
@@ -1665,20 +1861,35 @@ def draw_capture_panel(h, text, st):
     # class
     lh = body_h + S
     desc_h = S + t.height("body", True)
-    ch = 2 * CARD_PAD + cap_h + S + lh * len(CLASSES) + desc_h
+    first = max(0, min(st["ci"] - CLASS_ROWS // 2, len(classes) - CLASS_ROWS))
+    rows = min(len(classes), CLASS_ROWS)
+    ch = 2 * CARD_PAD + cap_h + S + lh * rows + desc_h
     t.box(x0, y, x1, y + ch)
-    t.text(ix0, y + CARD_PAD, f"클래스  (클릭 또는 ↑ ↓ / 1-8)   {word}", "caption", "muted")
+    hits.append((x0, y, x1, y + ch, "classes", None))    # mouse-wheel area
+    left, mid = ix1, y + CARD_PAD + cap_h // 2
+    if not rec:
+        own = cls != KEEP_CLASS
+        for label, action, on in (("삭제", "class_delete", own), ("이름 변경", "class_rename", own), ("+ 추가", "class_add", True)):
+            left = button(left, mid, label, action, None, on) - S // 2
+    more = f"{st['ci'] + 1}/{len(classes)}" if len(classes) > CLASS_ROWS else "↑ ↓ / 1-9"
+    t.text(ix0, y + CARD_PAD, f"클래스  ({more})", "caption", "muted")
     yy = y + CARD_PAD + cap_h + S
-    for i, c in enumerate(CLASSES):
-        sel = i == st["ci"]
+    for i, c in list(enumerate(classes))[first:first + rows]:
+        sel, info = i == st["ci"], CLASS_INFO.get(st["classes"][c])
         if sel:
             t.box(ix0 - S, yy - 2, ix1 + S, yy + lh - 6, fill="rec" if rec else "track", r=6)
-        t.text(ix0, yy, f"{i + 1}  {c}", "body", "fg" if sel else "muted", bold=sel)
-        t.text(ix0 + 150, yy + 1, CLASS_INFO[c][0], "caption", "fg" if sel else "muted")
-        t.text(ix1, yy, f"{st['counts'][word][c]}개", "caption", "fg" if sel else "muted", anchor="ra")
+        videos, photos = st["counts"][word][c]
+        count = f"{videos}개" + (f" · 사진 {photos}" if photos else "")
+        room = 144 if info else ix1 - ix0 - S - int(t.d.textlength(count, font=cap_font))
+        t.text(ix0, yy, shorten(t, f"{i + 1}  {c}", t.font(FS["body"], sel), room), "body", "fg" if sel else "muted", bold=sel)
+        if info:
+            t.text(ix0 + 150, yy + 1, info[0], "caption", "fg" if sel else "muted")
+        t.text(ix1, yy, count, "caption", "fg" if sel else "muted", anchor="ra")
         hits.append((ix0 - S, yy - 2, ix1 + S, yy + lh - 6, "class", i))
         yy += lh
-    t.text(ix0, yy + S // 2, f"→ {CLASS_INFO[cls][1]}", "body", "warn" if not rec else "rec", bold=True)
+    info = CLASS_INFO.get(st["classes"][cls])
+    t.text(ix0, yy + S // 2, f"→ {info[1]}" if info else "→ 직접 추가한 클래스 (안내 골격 없음)", "body",
+           "warn" if not rec else "rec", bold=True)
     y += ch + GAP
 
     # takes of this word / class
@@ -1689,8 +1900,10 @@ def draw_capture_panel(h, text, st):
     th = 2 * CARD_PAD + cap_h + S + lh * PAGE + cap_h + S
     t.box(x0, y, x1, y + th)
     hits.append((x0, y, x1, y + th, "takes", None))      # mouse-wheel area (checked last)
-    t.text(ix0, y + CARD_PAD, f"촬영한 영상  {word}/{cls}  {len(takes)}개" + ("" if review else "   (클릭해서 리뷰)"),
-           "caption", "muted")
+    photos = sum(map(is_photo, takes))
+    total = f"영상 {len(takes) - photos}" + (f" · 사진 {photos}" if photos else "")
+    t.text(ix0, y + CARD_PAD, shorten(t, f"{word}/{cls}   {total}" + ("" if review else "   (클릭해서 리뷰)"), cap_font,
+                                      ix1 - ix0 - (90 if review else 0)), "caption", "muted")
     if review:
         bw = int(t.d.textlength("■ 라이브", font=t.font(FS["caption"]))) + 2 * S
         t.box(ix1 - bw, y + CARD_PAD - 3, ix1, y + CARD_PAD + cap_h + 1, fill="warn", r=6)
@@ -1698,7 +1911,7 @@ def draw_capture_panel(h, text, st):
         hits.insert(0, (ix1 - bw, y + CARD_PAD - 3, ix1, y + CARD_PAD + cap_h + 1, "live", None))
     yy = y + CARD_PAD + cap_h + S
     if not takes:
-        t.text(ix0, yy, "아직 없어요. Space로 촬영해 보세요.", "caption", "muted")
+        t.text(ix0, yy, "아직 없어요. Space로 영상, T로 사진을 찍어 보세요.", "caption", "muted")
     log = st["log"]
     for path in shown:
         name = os.path.basename(path)[:-4]
@@ -1707,7 +1920,7 @@ def draw_capture_panel(h, text, st):
         tag = next((p for p in name.split("_") if p.startswith("REAL") and p[4:].isdigit()), None)
         label += f"  {tag}" if tag else ""                # the signer of this take (--signer / --name)
         r = log.get(rel(path))
-        info = f"{float(r['seconds']):.1f}s · {r['frames']}f" if r else ""
+        info = "사진" if is_photo(path) else f"{float(r['seconds']):.1f}s · {r['frames']}f" if r else ""
         playing = review is not None and review.path == path
         if playing:
             t.box(ix0 - S, yy - 2, ix1 + S, yy + lh - 6, fill="track", outline="warn", r=6)
@@ -1921,7 +2134,8 @@ class Recognition:
 
 
 class Capture:
-    """예제 촬영: records takes per word and class next to a reference guide, and reviews / deletes / re-tags them."""
+    """예제 촬영: records videos and photos per word and class next to a reference guide, reviews / deletes / re-tags
+    them, and adds / renames / deletes classes."""
     title = "예제 촬영"
     cam_size = (1280, 720)                               # asked from the camera for the saved videos
     ANYTIME = ()
@@ -1932,7 +2146,8 @@ class Capture:
         self.st, self.text, self.Extractor, self.cam = st, text, extractor, None
         self.words, self.guides, self.loaded, self.secs = list(words or TRUTH_WORDS), {}, False, 0.0
         signers = signers or {}
-        st.update(wi=0, ci=0, cam_fps=0.0, page=0, review=None, confirm=None, signer=signer, name=name, signers=signers,
+        self.flash = 0.0                                 # until then "PHOTO SAVED" is shown
+        st.update(wi=0, ci=0, cam_fps=0.0, page=0, review=None, confirm=None, notice=None, classes={}, signer=signer, name=name, signers=signers,
                   signer_ids=sorted(set(known_signers(signers)) | ({signer} if signer else set()), key=lambda k: int(k[4:])))
 
     def enter(self):
@@ -1942,15 +2157,15 @@ class Capture:
         words = self.words
         if os.path.isdir(TAKES):                         # words recorded before stay selectable
             words += sorted(d for d in os.listdir(TAKES) if os.path.isdir(f"{TAKES}/{d}") and d not in words)
-        for w in words:
-            for c in CLASSES:
-                os.makedirs(f"{TAKES}/{w}/{c}", exist_ok=True)
+        self.st["classes"] = load_classes()
+        self.make_folders()
         for w in filter(has_guide, words):
             try:
                 self.guides[w] = ReferenceGuide(w)
             except (OSError, ValueError, KeyError) as exc:
                 print(f"No reference guide for {w}: {exc}")
-        self.st.update(words=words, log=read_log(), counts={w: {c: count_videos(w, c) for c in CLASSES} for w in words})
+        self.st["words"] = words
+        self.recount()
         self.loaded = True
         print(f"saving to {os.path.abspath(TAKES)}")
 
@@ -1960,7 +2175,26 @@ class Capture:
 
     @property
     def cls(self):
-        return CLASSES[self.st["ci"]]
+        return list(self.st["classes"])[self.st["ci"]]
+
+    @property
+    def guide(self):
+        """The reference guide of the word; none for an added class (e.g. 무동작), which has no known motion."""
+        return self.guides.get(self.word) if self.st["classes"][self.cls] else None
+
+    def make_folders(self):
+        for w in self.words:
+            for c in self.st["classes"]:
+                os.makedirs(f"{TAKES}/{w}/{c}", exist_ok=True)
+
+    def recount(self):
+        self.st["counts"] = {w: {c: count_takes(w, c) for c in self.st["classes"]} for w in self.words}
+        self.st["log"] = read_log()
+
+    def notice(self, message, col="warn", secs=4.0):
+        """A line in the status card for a few seconds (and in the terminal)."""
+        self.st["notice"] = (message, time.time() + secs, col)
+        print(message)
 
     def reset(self):
         self.close_review()
@@ -1985,8 +2219,11 @@ class Capture:
 
         def view(scale):
             out = draw_capture_view(img, kp, st["mirror"], st["recording"], self.secs, st["review"],
-                                    self.guides.get(self.word), scale)
+                                    self.guide, scale)
             no_picture_warning(out, st, bool(st["review"]) or st["recording"])
+            if time.time() < self.flash:
+                cv2.rectangle(out, (0, 0), (out.shape[1] - 1, out.shape[0] - 1), bgr("fg"), 24)
+                pill(out, 3 * S, 3 * S, "PHOTO SAVED", bgr("ok"))
             return out
 
         return compose(size, self.layout(img), img, self.text, st, view,
@@ -2002,11 +2239,11 @@ class Capture:
         if wi is not None:
             self.st["wi"] = wi % len(self.words)
         if ci is not None:
-            self.st["ci"] = ci % len(CLASSES)
+            self.st["ci"] = ci % len(self.st["classes"])
         self.st["page"], self.st["confirm"] = 0, None
 
     def refresh(self):
-        self.st["counts"][self.word][self.cls] = count_videos(self.word, self.cls)
+        self.st["counts"][self.word][self.cls] = count_takes(self.word, self.cls)
         self.st["log"] = read_log()
 
     def choose_signer(self, value):
@@ -2028,7 +2265,7 @@ class Capture:
             except OSError as exc:
                 print(f"수어자를 바꾸지 못했습니다: {exc}")
                 new = path
-            st["review"] = Review(new, self.Extractor)
+            st["review"] = open_review(new, self.Extractor)
             self.refresh()
             if new != path:
                 print(f"{os.path.basename(path)} -> {os.path.basename(new)}")
@@ -2040,9 +2277,22 @@ class Capture:
         """A click (or the mouse wheel) on something this screen drew. False: not handled, look at the box below it."""
         st = self.st
         if wheel:
-            if action != "takes":
+            if action == "takes":
+                st["page"] = max(0, st["page"] - wheel)
+            elif action == "classes":
+                self.select(ci=min(max(st["ci"] - wheel, 0), len(st["classes"]) - 1))
+            else:
                 return False
-            st["page"] = max(0, st["page"] - wheel)
+        elif action in ("takes", "classes"):             # only for the wheel
+            return False
+        elif action == "photo":
+            self.photo()
+        elif action == "class_add":
+            self.add_class()
+        elif action == "class_rename":
+            self.rename_class()
+        elif action == "class_delete":
+            self.delete_class()
         elif action == "signer":
             self.choose_signer(value)
         elif action == "word":
@@ -2055,7 +2305,7 @@ class Capture:
             self.close_review()
         elif action == "play":
             self.close_review()
-            st["review"], st["confirm"] = Review(value, self.Extractor), None
+            st["review"], st["confirm"] = open_review(value, self.Extractor), None
         elif action == "delete":
             if st["confirm"] and st["confirm"][0] == value and st["confirm"][1] > time.time():
                 if st["review"] and st["review"].path == value:
@@ -2067,14 +2317,105 @@ class Capture:
             else:
                 st["confirm"] = (value, time.time() + 3)   # click again within 3 s to delete
 
+    def ask(self, question, *args):
+        """ask_text / ask_yes. The window's own clicks are ignored while the question is open."""
+        self.st["asking"] = True
+        try:
+            return question(*args)
+        finally:
+            self.st["asking"] = False
+
+    def ask_class(self, title, prompt, old=""):
+        """A usable class name (asked again with the reason if it is not), or None if cancelled. old: the class that
+        is being renamed."""
+        typed, problem = old, ""
+        while True:
+            typed = self.ask(ask_text, title, problem + prompt, typed)
+            if typed is None:
+                return None
+            try:
+                return class_name(typed, [c for c in self.st["classes"] if c != old])
+            except ValueError as exc:
+                problem = f"{exc}\n\n"
+
+    def add_class(self):
+        self.close_review()
+        name = self.ask_class("클래스 추가", "새 클래스 이름 (예: 무동작)\n모든 단어에 추가됩니다.")
+        if name is None:
+            return
+        self.st["classes"][name] = ""
+        save_classes(self.st["classes"])
+        self.make_folders()
+        self.recount()
+        self.select(ci=len(self.st["classes"]) - 1)
+        self.notice(f"'{name}' 클래스를 추가했어요", "ok")
+
+    def rename_class(self):
+        old, classes = self.cls, self.st["classes"]
+        if old == KEEP_CLASS:
+            return self.notice(f"{KEEP_CLASS}은 인식 점검에 쓰여서 바꿀 수 없어요")
+        self.close_review()                              # Windows cannot rename an open video
+        new = self.ask_class("클래스 이름 변경", f"'{old}'의 새 이름\n모든 단어의 폴더와 파일 이름도 같이 바뀝니다.", old)
+        if new is None or new == old:
+            return
+        try:
+            rename_class(old, new)
+        except OSError as exc:
+            print(f"{type(exc).__name__}: {exc}")
+            return self.notice("다른 프로그램이 파일을 쓰고 있어 못 바꿨어요")
+        self.st["classes"] = {new if c == old else c: base for c, base in classes.items()}
+        save_classes(self.st["classes"])
+        self.recount()
+        self.notice(f"'{old}' → '{new}'", "ok")
+
+    def delete_class(self):
+        name, classes = self.cls, self.st["classes"]
+        if name == KEEP_CLASS:
+            return self.notice(f"{KEEP_CLASS}은 인식 점검에 쓰여서 지울 수 없어요")
+        self.close_review()
+        self.recount()
+        videos, photos = (sum(self.st["counts"][w][name][i] for w in self.words) for i in (0, 1))
+        what = (f"모든 단어의 영상 {videos}개, 사진 {photos}장이 목록에서 사라집니다.\n"
+                f"파일은 지워지지 않고 {DELETED} 폴더로 옮겨집니다." if videos or photos else "비어 있는 클래스입니다.")
+        if not self.ask(ask_yes, "클래스 삭제", f"'{name}' 클래스를 지울까요?\n\n{what}"):
+            return
+        try:
+            dest = delete_class(name)
+        except OSError as exc:
+            print(f"{type(exc).__name__}: {exc}")
+            return self.notice("다른 프로그램이 파일을 쓰고 있어 못 지웠어요")
+        self.st["classes"] = {c: base for c, base in classes.items() if c != name}
+        save_classes(self.st["classes"])
+        self.recount()
+        self.select(ci=min(self.st["ci"], len(self.st["classes"]) - 1))
+        self.notice(f"'{name}' 클래스를 지웠어요", "ok")
+        if dest:
+            print(f"옮긴 곳: {os.path.abspath(dest)}")
+
+    def new_path(self, suffix):
+        tag = f"_{self.st['signer']}" if self.st["signer"] else ""
+        return f"{TAKES}/{self.word}/{self.cls}/{self.word}_{self.cls}{tag}_{time.strftime('%Y%m%d_%H%M%S')}{suffix}"
+
+    def photo(self):
+        """Save the newest camera picture (not mirrored, without the skeleton)."""
+        frame, age = self.cam.frame, time.time() - self.cam.t
+        if frame is None or age > 1:                     # the size is being changed, or the camera stopped
+            return self.notice("카메라 화면이 아직 없어요. 잠시 뒤에 다시 눌러 주세요")
+        self.close_review()
+        path = self.new_path(PHOTO)
+        if os.path.exists(path):                         # t held down: one photo per second
+            return
+        r = save_photo(frame, path, self.word, self.cls, self.st["signer"], self.st["name"])
+        self.refresh()
+        self.st["page"], self.flash = 0, time.time() + 0.6
+        self.notice(f"사진 저장: {self.word}/{self.cls}  {self.st['counts'][self.word][self.cls][1]}장", "ok", 2)
+        print(f"saved {r['file']}")
+
     def start(self):
         if self.cam.frame is None:                       # just switched here: the camera is changing its size
-            print("카메라 화면을 기다리는 중입니다. 잠시 뒤에 다시 눌러 주세요.")
-            return
+            return self.notice("카메라 화면이 아직 없어요. 잠시 뒤에 다시 눌러 주세요")
         self.close_review()
-        tag = f"_{self.st['signer']}" if self.st["signer"] else ""
-        name = f"{self.word}_{self.cls}{tag}_{time.strftime('%Y%m%d_%H%M%S')}.mp4"
-        self.cam.start(f"{TAKES}/{self.word}/{self.cls}/{name}", self.guides.get(self.word))
+        self.cam.start(self.new_path(VIDEO), self.guide)
         print(f"REC  {self.word}/{self.cls}")
 
     def save(self):
@@ -2093,6 +2434,8 @@ class Capture:
             self.save() if self.cam.recording else self.start()
         elif self.cam.recording:
             return                                       # word / class / signer are fixed while recording
+        elif k == ord("t"):
+            self.photo()
         elif k == ord("p"):
             options = [None] + st["signer_ids"]
             cur = take_signer(st["review"].path) if st["review"] else st["signer"]
@@ -2105,7 +2448,7 @@ class Capture:
             self.select(ci=st["ci"] - 1)
         elif k in (KEY_DOWN, ord("s")):
             self.select(ci=st["ci"] + 1)
-        elif ord("1") <= k <= ord(str(len(CLASSES))):
+        elif ord("1") <= k <= ord("9") and k - ord("1") < len(st["classes"]):
             self.select(ci=k - ord("1"))
 
     def escape(self):
@@ -2126,7 +2469,7 @@ def live(src, cams, forced_unmirror=None, model="ksl", mode="recognize", capture
     from keypoints import Extractor
     settings, text = load_cam_settings(), Text()
     st = {"mode": mode, "mode_failed": None, "mirror": True, "recording": False, "fps": 0.0, "cams": cams, "cam_src": src,
-          "unmirror": False, "switch": None, "hits": [], "view_w": 0, "scale": 1.0, "origin": (0, 0)}
+          "unmirror": False, "switch": None, "hits": [], "view_w": 0, "scale": 1.0, "origin": (0, 0), "asking": False}
     screens = {"recognize": Recognition(st, text, model), "capture": Capture(st, text, Extractor, **(capture or {}))}
     screen = screens[mode]
     screen.enter()
@@ -2148,10 +2491,11 @@ def live(src, cams, forced_unmirror=None, model="ksl", mode="recognize", capture
     dpi_aware()
     cv2.namedWindow(win, cv2.WINDOW_NORMAL | cv2.WINDOW_FREERATIO)   # the picture fills it exactly (compose)
     aspect = AspectLock(win)                             # dragging an edge keeps the picture's ratio
+    no_ime(win)
     fitted = img = kp = None                             # layout size the window was fitted to; newest frame
     scales, scale = {}, None                             # each screen comes back at the scale it was left with
     cv2.setMouseCallback(win, lambda ev, x, y, flags, _: events.append((ev, x, y, flags))
-                         if ev in (cv2.EVENT_LBUTTONDOWN, cv2.EVENT_MOUSEWHEEL) else None)
+                         if ev in (cv2.EVENT_LBUTTONDOWN, cv2.EVENT_MOUSEWHEEL) and not st["asking"] else None)
 
     def redraw(label=None):
         size = client_size(win)

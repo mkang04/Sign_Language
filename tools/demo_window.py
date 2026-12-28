@@ -77,21 +77,6 @@ class AspectLock:
             r.bottom = r.top + fh + ch
 
 
-def fit_to_window(win, frame):
-    """Scale the composite to the window's inner size ourselves, smoothly (INTER_AREA when shrinking).
-    Left to OpenCV/Windows, a shrunken window drops pixel rows and columns, which breaks thin text strokes.
-    Returns (picture to show, x scale, y scale); mouse positions on the picture / scale = composite position."""
-    try:
-        _, _, w, h = cv2.getWindowImageRect(win)
-    except cv2.error:
-        return frame, 1.0, 1.0
-    fh, fw = frame.shape[:2]
-    if w <= 0 or h <= 0 or (w, h) == (fw, fh):
-        return frame, 1.0, 1.0
-    shown = cv2.resize(frame, (w, h), interpolation=cv2.INTER_AREA if w < fw else cv2.INTER_LINEAR)
-    return shown, w / fw, h / fh
-
-
 def client_size(win):
     """(width, height) of the window's inner area in px, or None while it is minimized or closed."""
     try:
@@ -130,3 +115,42 @@ def fit_window(win, w, h, scale=None):
     except Exception:
         cv2.resizeWindow(win, w, h)
     return True
+
+
+def no_ime(win):
+    """Keys typed in this window always arrive as English letters, also while the keyboard is set to 한글 (which stays
+    set after a Korean name was typed in ask_text). Windows only."""
+    try:
+        import ctypes
+        u, imm = ctypes.windll.user32, ctypes.windll.imm32
+        hwnd = ctypes.c_void_p(u.FindWindowW(None, win))
+        if hwnd:
+            imm.ImmAssociateContext(hwnd, None)
+            imm.ImmAssociateContextEx(hwnd, None, 1)            # 1 = IACE_CHILDREN: the picture inside the frame
+    except (ImportError, AttributeError, OSError):
+        pass
+
+
+_tk = None
+
+
+def _dialogs():
+    """The hidden tkinter root of the questions below. Kept for good: tkinter must not be freed by another thread."""
+    global _tk
+    if _tk is None:
+        import tkinter
+        _tk = tkinter.Tk()
+        _tk.withdraw()
+        _tk.attributes("-topmost", True)                        # the questions open above the OpenCV window
+    return _tk
+
+
+def ask_text(title, prompt, value=""):
+    """Small window with a text field (한글 can be typed). Returns the text, or None if cancelled."""
+    from tkinter import simpledialog
+    return simpledialog.askstring(title, prompt, initialvalue=value, parent=_dialogs())
+
+
+def ask_yes(title, question):
+    from tkinter import messagebox
+    return messagebox.askyesno(title, question, default="no", parent=_dialogs())
