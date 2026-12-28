@@ -239,5 +239,123 @@ class SignerTests(unittest.TestCase):
         self.assertEqual(rows["no/normal/a.mp4"]["signer"], "")                                 # old row kept
         self.assertEqual((rows["no/normal/b.mp4"]["signer"], rows["no/normal/b.mp4"]["name"]), ("REAL19", "홍길동"))
 
+
+class ClassTests(unittest.TestCase):
+    """Adding, renaming and deleting class folders on a small data/example."""
+
+    def setUp(self):
+        tmp = TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        example = (self.root / "example").as_posix()
+        for name, value in dict(TAKES=example, TAKE_LOG=f"{example}/capture_log.csv", CLASS_FILE=f"{example}/classes.json",
+                                DELETED=(self.root / "deleted").as_posix(),
+                                REVIEW_LISTS=[f"{example}/frame_marks.csv", f"{example}/range_redo.csv"]).items():
+            p = patch.object(capture, name, value)
+            p.start()
+            self.addCleanup(p.stop)
+        self.example = Path(example)
+
+    def take(self, word, cls, stamp, suffix=".mp4", text="x"):
+        path = self.example / word / cls / f"{word}_{cls}_REAL19_{stamp}{suffix}"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, encoding="utf-8")
+        return path
+
+    def log(self):
+        rows = [dict(file=p.relative_to(self.example).as_posix(), word=p.parts[-3], **{"class": p.parts[-2]})
+                for p in sorted(self.example.glob("*/*/*")) if p.suffix in (".mp4", ".jpg")]
+        capture.write_log(rows)
+
+    def files(self, root=None):
+        root = root or self.example
+        return {p.relative_to(root).as_posix(): p.read_text(encoding="utf-8") for p in root.glob("*/*/*") if p.is_file()}
+
+    def fill(self):
+        self.take("no", "shape", "20261228_100000", text="a")
+        self.take("no", "shape", "20261228_100000", ".capture.json", text="side")
+        self.take("yes", "shape", "20261228_100001", ".jpg", text="b")
+        self.take("yes", "reshape", "20261228_100002", text="other")
+        self.log()
+        (self.example / "frame_marks.csv").write_text(
+            "video,frame,note\nno/shape/no_shape_REAL19_20261228_100000.mp4,3,튐\n"
+            "yes/reshape/yes_reshape_REAL19_20261228_100002.mp4,4,\n", encoding="utf-8-sig")
+
+    def test_list_is_built_in_then_saved_then_found_on_disk(self):
+        self.assertEqual(capture.load_classes(), {c: c for c in capture.CLASS_INFO})
+        capture.save_classes({"normal": "normal", "손모양": "shape", "무동작": ""})
+        self.take("no", "direction", "20261228_100000")                     # copied from another PC
+        self.take("no", "새것", "20261228_100000")
+        self.assertEqual(capture.load_classes(), {"normal": "normal", "손모양": "shape", "무동작": "", "direction": "direction", "새것": ""})
+        (self.example / "classes.json").write_text("broken", encoding="utf-8")
+        self.assertEqual(list(capture.load_classes())[:8], list(capture.CLASS_INFO))
+
+    def test_names(self):
+        ok = lambda s, *taken: capture.class_name(s, taken)  # noqa: E731
+        self.assertEqual([ok(" 무동작 "), ok("no motion"), ok("\u1106\u116e")], ["무동작", "no_motion", "무"])
+        for wrong in ("", "  ", "a/b", "a.b", "a,b", "a?", "con", "COM1", "REAL20", "x_REAL20", "ㄱ" * 31):
+            with self.subTest(wrong), self.assertRaises(ValueError):
+                ok(wrong)
+        with self.assertRaises(ValueError):
+            ok("Normal", "normal")                                          # the same folder on Windows
+
+    def test_rename_moves_files_and_fixes_the_lists(self):
+        self.fill()
+        capture.rename_class("shape", "손모양")
+        self.assertEqual(self.files(), {"no/손모양/no_손모양_REAL19_20261228_100000.mp4": "a",
+                                        "no/손모양/no_손모양_REAL19_20261228_100000.capture.json": "side",
+                                        "yes/손모양/yes_손모양_REAL19_20261228_100001.jpg": "b",
+                                        "yes/reshape/yes_reshape_REAL19_20261228_100002.mp4": "other"})
+        log = capture.read_log()
+        self.assertEqual({f: r["class"] for f, r in log.items()},
+                         {"no/손모양/no_손모양_REAL19_20261228_100000.mp4": "손모양",
+                          "yes/손모양/yes_손모양_REAL19_20261228_100001.jpg": "손모양",
+                          "yes/reshape/yes_reshape_REAL19_20261228_100002.mp4": "reshape"})
+        marks = (self.example / "frame_marks.csv").read_text(encoding="utf-8-sig").splitlines()
+        self.assertEqual(marks[1:], ["no/손모양/no_손모양_REAL19_20261228_100000.mp4,3,튐",
+                                     "yes/reshape/yes_reshape_REAL19_20261228_100002.mp4,4,"])
+        self.assertEqual([capture.is_photo(p) for p in capture.list_takes("yes", "손모양")], [True])
+
+    def test_a_file_in_use_changes_nothing(self):
+        self.fill()
+        before, log = self.files(), capture.read_log()
+        real = capture.os.rename
+
+        def rename(a, b):
+            if Path(a).name.startswith("yes_shape"):
+                raise PermissionError("in use")
+            real(a, b)
+
+        with patch.object(capture.os, "rename", rename), self.assertRaises(OSError):
+            capture.rename_class("shape", "손모양")
+        self.assertEqual((self.files(), capture.read_log()), (before, log))
+
+    def test_delete_moves_the_files_away_and_keeps_their_log(self):
+        self.fill()
+        (self.example / "you" / "shape").mkdir(parents=True)                # an empty one
+        dest = Path(capture.delete_class("shape"))
+        self.assertEqual(dest.parent, self.root / "deleted")
+        moved = sorted(p.relative_to(dest).as_posix() for p in dest.rglob("*") if p.is_file())
+        self.assertEqual(moved, ["capture_log.csv", "no/no_shape_REAL19_20261228_100000.capture.json",
+                                 "no/no_shape_REAL19_20261228_100000.mp4", "yes/yes_shape_REAL19_20261228_100001.jpg"])
+        self.assertEqual(list(self.files()), ["yes/reshape/yes_reshape_REAL19_20261228_100002.mp4"])
+        self.assertEqual(list(capture.read_log()), ["yes/reshape/yes_reshape_REAL19_20261228_100002.mp4"])
+        self.assertFalse(list(self.example.glob("*/shape")))
+        self.assertIsNone(capture.delete_class("reshape2"))
+
+    def test_photo_is_saved_as_it_is_and_can_be_retagged(self):
+        frame = np.zeros((36, 64, 3), np.uint8)
+        frame[:, :32] = 255
+        path = f"{capture.TAKES}/no/무동작/no_무동작_REAL19_20261228_100000.jpg"
+        capture.save_photo(frame, path, "no", "무동작", "REAL19", None)
+        review = capture.open_review(path, Mock(return_value=Mock(__enter__=lambda s: s, __exit__=lambda *a: None)))
+        self.assertLess(np.abs(review.frame()[0].astype(int) - frame).max(), 12)
+        self.assertEqual((review.i, review.n), (0, 1))
+        new = capture.retag_take(path, "REAL20")
+        self.assertTrue(new.endswith("no_무동작_REAL20_20261228_100000.jpg") and Path(new).exists())
+        self.assertEqual(capture.count_takes("no", "무동작"), (0, 1))
+        self.assertEqual([r["signer"] for r in capture.read_log().values()], ["REAL20"])
+
+
 if __name__ == '__main__':
     unittest.main()

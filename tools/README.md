@@ -45,14 +45,14 @@ tools/
 │
 ├── asl/                              ASL(미국수어) 인식: 학습 모델
 │   ├── infer.py                  🟢  ASL 추론. 기본 모델 models/en_v3, 확신도 기준 0.4
-│   ├── live_demo.py              🟢  실시간 인식(ASL·KSL, KSL 모델 선택)과 KSL 예제 촬영(data/example/에 저장)을 한 창에서, Tab으로 전환. 앱이 수어 구간 자르기(Segmenter)를 여기서 가져다 씀
+│   ├── live_demo.py              🟢  실시간 인식(ASL·KSL, KSL 모델 선택)과 KSL 예제 영상·사진 촬영(data/example/에 저장)을 한 창에서, Tab으로 전환. 앱이 수어 구간 자르기(Segmenter)를 여기서 가져다 씀
 │   ├── make_en_overlay.py        🟢  영상 위에 키포인트 그리기 (live_demo가 사용)
 │   ├── extract_all.py            🔵  data/video의 ASL 영상에서 키포인트 일괄 추출
 │   ├── split_wlasl.py            🔵  WLASL 클립을 수어자 기준으로 다시 분할
 │   ├── train.py                  🔵  모델 학습과 평가 (en_v1 / --background: en_v2 / --background --vel: en_v3)
 │   ├── clip_review.py            🟡  브라우저에서 ASL 클립 검수: 1단계 WLASL 사용·보류·제외, 2단계 수어 구간 자르기와 수어하는 손 확인 (결과: data/wlasl_meta.csv, data/trim_meta.csv, output/hand_review.csv)
 │   ├── test_live_demo.py             구간 자르기, 화면 전환 단위 테스트
-│   └── test_live_capture.py          촬영 화면 단위 테스트 (안내 골격, 저장, 수어자 번호)
+│   └── test_live_capture.py          촬영 화면 단위 테스트 (안내 골격, 저장, 수어자 번호, 클래스 관리)
 │
 ├── ksl/                              KSL(한국수어) 인식: 학습 모델과 DTW 비교
 │   ├── recognize_dtw.py          🟢  KSL 인식기. 정답 템플릿과 DTW로 비교해 가장 가까운 단어
@@ -135,7 +135,7 @@ sign_app.py
 | ASL 모델 학습 | `tools\asl\train.py --background --vel` → `models/en_v3` |
 | ASL 자체 점검 | `tools\asl\infer.py --check` |
 | KSL 인식 점검 | `tools\ksl\evaluate_recognizer.py --all-examples` |
-| KSL 예제 촬영 | `tools\asl\live_demo.py --capture` (`--signer 19 --name 이름`으로 수어자 지정, Tab으로 인식 화면) |
+| KSL 예제 촬영 | `tools\asl\live_demo.py --capture` (Space 영상, T 사진, 클래스 카드에서 클래스 추가·이름 변경·삭제. `--signer 19 --name 이름`으로 수어자 지정) |
 | KSL 정답 추가 | `tools\ksl\add_reference.py` |
 | live_demo 기록을 KSL 정답으로 옮기기 | `tools\ksl\add_reference.py --live <기록 폴더> --signer 19` |
 | 전체 테스트 | `python -m unittest` 뒤에 `tools.<폴더>.test_<이름>` 모듈 나열 (예: `tools.test_nets tools.ksl.test_recognize_dtw`) |
