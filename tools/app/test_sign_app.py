@@ -190,9 +190,16 @@ class HomeRecognitionTests(unittest.TestCase):
         self.assertIn('Sweep your right hand further', shown[2])
         self.assertIn('1 more practice added', shown[3])
         self.assertEqual((self.win.reps, self.win.need, self.win.word_page.stars.total), (1, 4, 4))
-        self.assertIn('4 times', self.win.word_page.goal.text())
+        self.assertIn('4 times (+1 added)', self.win.word_page.goal.text())
+        self.assertEqual(self.win.camera.notice, ('+1 practice added', 'Now sign it correctly 4 times'))
+        self.assertEqual(self.win.word_page.stars.extra, 1)
+        self.win.camera.set_image(ui.QImage(640, 480, ui.QImage.Format_RGB888))
+        self.assertFalse(self.win.camera.grab().isNull())              # the card can be drawn
         for i in (2, 3):
+            self.win.on_step(self.result(target={'label': 'hello'}))   # the next round: the card is gone
+            self.assertIsNone(self.win.camera.notice)
             shown = self.hello_try('sweep_far')                        # the tip again: still 4
+            self.assertIsNone(self.win.camera.notice)
             self.assertEqual(shown[1], f'Correct! {i} of 4')
             self.assertNotIn('added', shown[3])
         self.assertNotIn('hello', self.win.progress['done'])
@@ -202,6 +209,8 @@ class HomeRecognitionTests(unittest.TestCase):
         self.assertIn('hello', self.win.progress['done'])
         self.open_hello()                                              # a new visit starts from 3 again
         self.assertEqual((self.win.reps, self.win.need, self.win.word_page.stars.total), (0, 3, 3))
+        self.assertNotIn('added', self.win.word_page.goal.text())
+        self.assertEqual(self.win.word_page.stars.extra, 0)
 
     def test_sweep_tip_on_the_last_try_still_adds_one(self):
         self.open_hello()

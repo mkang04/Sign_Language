@@ -50,10 +50,7 @@ tools/
 │   ├── extract_all.py            🔵  data/video의 ASL 영상에서 키포인트 일괄 추출
 │   ├── split_wlasl.py            🔵  WLASL 클립을 수어자 기준으로 다시 분할
 │   ├── train.py                  🔵  모델 학습과 평가 (en_v1 / --background: en_v2 / --background --vel: en_v3)
-│   ├── trim_review.py            🟡  브라우저에서 수어 구간 자르기 (결과: data/trim_meta.csv)
-│   ├── wlasl_review.py           🟡  브라우저에서 WLASL 클립 사용·보류·제외 검수
-│   ├── review_hand.py            🟡  왼손잡이로 분류된 영상의 실제 수어 손 확인 (결과: output/hand_review.csv)
-│   ├── make_en_compare.py        🟡  ASL 5단어 골격 비교 영상 만들기 (preview/)
+│   ├── clip_review.py            🟡  브라우저에서 ASL 클립 검수: 1단계 WLASL 사용·보류·제외, 2단계 수어 구간 자르기와 수어하는 손 확인 (결과: data/wlasl_meta.csv, data/trim_meta.csv, output/hand_review.csv)
 │   └── test_live_demo.py             실시간 구간 자르기 단위 테스트
 │
 ├── ksl/                              KSL(한국수어) 인식: 학습 모델과 DTW 비교
