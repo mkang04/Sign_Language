@@ -52,8 +52,9 @@ NIA 영상은 라벨 앞뒤와 손 올리기, 직접 찍은 영상은 손 올리
 | 2 | `models/ksl_02_cnn_five_mixed` | CNN, 5단어 |
 | 3 | `models/ksl_03_cnn_five_none` | CNN, 5단어 + 수어 아님(`none`), 속도 입력 |
 | 4 | `models/ksl_04_cnn_gru_five_mixed` | CNN + GRU(`--gru`), 5단어 |
+| 5 | `models/ksl_05_cnn_gru_five_none` | CNN + GRU, 5단어 + 수어 아님, 속도 입력 |
 
-다음에 학습하면 5번이 됩니다. live_demo는 `models/ksl_*/model.pt`를 번호 순서로 보여 줍니다.
+다음에 학습하면 6번이 됩니다. live_demo는 `models/ksl_*/model.pt`를 번호 순서로 보여 줍니다.
 
 ```powershell
 .\.venv\Scripts\python.exe tools\asl\live_demo.py --ksl-model 3

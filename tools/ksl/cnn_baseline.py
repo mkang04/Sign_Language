@@ -10,6 +10,7 @@ python -m tools.ksl.cnn_baseline predict recording.json --trimmed
 import argparse
 import json
 import re
+from functools import partial
 from pathlib import Path
 
 import numpy as np
@@ -131,16 +132,16 @@ def none_clips():
 
 
 class VelNet(torch.nn.Module):
-    """CNNNet that also sees how much every feature changed since the previous frame (0 unless valid in both), as
+    """CNNNet (or `inner`) that also sees how much every feature changed since the previous frame (0 unless valid in both), as
     nets.VelNet does for ASL: a raised hand that stays still looks like a sign from its positions alone."""
 
-    def __init__(self, f_in, classes, ch):
+    def __init__(self, f_in, classes, ch, inner=CNNNet):
         super().__init__()
         dims = [d for _ in ("left", "right") for d in DIMS.values()]
         self.values = sum(dims)
         self.register_buffer("mask_of", torch.repeat_interleave(torch.arange(len(dims)), torch.tensor(dims)),
                              persistent=False)            # validity column of each value
-        self.net = CNNNet(f_in + self.values, classes, ch=ch)
+        self.net = inner(f_in + self.values, classes, ch=ch)
 
     def forward(self, x):
         value, valid = x[..., :self.values], x[..., self.values:][..., self.mask_of]
@@ -167,7 +168,7 @@ class CNNGRUNet(torch.nn.Module):
         return self.gru(self.cnn(x.transpose(1, 2)).transpose(1, 2))
 
 
-ARCHS = {"cnn": CNNNet, "cnn_vel": VelNet, "cnn_gru": CNNGRUNet}
+ARCHS = {"cnn": CNNNet, "cnn_vel": VelNet, "cnn_gru": CNNGRUNet, "cnn_gru_vel": partial(VelNet, inner=CNNGRUNet)}
 
 
 def fit(x, y, epochs, seed, classes=len(WORDS), arch="cnn"):
@@ -191,8 +192,6 @@ def fit(x, y, epochs, seed, classes=len(WORDS), arch="cnn"):
 
 def train(out, epochs=100, seed=0, nia_only=False, none=False, vel=False, gru=False):
     """gru: CNNGRUNet. vel: velocity input (VelNet). none: also learn NONE from none_clips(). The word results then count a "none" answer as not recognized."""
-    if gru and vel:
-        raise ValueError("--gru and --vel cannot be combined yet")
     if epochs < 1:
         raise ValueError("epochs must be positive")
     out = Path(out)
@@ -201,7 +200,7 @@ def train(out, epochs=100, seed=0, nia_only=False, none=False, vel=False, gru=Fa
         raise ValueError(f"Output must be empty to preserve previous runs: {out}")
     templates = [t for t in rd.load_templates(WORDS) if signer(t["name"]) != "OWN"]
     templates.extend(rd._part_templates("what", ("what_name", 1, 0)))
-    labels, arch = (*WORDS, NONE) if none else WORDS, "cnn_vel" if vel else "cnn_gru" if gru else "cnn"
+    labels, arch = (*WORDS, NONE) if none else WORDS, "cnn" + "_gru" * gru + "_vel" * vel
     if none:
         templates.extend(none_clips())
     eligible = np.array([not nia_only or t["word"] in ("no", NONE) or not t["name"].startswith("OWN_")
