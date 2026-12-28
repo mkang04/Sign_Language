@@ -1,4 +1,7 @@
 import json
+import math
+from copy import deepcopy
+from unittest.mock import patch
 import re
 import shutil
 import subprocess
@@ -15,6 +18,8 @@ import cv2
 import numpy as np
 
 from tools.ksl import frame_review as fr
+from tools.ksl import evaluate_wrist as ev
+from tools.ksl.frame_review import DEFAULT, deform
 
 
 def make_video(path, n=12, size=(64, 48)):
@@ -101,6 +106,36 @@ class FrameReviewTests(unittest.TestCase):
         status, body = self.get("/frame?v=hello/REAL01.mp4&i=6")
         self.assertEqual(status, 200)
         self.assertEqual(body[:2], b"\xff\xd8")                                  # JPEG
+
+    def test_nia_json_uses_source_ids_for_review_and_range_edits(self):
+        from tools.ksl import evaluate_wrist as ew
+        rv = fr
+        root = self.root / "project"
+        nia = root / "output/keypoints"
+        path = nia / "kr_hello/NIA_X_REAL01_F.json"
+        path.parent.mkdir(parents=True)
+        source = "data/keypoint/kr_hello/REAL01/NIA_X_REAL01_F"
+        frames = [{"frame": i, "pose_openpose": [None] * 25, "face_openpose": [None] * 70,
+                   "face_anchors": {}, "left_hand": [[10, 20]] * 21, "right_hand": [None] * 21}
+                  for i in (4, 7, 10)]
+        path.write_text(json.dumps({"source": source, "frames": frames, "fps": 30}), encoding="utf-8")
+        settings = root / "ranges.json"
+        with unittest.mock.patch.object(fr, "ROOT", root), unittest.mock.patch.object(fr, "NIA_ROOT", nia), \
+                unittest.mock.patch.object(fr, "DEFAULT_ROOT", self.root), \
+                unittest.mock.patch.object(ew, "ROOT", root), unittest.mock.patch.object(ew, "RANGE_SETTINGS", settings):
+            video = json.loads(self.get("/api/videos?mode=nia")[1])["videos"][0]
+            info = json.loads(self.get("/api/info?v=" + video)[1])
+            self.assertEqual(info["eval"]["kp_frames"], [4, 7, 10])
+            with unittest.mock.patch.object(rv, "render", return_value=np.zeros((720, 960, 3), np.uint8)):
+                self.assertEqual(self.get("/frame?v=" + video + "&i=1&k=1")[1][:2], b"\xff\xd8")
+            self.assertEqual(fr.set_eval_range(video, 7, 10)["current"], (7, 10))
+            with self.assertRaises(ValueError):
+                fr.set_eval_range(video, 6, 10)
+            self.assertEqual(fr.set_bad(video, True)["video"], "hello/REAL01.mp4")
+            self.assertEqual(fr.set_bad(video, True)["keypoint"], source)
+            self.assertEqual(len(fr.read_bad(video)), 1)
+            with self.assertRaises(urllib.error.HTTPError):
+                self.get("/api/info?v=nia/../ranges.json")
 
     def test_only_videos_inside_the_root(self):
         for path in ("/frame?v=../x.mp4&i=0", "/api/info?v=notes.txt", "/frame?v=hello/REAL01.mp4&i=99"):
@@ -207,6 +242,118 @@ class OwnRecordingTests(unittest.TestCase):
             fr.set_eval_range(video, reset=True)
             self.assertEqual(list(json.loads(settings.read_text(encoding="utf-8"))), ["OTHER_F"])
             self.assertIsNone(fr.range_info("no/normal/no_normal_REAL22_20261223_150100.mp4", 3))   # no keypoints
+
+class ReviewTests(unittest.TestCase):
+    def fixture(self, root):
+        path = root / 'data/keypoint/kr_what_name/REAL18/NIA_SL_SEN0337_REAL18_F'
+        path.mkdir(parents=True)
+        for index in (0, 2):
+            (path / f'{path.name}_{index:012}_keypoints.json').write_text('{}')
+        (path / f'{path.name}_000000000000_keypoints(1).json').write_text('{}')
+        return path
+
+    @staticmethod
+    def frame(path, index):
+        return {'frame': index, 'pose': [None] * 33, 'pose_openpose': [None] * 25,
+                'face_openpose': [None] * 70, 'face_anchors': {},
+                'left_hand': [None] * 21, 'right_hand': [None] * 21}
+
+    def test_raw_missing_label_gap_and_video_roundtrip(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            source = self.fixture(root)
+            with patch.object(fr.ev, 'ROOT', root), patch.object(fr.ev, 'RANGE_SETTINGS', root / 'none'), patch.object(fr, 'convert_frame', side_effect=self.frame):
+                data = fr.load(source)
+            self.assertEqual(data['frame_ids'], [0, 2])
+            self.assertIsNone(data['bounds'])
+            self.assertEqual(data['timing'], 'assumed_30fps')
+            self.assertEqual(len(data['warnings']), 3)
+            image = fr.render(data, 0, 'what_name')
+            self.assertEqual(image.shape, (720, 960, 3))
+            result = fr.render_group([data], 'what_name', root / 'out', 4)
+            self.assertEqual(len(result['signers']), 1)
+            self.assertEqual(result['frames'], 3)
+            self.assertTrue((root / 'out/what_name_group04.mp4').exists())
+
+    def test_annotation_timing_and_compound_bounds(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            source = self.fixture(root)
+            label = root / 'data/morpheme/kr_what_name/REAL18' / (source.name + '_morpheme.json')
+            label.parent.mkdir(parents=True)
+            label.write_text(json.dumps({'metaData': {'duration': .1}, 'data': [
+                {'start': 0, 'end': .03, 'attributes': [{'name': '이름'}]},
+                {'start': .04, 'end': .09, 'attributes': [{'name': '무엇'}]}]}), encoding='utf-8')
+            with patch.object(fr.ev, 'ROOT', root), patch.object(fr.ev, 'RANGE_SETTINGS', root / 'none'), \
+                    patch.object(fr, 'convert_frame', side_effect=self.frame):
+                data = fr.load(source)
+            self.assertEqual(data['timing'], 'annotation')
+            self.assertEqual(data['bounds'], (0, 2))
+
+    def test_all_six_words_and_eighteen_signers_in_main(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            for word in fr.NAMES:
+                for i in range(1, 19):
+                    (root / f'data/keypoint/kr_{word}/REAL{i:02}/SEQ_F').mkdir(parents=True)
+            with patch.object(fr.ev, 'ROOT', root), \
+                    patch.object(fr, 'load', side_effect=lambda p: {'source': str(p)}), \
+                    patch.object(fr, 'render_group', return_value={}) as render, \
+                    patch('sys.argv', ['review', '--export', 'face', '--output', str(root / 'out')]):
+                fr.main()
+            self.assertEqual(render.call_count, 24)
+            self.assertEqual([len(c.args[0]) for c in render.call_args_list[:4]], [5, 5, 5, 3])
+
+
+class DeformTests(unittest.TestCase):
+    def test_hand_limits_validate_and_remain_temporary(self):
+        limits = fr.hand_limits(("40", "-0.5", "0.5", "0.02"))
+        self.assertEqual(ev.validate_rules({"left": limits})["left"]["height_range"], [-0.5, 0.5])
+        with self.assertRaises(ValueError):
+            ev.validate_rules({"right": fr.hand_limits(("", "1", "0", ""))})
+
+    def setUp(self):
+        frames = []
+        for i in range(30):
+            pose = [None] * 33
+            pose[11], pose[12], pose[16] = [0, 0], [100, 0], [100 + i, 20]
+            hand = [[100 + i + j, 20 + j % 4] for j in range(21)]
+            frames.append(dict(frame=i, pose=pose, right_hand=hand))
+        self.record = dict(frames=frames)
+
+    def test_identity_and_immutability(self):
+        original = deepcopy(self.record)
+        result = deform(self.record, (0, 29), {'right': DEFAULT})
+        self.assertEqual(result, original)
+        self.assertEqual(self.record, original)
+        self.assertIsNot(result['frames'][0], self.record['frames'][0])
+
+    def test_shift_and_amplitude_move_entire_hand(self):
+        result = deform(self.record, (0, 29), {'right': (.2, -.3, 2, 0)})
+        first, last = result['frames'][0], result['frames'][-1]
+        self.assertEqual(first['pose'][16], [120, -10])
+        self.assertEqual(last['pose'][16], [178, -10])
+        self.assertEqual(first['right_hand'][0], first['pose'][16])
+        self.assertEqual(last['right_hand'][0], last['pose'][16])
+        self.assertEqual(first['pose'][11], self.record['frames'][0]['pose'][11])
+
+    def test_bend_rotates_distal_chain_and_preserves_bone_lengths(self):
+        result = deform(self.record, (0, 29), {'right': (0, 0, 1, 45)})
+        a = self.record['frames'][0]['right_hand']
+        b = result['frames'][0]['right_hand']
+        self.assertEqual(a[6], b[6])
+        self.assertNotEqual(a[7], b[7])
+        self.assertAlmostEqual(math.dist(a[6], a[7]), math.dist(b[6], b[7]))
+        self.assertAlmostEqual(math.dist(a[7], a[8]), math.dist(b[7], b[8]))
+        self.assertGreater(ev.compare(self.record, result, ['right'])['right']['shape_error'], 0)
+
+    def test_outside_interval_and_other_hand_unchanged(self):
+        result = deform(self.record, (5, 20), {'left': (.5, .5, 2, 45)})
+        self.assertEqual(result, self.record)
+        result = deform(self.record, (5, 20), {'right': (.5, .5, 2, 45)})
+        self.assertEqual(result['frames'][0], self.record['frames'][0])
+        self.assertEqual(result['frames'][29], self.record['frames'][29])
+
 
 if __name__ == "__main__":
     unittest.main()

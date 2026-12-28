@@ -15,7 +15,7 @@ import numpy as np
 ROOT=Path(__file__).resolve().parents[2]
 sys.path.insert(0,str(ROOT))
 from tools.experiments.augment_keypoints import load_reference
-from tools.ksl import render_face_review as rv,recognize_dtw as rd
+from tools.ksl import frame_review as rv,recognize_dtw as rd
 
 JOINTS=['손목','엄지 CMC','엄지 MCP','엄지 IP','엄지 끝',
         '검지 MCP','검지 PIP','검지 DIP','검지 끝',
