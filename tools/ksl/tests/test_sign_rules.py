@@ -56,7 +56,7 @@ class HelloSweepTests(unittest.TestCase):
 
     def test_recognizer_only_blocks_hello_and_exposes_reason(self):
         from tools.ksl import recognize_dtw as rd
-        from tools.ksl.test_recognize_dtw import record, line
+        from tools.ksl.tests.test_recognize_dtw import record, line
         for word in ('hello','yes'):
             templates=[{'word':word,'name':str(i),
                         'seq':rd.sequence(record(line((i*.01,0),(i*.01,-.5),20)))} for i in range(2)]

@@ -73,27 +73,17 @@ tools/
 │   ├── evaluate_recognizer.py    🟡  수어자별 인식 평가 및 준비·마무리 동작 거절 효과 검증 (--background)
 │   │                                 frame_review.py --export face / ranges / preview / all-views 중 하나로 출력
 │   ├── cnn_baseline.py           🟢  DTW 특징으로 학습한 KSL CNN → models/ksl_<번호>_<이름>. 앱은 3번을 씀 (app/engine.py의 KSL_MODEL)
-│   └── test_*.py                     단위 테스트 (cnn_baseline, evaluate_wrist, frame_review, hello_sweep, import_live,
-│                                     keypoint_playground, openpose, phrase_order, recognize_dtw,
-│                                     render_face_review, sign_feedback)
-│   └── test_*.py                     단위 테스트 (cnn_baseline, evaluate_wrist, sign_rules, keypoint_playground,
-│                                     recognize_dtw, sign_feedback)
-│   └── test_*.py                     단위 테스트 (cnn_baseline, evaluate_wrist, frame_review, ksl_capture,
+│   └── tests/test_*.py               단위 테스트 (cnn_baseline, evaluate_wrist, frame_review,
 │                                     openpose, recognize_dtw, sign_feedback, sign_rules)
 │
-├── experiments/                  🧪  끝난 KSL 실험 (자세한 결과는 experiments/README.md)
+├── experiments/                  🧪  KSL 증강 실험 (자세한 내용은 experiments/README.md)
 │   ├── augment_keypoints.py          정답 키포인트 변형 함수 (회전, 노이즈 등)
 │   ├── run_augmentation_experiments.py   증강 실험 일괄 실행
 │   ├── augmentation_review.py        저장된 증강 사례 다시 보기
 │   ├── review_augmentation_results.ipynb 증강 결과 확인 노트북
-│   ├── stabilize_joints.py           손 관절 튐 약한 보정 (앱에는 미적용)
-│   ├── trial_joint_stabilization.py  보정 전후 인식 비교
-│   ├── check_hello_sweep.py          hello만 다시 평가
-│   ├── measure_reference_motion.py   NIA 정답의 손 움직임과 뼈 길이 일관성 측정
-│   ├── measure_yes_view_motion.py    yes REAL05의 촬영 방향별 엄지 튐 비교
-│   ├── analyze_signer_variation.py   NIA 수어자 5명 간 차이 측정
+│   ├── check_hello_sweep.py          hello 증강 사례만 다시 평가
 │   ├── README.md                     실험별 내용과 결과
-│   └── test_*.py                     단위 테스트 (augment_keypoints, measure_reference_motion, stabilize_joints)
+│   └── test_augment_keypoints.py     증강 단위 테스트
 │
 ├── keypoints.py                  🟢  MediaPipe Holistic 키포인트 추출 (팀 전체가 이 모듈로만 추출)
 ├── face_anchors.py               🟢  얼굴 기준점 (수어자 기준 왼쪽·오른쪽)
@@ -138,6 +128,6 @@ sign_app.py
 | KSL 예제 촬영 | `tools\asl\live_demo.py --capture` (`--signer 19 --name 이름`으로 수어자 지정, Tab으로 인식 화면) |
 | KSL 정답 추가 | `tools\ksl\add_reference.py` |
 | live_demo 기록을 KSL 정답으로 옮기기 | `tools\ksl\add_reference.py --live <기록 폴더> --signer 19` |
-| 전체 테스트 | `python -m unittest` 뒤에 `tools.<폴더>.test_<이름>` 모듈 나열 (예: `tools.test_nets tools.ksl.test_recognize_dtw`) |
+| 전체 테스트 | `python -m unittest` 뒤에 `tools.<폴더>.test_<이름>` 모듈 나열 (예: `tools.test_nets tools.ksl.tests.test_recognize_dtw`) |
 
 모델 버전별 설명은 [models/MODELS.md](../models/MODELS.md), 파이프라인과 KSL 규칙은 [pipeline/README.md](pipeline/README.md)를 참고하세요.

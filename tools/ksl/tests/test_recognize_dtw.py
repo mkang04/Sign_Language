@@ -1,6 +1,6 @@
 """recognize_dtw 단위 테스트 (정답 파일 없이 합성 키포인트로).
 
-Run: .venv/Scripts/python.exe -m unittest tools/ksl/test_recognize_dtw.py
+Run: .venv/Scripts/python.exe -m unittest tools/ksl/tests/test_recognize_dtw.py
 """
 import csv
 import json
@@ -12,7 +12,7 @@ from unittest.mock import patch
 
 import numpy as np
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import recognize_dtw as R  # noqa: E402
 import add_reference as il  # noqa: E402
 
