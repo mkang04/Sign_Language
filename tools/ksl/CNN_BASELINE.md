@@ -35,3 +35,18 @@ DTW 객체를 생성하거나 가중치 파일을 수정하지 않습니다.
 보정이 없으므로 추론 결과를 앱의 정답 판정에 직접 사용하지 않습니다.
 추론은 실험용 단어·점수만 반환하며 `recognized`를 제공하지 않습니다.
 새 촬영자와 비수어 평가 후 앱 연결과 기존 자세 피드백 결합을 진행해야 합니다.
+
+## 새로 학습한 모델을 live_demo에서 쓰기
+
+`output/`은 git에 올라가지 않으므로, 팀과 나눌 모델은 `models/ksl_<이름>/`에 저장합니다.
+실행할 때마다 새 이름을 쓰면 이전 모델과 비교할 수 있습니다.
+
+```powershell
+.\.venv\Scripts\python.exe -m tools.ksl.cnn_baseline train --output models/ksl_cnn_v1
+.\.venv\Scripts\python.exe tools\asl\live_demo.py --ksl-model ksl_cnn_v1
+```
+
+live_demo는 `models/ksl_*/model.pt`와 `output/check/*cnn*/model.pt`를 자동으로 찾습니다.
+실행 중에는 `V`나 패널 클릭으로 DTW와 학습한 모델을 바꿉니다. 결과는 `output/live/<시각>/log.csv`의
+`model` 열에 모델 이름과 함께 남고, 정답을 숫자 키로 기록하면 모델별 웹캠 인식률을 비교할 수 있습니다.
+점수 기준 0.5는 임시값이며, 보정된 거절 기준이 아닙니다.

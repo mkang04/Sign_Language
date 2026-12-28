@@ -45,7 +45,7 @@ tools/
 │
 ├── asl/                              ASL(미국수어) 인식: 학습 모델
 │   ├── infer.py                  🟢  ASL 추론. 기본 모델 models/en_v3, 확신도 기준 0.4
-│   ├── live_demo.py              🟢  실시간 데모 (ASL·KSL). 앱이 수어 구간 자르기(Segmenter)를 여기서 가져다 씀
+│   ├── live_demo.py              🟢  실시간 데모 (ASL·KSL, KSL 모델 선택). 앱이 수어 구간 자르기(Segmenter)를 여기서 가져다 씀
 │   ├── make_en_overlay.py        🟢  영상 위에 키포인트 그리기 (live_demo가 사용)
 │   ├── extract_all.py            🔵  data/video의 ASL 영상에서 키포인트 일괄 추출
 │   ├── split_wlasl.py            🔵  WLASL 클립을 수어자 기준으로 다시 분할
@@ -100,6 +100,7 @@ tools/
 ├── keypoints.py                  🟢  MediaPipe Holistic 키포인트 추출 (팀 전체가 이 모듈로만 추출)
 ├── face_anchors.py               🟢  얼굴 기준점 (수어자 기준 왼쪽·오른쪽)
 ├── cameras.py                    🟢  웹캠 찾기, 선택, 설정 저장 (앱, live_demo, ksl_capture 공용)
+├── demo_window.py                🟢  비율이 고정된 크기 조절 창 (live_demo, ksl_capture 공용)
 ├── preprocess.py                 🟢  키포인트 → 모델 입력 (32프레임 × 104값). --background로 거절 데이터 생성
 ├── nets.py                       🟢  ASL 모델 구조 (GRU, CNN, 속도 입력 VelNet)
 ├── ksl_capture.py                🔵  웹캠으로 KSL 예제 촬영 (단어·종류별로 data/example/에 저장)
@@ -135,7 +136,7 @@ sign_app.py
 | 하려는 일 | 명령 |
 |---|---|
 | 앱 실행 | `tools\app\sign_app.py` |
-| 실시간 데모 | `tools\asl\live_demo.py` (`--asl`로 ASL 모드, `--list`로 카메라 목록) |
+| 실시간 데모 | `tools\asl\live_demo.py` (`--asl`로 ASL 모드, `--ksl-model 이름`으로 KSL 모델 지정, `--list`로 카메라 목록) |
 | ASL 모델 학습 | `tools\asl\train.py --background --vel` → `models/en_v3` |
 | ASL 자체 점검 | `tools\asl\infer.py --check` |
 | KSL 인식 점검 | `tools\ksl\recognize_dtw.py --check` |
