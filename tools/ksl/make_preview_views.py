@@ -15,11 +15,11 @@ import os
 import sys
 
 import make_preview as mp_
-from openpose import bad_pose_joints
+from prepare_reference import bad_pose_joints
 
 VIEWS = ["F", "L", "R", "U", "D"]
 
-# Pose joints with a broken 3D point (openpose.bad_pose_joints: made-up or failed-triangulation joints, which land
+# Pose joints with a broken 3D point (prepare_reference.bad_pose_joints: made-up or failed-triangulation joints, which land
 # on a shared spot or jump far away in the L / R / U / D views) are set to the (0, 0) sentinel before drawing,
 # so read_points() treats them as missing. The source JSON is not changed.
 _render = mp_.render
