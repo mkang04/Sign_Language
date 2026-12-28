@@ -45,7 +45,7 @@ tools/
 │
 ├── asl/                              ASL(미국수어) 인식: 학습 모델
 │   ├── infer.py                  🟢  ASL 추론. 기본 모델 models/en_v3, 확신도 기준 0.4
-│   ├── live_demo.py              🟢  실시간 데모 (ASL·KSL). 앱이 수어 구간 자르기(Segmenter)를 여기서 가져다 씀
+│   ├── live_demo.py              🟢  실시간 데모 (ASL·KSL, KSL 모델 선택). 앱이 수어 구간 자르기(Segmenter)를 여기서 가져다 씀
 │   ├── make_en_overlay.py        🟢  영상 위에 키포인트 그리기 (live_demo가 사용)
 │   ├── extract_all.py            🔵  data/video의 ASL 영상에서 키포인트 일괄 추출
 │   ├── split_wlasl.py            🔵  WLASL 클립을 수어자 기준으로 다시 분할
@@ -79,7 +79,7 @@ tools/
 │   ├── review_ranges.py          🟡  수어자 5명의 동작 구간을 영상으로 확인
 │   ├── render_face_review.py     🟡  정답 25개의 얼굴 기준점을 영상으로 확인
 │   ├── keypoint_playground.py    🟡  카메라 없이 정답 키포인트를 변형하며 비교하는 화면
-│   ├── cnn_baseline.py           🧪  DTW 특징으로 학습한 KSL CNN 기준선 (앱과 정답 템플릿은 바꾸지 않음)
+│   ├── cnn_baseline.py           🧪  DTW 특징으로 학습한 KSL CNN → models/ksl_<번호>_<이름> (앱과 정답 템플릿은 바꾸지 않음)
 │   └── test_*.py                     단위 테스트 (cnn_baseline, evaluate_wrist, hello_sweep, keypoint_playground,
 │                                     phrase_order, recognize_dtw, sign_feedback)
 │
@@ -100,6 +100,7 @@ tools/
 ├── keypoints.py                  🟢  MediaPipe Holistic 키포인트 추출 (팀 전체가 이 모듈로만 추출)
 ├── face_anchors.py               🟢  얼굴 기준점 (수어자 기준 왼쪽·오른쪽)
 ├── cameras.py                    🟢  웹캠 찾기, 선택, 설정 저장 (앱, live_demo, ksl_capture 공용)
+├── demo_window.py                🟢  비율이 고정된 크기 조절 창 (live_demo, ksl_capture 공용)
 ├── preprocess.py                 🟢  키포인트 → 모델 입력 (32프레임 × 104값). --background로 거절 데이터 생성
 ├── nets.py                       🟢  ASL 모델 구조 (GRU, CNN, 속도 입력 VelNet)
 ├── ksl_capture.py                🔵  웹캠으로 KSL 예제 촬영 (단어·종류별로 data/example/에 저장)
@@ -135,7 +136,8 @@ sign_app.py
 | 하려는 일 | 명령 |
 |---|---|
 | 앱 실행 | `tools\app\sign_app.py` |
-| 실시간 데모 | `tools\asl\live_demo.py` (`--asl`로 ASL 모드, `--list`로 카메라 목록) |
+| 실시간 데모 | `tools\asl\live_demo.py` (`--asl`로 ASL 모드, `--ksl-model 번호`로 KSL 모델 지정(1 = DTW), `--list`로 카메라 목록) |
+| KSL 모델 학습 | `-m tools.ksl.cnn_baseline train --none --vel --name 이름` → `models/ksl_<다음 번호>_이름` |
 | ASL 모델 학습 | `tools\asl\train.py --background --vel` → `models/en_v3` |
 | ASL 자체 점검 | `tools\asl\infer.py --check` |
 | KSL 인식 점검 | `tools\ksl\recognize_dtw.py --check` |

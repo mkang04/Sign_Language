@@ -39,19 +39,22 @@ class BaselineTests(unittest.TestCase):
                      for w in cnn.WORDS]
         templates += [dict(word=w, name=f'OWN_{w}_REAL19_F', range=[0, 19], seq=seq)
                       for w in cnn.WORDS if w != 'no']
-        for arch in ("cnn", "gru", "cnn_gru"):
+        for arch in ("cnn", "cnn_gru"):
             with self.subTest(arch=arch), tempfile.TemporaryDirectory() as directory:
                 self.check_training(directory, templates, clip, arch)
 
     def check_training(self, directory, templates, clip, arch):
         with patch.object(cnn.rd, 'load_templates', return_value=templates), \
                 patch.object(cnn.rd, '_part_templates', return_value=[]):
-            report = cnn.train(directory, epochs=1, arch=arch)
+            report = cnn.train(directory, epochs=1, gru=arch == "cnn_gru")
         self.assertEqual(report['evaluated_count'], 4)
+        for row in report['predictions']:
+            self.assertEqual(set(row['probs']), set(cnn.WORDS))
+            self.assertAlmostEqual(sum(row['probs'].values()), 1, places=6)
         skipped = next(f for f in report['folds'] if f['status'] == 'not_evaluable')
         self.assertEqual(skipped['missing_training_labels'], ['no'])
         recognizer = cnn.Recognizer(Path(directory) / 'model.pt')
-        expected = {"cnn": "CNNNet", "gru": "GRUNet", "cnn_gru": "CNNGRUNet"}
+        expected = {"cnn": "CNNNet", "cnn_gru": "CNNGRUNet"}
         self.assertEqual(type(recognizer.net).__name__, expected[arch])
         result = recognizer.predict_keypoints(clip, trimmed=True)
         self.assertIn(result['label'], cnn.WORDS)
@@ -68,6 +71,63 @@ class BaselineTests(unittest.TestCase):
                          'no_valid_hand_features')
         with self.assertRaises(ValueError):
             cnn.train(directory, epochs=1)
+
+    def test_trainings_get_the_next_number(self):
+        with tempfile.TemporaryDirectory() as directory:
+            self.assertEqual(cnn.new_model_dir('first', directory).name, 'ksl_02_first')          # 1 = DTW
+            for name in ('ksl_02_first', 'ksl_09_x', 'ksl_other', 'en_v3'):
+                (Path(directory) / name).mkdir()
+            self.assertEqual(cnn.new_model_dir('next', directory).name, 'ksl_10_next')
+            self.assertEqual([n for n, _ in cnn.numbered_models(directory)], [2, 9])
+            with self.assertRaises(ValueError):
+                cnn.new_model_dir('../x', directory)
+
+    def test_pieces_are_movements_outside_the_sign_with_a_hand(self):
+        track = [None] * 5 + [(0, .9 - .1 * i) for i in range(10)] + [(0, -.1)] * 15 + [(0, .1 * i) for i in range(10)]
+        clip = record([p or (0, .95) for p in track])
+        for frame in clip['frames'][:5]:
+            frame['right_hand'] = None
+        clip['frames'][20]['pose'][3] = None                              # a point seen too poorly
+        found = dict(cnn.pieces(clip, (5, 29)))
+        self.assertEqual(set(found), {'after', 'raise_hold', 'raise_lower'})          # nothing before: no hand there
+        self.assertEqual(len(found['after']['frames']), 10)
+        for piece in found.values():
+            self.assertEqual([f['frame'] for f in piece['frames']], list(range(len(piece['frames']))))
+            self.assertTrue(piece['frames'][0]['right_hand'] and piece['frames'][-1]['right_hand'])
+
+    def test_velocity_is_zero_where_a_hand_appears_or_stays_still(self):
+        net = cnn.VelNet(46, 6, 32).eval()
+        seen = {}
+        net.net.register_forward_pre_hook(lambda _, args: seen.update(x=args[0]))
+        x = torch.zeros(1, 32, 46)
+        x[0, 10:, 0], x[0, 20:, 0], x[0, 10:, 36] = 1., 1.5, 1.              # left x: appears at 10, moves at 20
+        net(x)
+        self.assertEqual(torch.nonzero(seen['x'][0, :, 46:]).tolist(), [[20, 0]])
+        self.assertAlmostEqual(float(seen['x'][0, 20, 46]), .5 * cnn.VEL_SCALE)
+
+    def test_every_kind_of_network_can_be_loaded_again(self):
+        for arch, network in cnn.ARCHS.items():
+            with self.subTest(arch=arch), tempfile.TemporaryDirectory() as directory:
+                net = network(46, 5, ch=cnn.CHANNELS)
+                self.assertEqual(net(torch.zeros(2, 32, 46)).shape, (2, 5))
+                path = Path(directory) / 'model.pt'
+                torch.save({'state_dict': net.state_dict(), 'labels': list(cnn.WORDS), 'arch': arch,
+                            'feature_version': 'dtw_features_v1', 'length': 32, 'f_in': 46, 'channels': cnn.CHANNELS}, path)
+                self.assertIsInstance(cnn.Recognizer(path).net, network)
+
+    def test_none_class_is_scored_apart_from_the_words(self):
+        torch.set_num_threads(1)
+        seq = cnn.rd.sequence(record(line((0, 0), (.5, .2), 20)))
+        clips = [dict(word=w, name=f'OWN_{w}_REAL{n}_F', range=[0, 19], seq=seq) for w in cnn.WORDS for n in (19, 20)]
+        nones = [dict(word=cnn.NONE, name=f'OWN_no_REAL{n}_F', phase='after', range=[0, 19], seq=seq) for n in (19, 20)]
+        with tempfile.TemporaryDirectory() as directory:
+            with patch.object(cnn.rd, 'load_templates', return_value=clips), \
+                    patch.object(cnn.rd, '_part_templates', return_value=[]), \
+                    patch.object(cnn, 'none_clips', return_value=nones):
+                report = cnn.train(directory, epochs=1, none=True, gru=True)
+            self.assertEqual((report['evaluated_count'], report['total_count'], report['none']['count']), (10, 10, 2))
+            self.assertLessEqual(report['accuracy_with_threshold'], report['accuracy_evaluated_only'])
+            self.assertEqual(cnn.Recognizer(Path(directory) / 'model.pt').labels, [*cnn.WORDS, cnn.NONE])
 
 
 if __name__ == '__main__':

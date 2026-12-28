@@ -34,10 +34,10 @@ class CNNNet(nn.Module):
 
 
 class CNNGRUNet(nn.Module):
-    def __init__(self, f_in, n_cls, hidden=32, drop=0.3):
+    def __init__(self, f_in, n_cls, ch=32, drop=0.3):
         super().__init__()
-        self.cnn = CNNNet.blocks(f_in, hidden, drop)
-        self.gru = GRUNet(hidden, n_cls, hidden, drop)
+        self.cnn = CNNNet.blocks(f_in, ch, drop)
+        self.gru = GRUNet(ch, n_cls, ch, drop)
         self.gru.inp = nn.Identity()
 
     def forward(self, x):
