@@ -80,24 +80,6 @@ HANDS = ("left", "right")
 KO_HAND = {"left": "왼손", "right": "오른손"}
 
 
-def dtw_path(cost, band=rd.BAND):
-    """recognize_dtw.dtw와 같은 밴드 DTW의 최소 비용 경로 [(템플릿 i, 시도 j), ...]."""
-    n, m = cost.shape
-    acc = np.full((n + 1, m + 1), np.inf)
-    acc[0, 0] = 0
-    back = {}
-    for i in range(1, n + 1):
-        for j in range(max(1, i - band), min(m, i + band) + 1):
-            k = min(((i - 1, j - 1), (i - 1, j), (i, j - 1)), key=lambda ij: acc[ij])
-            acc[i, j] = acc[k] + cost[i - 1, j - 1]
-            back[i, j] = k
-    path, ij = [], (n, m)
-    while ij != (0, 0):
-        path.append((ij[0] - 1, ij[1] - 1))
-        ij = back[ij]
-    return path[::-1]
-
-
 def _rows(seq, hand, key, width):
     a = seq[hand][key]
     return np.full((rd.L, width), np.nan) if a is None else a
@@ -105,7 +87,7 @@ def _rows(seq, hand, key, width):
 
 def measure(template, attempt, weights=None):
     """손마다 {"used", "miss", "extra", "dy", "size", "shape"} (비교할 점이 부족한 값은 생략)."""
-    path = dtw_path(rd.frame_costs(template, attempt, weights))
+    _, path = rd.dtw(rd.frame_costs(template, attempt, weights), return_path=True)
     out = {}
     for hand in HANDS:
         sp, tp = _rows(template, hand, "pos", 2), _rows(attempt, hand, "pos", 2)
