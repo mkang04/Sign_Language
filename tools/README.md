@@ -57,9 +57,7 @@ tools/
 │   ├── recognize_dtw.py          🟢  KSL 인식기. 정답 템플릿과 DTW로 비교해 가장 가까운 단어
 │   ├── evaluate_wrist.py         🟢  KSL 키포인트 읽기, 정규화, 손목·손 모양 비교 공통 함수
 │   ├── sign_feedback.py          🟢  자세 피드백 (손이 보이는지, 높이, 동작 크기, 손 모양)
-│   ├── phrase_order.py           🟢  "이름 → 무엇" 순서 검사 (보너스 대화)
-│   ├── hello_sweep.py            🟢  "안녕하세요" 팔 훑기 검사. DTW 인식에서는 필수, 앱에서는 안내용(sweep_hint)
-│   ├── evaluate_examples.py      🟢  촬영 예제 평가. 인식기가 키포인트 추출 함수를 여기서 가져다 씀
+│   ├── sign_rules.py             🟢  안녕하세요 팔 훑기와 이름 → 무엇 순서 검사
 │   ├── frame_review.py           🟡  확인용 영상을 브라우저에서 한 프레임씩 보고 이상한 프레임 표시 (frame_marks.csv)
 │   ├── dtw_weights.json          🟢  단어별 DTW 특징 가중치 (live_demo에서 클릭으로 수정 가능)
 │   ├── evaluation_ranges.json    🟢  NIA 정답별 실제 동작 구간 보정값
@@ -76,13 +74,14 @@ tools/
 │   ├── make_preview.py           🟡  NIA 키포인트 골격 미리보기 영상 (preview/)
 │   ├── make_preview_views.py     🟡  NIA 촬영 방향 5개를 한 영상에 (preview/)
 │   ├── evaluate_recognizer.py    🟡  수어자별 인식 평가 및 준비·마무리 동작 거절 효과 검증 (--background)
-│   ├── review_ranges.py          🟡  수어자 5명의 동작 구간을 영상으로 확인
-│   ├── render_face_review.py     🟡  정답 25개의 얼굴 기준점을 영상으로 확인
+│   ├── render_face_review.py     🟡  얼굴 기준점 영상 또는 동작 구간 비교 이미지 (--ranges)
 │   ├── keypoint_playground.py    🟡  카메라 없이 정답 키포인트를 변형하며 비교하는 화면
 │   ├── cnn_baseline.py           🟢  DTW 특징으로 학습한 KSL CNN → models/ksl_<번호>_<이름>. 앱은 3번을 씀 (app/engine.py의 KSL_MODEL)
 │   └── test_*.py                     단위 테스트 (cnn_baseline, evaluate_wrist, frame_review, hello_sweep, import_live,
 │                                     keypoint_playground, ksl_capture, openpose, phrase_order, recognize_dtw,
 │                                     render_face_review, sign_feedback)
+│   └── test_*.py                     단위 테스트 (cnn_baseline, evaluate_wrist, sign_rules, keypoint_playground,
+│                                     recognize_dtw, sign_feedback)
 │
 ├── experiments/                  🧪  끝난 KSL 실험 (자세한 결과는 experiments/README.md)
 │   ├── augment_keypoints.py          정답 키포인트 변형 함수 (회전, 노이즈 등)
@@ -118,7 +117,7 @@ sign_app.py
  └─ pipeline/controller.py
      ├─ asl/infer.py ── preprocess.py, nets.py, models/en_v3/
      ├─ asl/live_demo.py (Segmenter: 손이 노란 선 위로 올라간 구간 자르기)
-     ├─ ksl/recognize_dtw.py ── evaluate_wrist.py, hello_sweep.py, phrase_order.py, evaluate_examples.py
+     ├─ ksl/recognize_dtw.py ── evaluate_wrist.py, sign_rules.py, evaluate_examples.py
      │                         dtw_weights.json, evaluation_ranges.json
      │                         references/ + output/keypoints/ (NIA 정답 템플릿)
      └─ ksl/sign_feedback.py ── recognize_dtw.py, face_anchors.py

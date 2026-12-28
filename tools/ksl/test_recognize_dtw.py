@@ -2,6 +2,7 @@
 
 Run: .venv/Scripts/python.exe -m unittest tools/ksl/test_recognize_dtw.py
 """
+import csv
 import json
 from pathlib import Path
 import sys
@@ -13,6 +14,7 @@ import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import recognize_dtw as R  # noqa: E402
+import add_reference as il  # noqa: E402
 
 
 def frame(i, wrist, curl=0.0):
@@ -267,6 +269,77 @@ class BonusVocabularyTests(unittest.TestCase):
         self.assertEqual(result['reason'],'phrase_order_unavailable')
         with self.assertRaises(ValueError):
             R.DTWRecognizer(templates, words=("unknown",), weights_file=None)
+
+
+def live_record(n=12, hand=True):
+    pose = [[300.0, 200.0, 0.0, 1.0] for _ in range(33)]
+    pose[11], pose[12] = [400.0, 200.0, 0.0, 1.0], [200.0, 200.0, 0.0, 1.0]
+    frames = [{"frame": i, "pose": pose, "left_hand": None, "face": None,
+               "right_hand": [[250.0 + 8 * i + 3 * j, 220.0 - 5 * j, 0.0, 1.0] for j in range(21)] if hand else None}
+              for i in range(n)]
+    return {"video": "live", "width": 640, "height": 480, "fps": 10.0, "dominant_hand": "", "frames": frames}
+
+
+class ImportLiveTest(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.session, self.out = Path(tmp.name) / "20261228_235950", Path(tmp.name) / "references"
+        self.session.mkdir()
+
+    def write(self, *rows):
+        """rows: (time, truth, mode, record)"""
+        fields = ["n", "time", "label", "mode", "truth", "keypoints"]
+        with open(self.session / "log.csv", "w", newline="", encoding="utf-8-sig") as f:
+            w = csv.DictWriter(f, fields)
+            w.writeheader()
+            for n, (clock, truth, mode, rec) in enumerate(rows, 1):
+                name = f"seg_{n:03d}.json"
+                w.writerow(dict(zip(fields, (n, clock, "yes", mode, truth, name))))
+                (self.session / name).write_text(json.dumps(rec), encoding="utf-8")
+
+    def run_import(self, signer="REAL19", **kw):
+        return il.import_session(self.session, signer, self.out, **kw)
+
+    def files(self):
+        return sorted(p.relative_to(self.out).as_posix() for p in self.out.rglob("*.json"))
+
+    def test_truth_decides_the_word_and_midnight_moves_the_date(self):
+        self.write(("23:59:55", "no", "auto-still", live_record()), ("00:00:05", "hello", "auto-lower", live_record()))
+        self.assertEqual(self.run_import(), {"no": 1, "hello": 1})
+        self.assertEqual(self.files(), ["kr_hello/OWN_hello_20261229_000005_REAL19_F.json",
+                                        "kr_no/OWN_no_20261228_235955_REAL19_F.json"])
+
+    def test_auto_segment_is_kept_whole_and_readable(self):
+        self.write(("23:59:55", "no", "auto-still", live_record()))
+        self.run_import()
+        ref = json.loads((self.out / self.files()[0]).read_text(encoding="utf-8"))
+        self.assertEqual((ref["range"], len(ref["frames"])), ([0, 11], 12))
+        self.assertNotIn("face", ref["frames"][0])
+        self.assertIsNotNone(R.sequence(ref, tuple(ref["range"]))["right"]["pos"])
+
+    def test_unlabelled_not_sign_and_empty_are_skipped(self):
+        self.write(("23:59:51", "", "auto", live_record()), ("23:59:52", "not_sign", "auto", live_record()),
+                   ("23:59:53", "no", "auto", live_record(hand=False)), ("23:59:54", "no", "manual", live_record(hand=False)))
+        self.assertEqual(self.run_import(), {"정답 없음": 1, "수어 아님": 1, "키포인트 부족": 2})
+        self.assertFalse(self.out.exists())
+
+    def test_never_imported_twice_even_as_another_word_or_signer(self):
+        self.write(("23:59:55", "no", "auto", live_record()))
+        self.run_import()
+        self.write(("23:59:55", "yes", "auto", live_record()))
+        self.assertEqual(self.run_import("REAL20"), {"이미 옮김": 1})
+        self.assertEqual(len(self.files()), 1)
+
+    def test_dry_run_writes_nothing(self):
+        self.write(("23:59:55", "no", "auto", live_record()))
+        self.assertEqual(self.run_import(dry_run=True), {"no": 1})
+        self.assertFalse(self.out.exists())
+
+    def test_nia_signer_numbers_are_refused(self):
+        self.write(("23:59:55", "no", "auto", live_record()))
+        with self.assertRaises(SystemExit):
+            il.live_main([str(self.session), "--signer", "18"])
 
 
 class OwnReferenceTests(unittest.TestCase):
