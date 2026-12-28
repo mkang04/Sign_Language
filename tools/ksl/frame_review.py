@@ -112,7 +112,7 @@ def _line(img, pts, pairs, color, scale, ox=0.0, oy=0.0, thick=2):
             cv2.circle(img, p, thick + 1, color, -1, cv2.LINE_AA)
 
 
-def hand_zoom(points, color, size, label):
+def hand_zoom(points, color, size, label, original=None):
     """One hand enlarged to fill its box (the box follows the hand), 'no hand' if it was not found."""
     w, h = size
     tile = np.full((h, w, 3), 26, np.uint8)
@@ -122,6 +122,7 @@ def hand_zoom(points, color, size, label):
         scale = min((w - 40) / max(max(xs) - min(xs), 1), (h - 60) / max(max(ys) - min(ys), 1))
         ox = w / 2 - (min(xs) + max(xs)) / 2 * scale
         oy = (h + 20) / 2 - (min(ys) + max(ys)) / 2 * scale
+        _line(tile, original, HAND, (0, 225, 255), scale, ox, oy, 5)
         _line(tile, points, HAND, color, scale, ox, oy, 2)
     else:
         cv2.putText(tile, "no hand", (16, h // 2), cv2.FONT_HERSHEY_SIMPLEX, 0.8, (90, 90, 230), 2, cv2.LINE_AA)
@@ -129,7 +130,7 @@ def hand_zoom(points, color, size, label):
     return tile
 
 
-def compose(img, frame, index, show_video=False):
+def compose(img, frame, index, show_video=False, original=None):
     """Own recording frame + its keypoints (720 high), hands enlarged on the right.
     show_video=False: the points on a dark background (default view); True: on the camera picture (T key)."""
     scale = VIEW_H / img.shape[0]
@@ -142,10 +143,14 @@ def compose(img, frame, index, show_video=False):
         face = (frame.get("pose") or [])[:11]                     # nose, eyes, ears, mouth: where the head is
         _line(view, face, (), (200, 200, 200), scale)
         for hand, color in COLORS.items():
+            if original is not None:
+                _line(view, original.get(hand), HAND, (0, 225, 255), scale, thick=5)
             _line(view, frame.get(hand), HAND, color, scale)
         half = (VIEW_H - 40) // 2
-        panel[0:half] = hand_zoom(frame.get("left_hand"), COLORS["left_hand"], (PANEL_W, half), "LEFT hand")
-        panel[half:2 * half] = hand_zoom(frame.get("right_hand"), COLORS["right_hand"], (PANEL_W, half), "RIGHT hand")
+        for j, (hand, color) in enumerate(COLORS.items()):
+            label = hand.split("_")[0].upper() + " hand"
+            raw = original.get(hand) if original is not None else None
+            panel[j*half:(j+1)*half] = hand_zoom(frame.get(hand), color, (PANEL_W, half), label, raw)
         text = f"frame {index}"
     else:
         text = f"frame {index} | no keypoints"
@@ -176,6 +181,7 @@ def decode(path, quality=88):
                 break
             i = len(frames)
             if kp is not None:                                     # own recording: points only + points on video
+                source_shape = img.shape
                 ok, jpg = cv2.imencode(".jpg", compose(img, kp.get(i), i, True), [cv2.IMWRITE_JPEG_QUALITY, quality])
                 videos_.append(jpg.tobytes())
                 img = compose(img, kp.get(i), i)
@@ -186,7 +192,74 @@ def decode(path, quality=88):
         cap.release()
     if not frames:
         raise OSError(f"프레임이 없습니다: {path}")
-    return {"fps": fps, "w": w, "h": h, "frames": frames, "video_frames": videos_ or None}
+    data = {"fps": fps, "w": w, "h": h, "frames": frames, "video_frames": videos_ or None}
+    if kp is not None:
+        data["source_shape"] = source_shape
+        data["own"] = [kp.get(i, {"frame": i}) for i in range(len(frames))]
+    return data
+
+
+REFERENCES = ROOT / "tools/ksl/references"
+
+
+def own_json_files():
+    signers = state["signers"]
+    return {p.relative_to(REFERENCES).as_posix(): p for p in sorted(REFERENCES.glob("kr_*/OWN_*.json"))
+            if p.resolve().is_relative_to(REFERENCES.resolve())
+            and (not signers or any(f"_{s}_" in p.stem for s in signers))}
+
+
+def decode_json(path):
+    record = json.loads(path.read_text(encoding="utf-8-sig"))
+    w, h, fps = record["width"], record["height"], float(record["fps"])
+    frames = sorted(record["frames"], key=lambda f: f["frame"])
+    if not frames or min(w, h, fps) <= 0 or max(w, h) > 8192 or w > 5*h:
+        raise ValueError("Invalid OWN metadata")
+    canvas = np.empty((h, w, 3), np.uint8)
+    images = []
+    for frame in frames:
+        image = compose(canvas, frame, frame["frame"])
+        images.append(cv2.imencode(".jpg", image)[1].tobytes())
+    return {"fps": fps, "w": w, "h": h, "frames": images, "video_frames": None, "own": frames}
+
+
+def smooth_hands(frames, fps, mode):
+    result = [dict(frame) for frame in frames]
+    for hand in COLORS:
+        previous = {}
+        for i, frame in enumerate(frames):
+            if i and frame["frame"] != frames[i-1]["frame"] + 1:
+                previous.clear()
+            points = frame.get(hand) or []
+            result[i][hand] = points.copy()
+            for j, point in enumerate(points):
+                if point is None:
+                    previous.pop(j, None)
+                    continue
+                xy = np.array(point[:2])
+                if mode == "mean":
+                    if not 0 < i < len(frames)-1:
+                        continue
+                    neighbors = []
+                    for offset in (-1, 1):
+                        other = frames[i+offset]
+                        adj = other.get(hand) or []
+                        if other["frame"] == frame["frame"] + offset and j < len(adj) and adj[j] is not None:
+                            neighbors.append(np.array(adj[j][:2]))
+                    if len(neighbors) != 2:
+                        continue
+                    filtered = .6 * xy + .2 * (neighbors[0] + neighbors[1])
+                else:
+                    # One Euro, velocity in pixels per second.
+                    raw, last, velocity = previous.get(j, (xy, xy, np.zeros(2)))
+                    velocity += ((xy - raw) * fps - velocity) / (1 + fps / math.tau)
+                    cutoff = 1 + .02 * np.linalg.norm(velocity)
+                    filtered = last + (xy - last) / (1 + fps / (math.tau * cutoff))
+                    previous[j] = xy, filtered, velocity
+                result[i][hand][j] = filtered.tolist() + point[2:]
+            if mode == "euro":
+                previous = {j: value for j, value in previous.items() if j < len(points)}
+    return result
 
 
 def video_data(video):
@@ -194,10 +267,13 @@ def video_data(video):
         if video in cache:
             cache.move_to_end(video)
             return cache[video]
-    path = resolve(state["root"], video)
-    if path is None:
-        raise FileNotFoundError(video)
-    data = decode(path)
+    if video.endswith(".json"):
+        data = decode_json(own_json_files()[video])
+    else:
+        path = resolve(state["root"], video)
+        if path is None:
+            raise FileNotFoundError(video)
+        data = decode(path)
     with lock:
         cache[video] = data
         while len(cache) > CACHE_VIDEOS:
@@ -270,12 +346,12 @@ def review_sources(video):
     return []
 
 
-def numbered_frame(video, index, jpeg, fps):
+def numbered_frame(video, index, jpeg, fps, frame=None):
     img = cv2.imdecode(np.frombuffer(jpeg, np.uint8), cv2.IMREAD_COLOR)
     path = resolve(state["root"], video)
-    own = keypoints_for(path)
+    own = {index: frame} if frame is not None else (video_data(video)["own"] if video.endswith(".json") else keypoints_for(path))
     if own is not None:
-        frame = own.get(index, {})
+        frame = own[index] if isinstance(own, list) else own.get(index, {})
         half = (VIEW_H - 40) // 2
         for j, hand in enumerate(COLORS):
             points = frame.get(hand)
@@ -568,12 +644,18 @@ class Handler(BaseHTTPRequestHandler):
             if url.path == "/":
                 return self.send(200, PAGE.encode(), "text/html; charset=utf-8")
             if url.path == "/api/videos":
+                files = videos(state["root"], state["signers"])
+                if not files and (references := own_json_files()):
+                    return self.js({"root": str(REFERENCES), "run": state["run"], "videos": list(references), "own": True})
                 return self.js({"root": str(state["root"]), "run": state["run"],
-                                "videos": videos(state["root"], state["signers"]),
+                                "videos": files,
                                 "bad": {r["video"]: r["note"] for r in read_bad()},
                                 "range": {r["video"]: r["note"] for r in read_range()}})
             if url.path == "/api/info":
                 d = video_data(q["v"])
+                if q["v"].endswith(".json"):
+                    return self.js({"n": len(d["frames"]), "fps": d["fps"], "w": d["w"], "h": d["h"],
+                                    "marks": [], "has_video": False, "frame_ids": [f["frame"] for f in d["own"]]})
                 marks = [r for r in read_marks() if r["video"] == q["v"]]
                 bad = next((r for r in read_bad() if r["video"] == q["v"]), None)
                 return self.js({"n": len(d["frames"]), "fps": d["fps"], "w": d["w"], "h": d["h"], "marks": marks,
@@ -586,7 +668,20 @@ class Handler(BaseHTTPRequestHandler):
                 i = int(q["i"])
                 frames = d["video_frames"] if q.get("bg") == "1" and d["video_frames"] else d["frames"]
                 if 0 <= i < len(frames):
-                    body = numbered_frame(q["v"], i, frames[i], d["fps"]) if q.get("k") == "1" else frames[i]
+                    body = frames[i]
+                    frame = None
+                    mode = q.get("filter")
+                    if mode in ("mean", "euro") and "own" in d:
+                        with lock:
+                            if mode not in d:
+                                d[mode] = smooth_hands(d["own"], d["fps"], mode)
+                        frame = d[mode][i]
+                        canvas = np.empty(d.get("source_shape", (d["h"], d["w"], 3)), np.uint8)
+                        raw = d["own"][i] if q.get("overlay") == "1" else None
+                        image = compose(canvas, frame, frame["frame"], original=raw)
+                        body = cv2.imencode(".jpg", image)[1].tobytes()
+                    if q.get("k") == "1":
+                        body = numbered_frame(q["v"], i, body, d["fps"], frame)
                     return self.send(200, body, "image/jpeg", cache_ok=True)
         except (KeyError, ValueError, FileNotFoundError):
             pass
@@ -659,6 +754,12 @@ button:hover{background:#3a3550}#slider{flex:1;min-width:200px}
   <button onclick="toggleRange()">E 구간 재지정 필요 / 해제</button>
   <span id="evalctl" style="display:none"><button onclick="setEval('start')">[ 여기서 시작</button><button onclick="setEval('end')">] 여기서 끝</button><button onclick="resetEval()">구간 원래대로</button></span>
   <button id="kbtn" onclick="toggleNumbers()">K 번호 표시</button>
+  <span id="filters" hidden>
+    <button onclick="selectFilter('')" data-filter="">원본</button>
+    <button onclick="selectFilter('mean')" data-filter="mean">가중평균</button>
+    <button onclick="selectFilter('euro')" data-filter="euro">One Euro</button>
+    <button onclick="compareOriginal()" id="overlay">P 원본 겹치기</button>
+  </span>
   <button id="vbtn" onclick="toggleVideo()" style="display:none">T 영상 보기</button>
  </div>
  <div id="marks"></div>
@@ -669,6 +770,23 @@ let run='',showNumbers=false,showVideo=false,hasVideo=false,list=[],cur=null,n=0
 const $=id=>document.getElementById(id);
 async function init(){
   const r=await (await fetch('/api/videos')).json();list=r.videos;badMap=r.bad||{};rangeMap=r.range||{};run=r.run;
+  ownMode=Boolean(r.own);
+  if(ownMode){
+    $('title').textContent='JSON을 고르세요';
+    const bar=$('note').parentElement;
+    for(const control of bar.children)if(!['kbtn','filters'].includes(control.id))control.hidden=true;
+    document.querySelector('.help').textContent='← → 프레임 이동 · Shift 10프레임 · Space 재생 · Home/End · ↑ ↓ 파일 이동 · K 번호 표시';
+    for(const v of list){
+      const link=document.createElement('a');
+      link.dataset.v=v;
+      link.textContent=v.replace(/\.json$/,'');
+      link.onclick=()=>open_(v);
+      $('side').append(link);
+    }
+    if(list.length)open_(list[0]);
+    else $('err').textContent='OWN JSON 파일이 없습니다.';
+    return;
+  }
   let html='',dir=null;
   for(const v of list){const d=v.includes('/')?v.slice(0,v.lastIndexOf('/')):'비교 영상';
     if(d!==dir){html+=`<div class="dir">${d}</div>`;dir=d}
@@ -686,17 +804,45 @@ async function open_(v){
   const res=await fetch('/api/info?v='+encodeURIComponent(v));const d=await res.json();
   if(d.error||!res.ok){$('err').textContent=d.error||'열 수 없음';return}
   if(cur!==v)return;
+  frameIds=d.frame_ids;
   n=d.n;fps=d.fps;marks=d.marks;curBad=d.bad;curKp=d.keypoint||'';curRange=d.range;ev=d.eval;showBad();showRange();$('slider').max=n-1;$('title').textContent=`${v}  (${d.w}×${d.h}, ${fps.toFixed(1)} fps, ${n}프레임)`;
-  hasVideo=d.has_video;loadImgs();showMode();$('evalctl').style.display=ev?'':'none';
+  hasVideo=d.has_video;activeFilter='';overlay=false;$('filters').hidden=!(ownMode||hasVideo);
+  loadImgs();showMode();$('evalctl').style.display=ev?'':'none';
   seek(0);showMarks();
 }
-function loadImgs(){const bg=hasVideo&&showVideo?1:0;   // preload the frames of the current view
-  imgs=[];for(let i=0;i<n;i++){const im=new Image();im.src=`/frame?v=${encodeURIComponent(cur)}&i=${i}&bg=${bg}&k=${showNumbers?1:0}&run=${run}`;imgs.push(im)}}
-function showMode(){const b=$('vbtn');b.style.display=hasVideo?'':'none';
+let activeFilter='',overlay=false;
+function selectFilter(mode){
+  if(!n||$('filters').hidden)return;
+  pause();
+  showVideo=false;
+  activeFilter=mode;
+  if(!mode)overlay=false;
+  loadImgs();showMode();seek(fi);
+}
+function compareOriginal(){
+  if(!activeFilter)return;
+  overlay=!overlay;
+  loadImgs();showMode();seek(fi);
+}
+function loadImgs(){const bg=hasVideo&&showVideo&&!activeFilter?1:0;   // preload the frames of the current view
+  imgs=[];for(let i=0;i<n;i++){const im=new Image();im.src=`/frame?v=${encodeURIComponent(cur)}&i=${i}&bg=${bg}&k=${showNumbers?1:0}&run=${run}&filter=${activeFilter}&overlay=${+overlay}`;imgs.push(im)}}
+function showMode(){const b=$('vbtn');b.style.display=hasVideo&&!activeFilter?'':'none';
+  for(const button of $('filters').querySelectorAll('button')){
+    const selected=button.id==='overlay'?overlay:button.dataset.filter===activeFilter;
+    button.setAttribute('aria-pressed',selected);
+    button.style.outline=selected?'2px solid #5bc8ff':'';
+  }
+  $('overlay').disabled=!activeFilter;
+  $('overlay').textContent=overlay?'P 원본 숨기기 (노란색)':'P 원본 겹치기';
+  $('overlay').style.color=overlay?'#ffe100':'';
   b.textContent=showVideo?'T 영상 숨기기 (키포인트만)':'T 영상 보기 (키포인트 아래)'}
 function toggleNumbers(){showNumbers=!showNumbers;$('kbtn').textContent=showNumbers?'K 번호 숨기기':'K 번호 표시';if(cur&&n){loadImgs();seek(fi)}}
-function toggleVideo(){if(!hasVideo)return;showVideo=!showVideo;loadImgs();showMode();seek(fi)}
+function toggleVideo(){if(!hasVideo||activeFilter)return;showVideo=!showVideo;loadImgs();showMode();seek(fi)}
 function seek(i){if(!cur)return;fi=Math.max(0,Math.min(n-1,i));$('img').src=imgs[fi].src;$('slider').value=fi;
+  if(ownMode){
+    $('pos').textContent=`키포인트 프레임 ${frameIds[fi]} · ${fi+1} / ${n} · ${((frameIds[fi]-frameIds[0])/fps).toFixed(2)}s`;
+    return;
+  }
   const m=marks.find(r=>+r.frame===fi);
   $('pos').innerHTML=`영상 프레임 <b>${fi}</b> / ${n-1} · ${(fi/fps).toFixed(2)}s`+(ev?` · 키포인트 프레임 <b>${ev.kp_frames[fi]}</b>`:'')+(m?` <span class="mk">● 표시됨</span>`:'');
   showEval();
@@ -740,6 +886,7 @@ function setEval(which){if(cur&&ev)postEval({[which]:ev.kp_frames[fi]})}
 function resetEval(){if(cur&&ev&&confirm(`이 영상의 evaluation_ranges.json 줄을 지우고 ${ev.own?'자동으로 찾은':'라벨'} 구간으로 되돌릴까요?`))postEval({reset:true})}
 function nav(d){const i=list.indexOf(cur)+d;if(i>=0&&i<list.length)open_(list[i])}
 document.addEventListener('keydown',e=>{
+  if(ownMode && ['KeyM','KeyR','KeyE','BracketLeft','BracketRight'].includes(e.code))return;
   if(e.target.tagName==='INPUT'&&e.target.type!=='range')return;const k=e.code;
   if(k==='Space'){e.preventDefault();toggle()}
   else if(['ArrowRight','ArrowLeft','KeyD','KeyA'].includes(k)&&!e.ctrlKey&&!e.metaKey&&!e.altKey){e.preventDefault();step((k==='ArrowRight'||k==='KeyD'?1:-1)*(e.shiftKey?10:1))}
@@ -749,8 +896,11 @@ document.addEventListener('keydown',e=>{
   else if(k==='KeyR'){e.preventDefault();toggleBad()}
   else if(k==='KeyE'){e.preventDefault();toggleRange()}
   else if(e.key==='['){e.preventDefault();setEval('start')}else if(e.key===']'){e.preventDefault();setEval('end')}
+  else if(k==='KeyP'&&!e.ctrlKey&&!e.metaKey&&!e.altKey){e.preventDefault();if(!e.repeat)compareOriginal()}
   else if(k==='KeyK'){e.preventDefault();if(!e.repeat)toggleNumbers()}
   else if(k==='KeyT'){e.preventDefault();toggleVideo()}});
+let ownMode=false;
+let frameIds=[];
 init();
 </script></body></html>"""
 
@@ -768,7 +918,7 @@ def main():
     if a.signer:
         from tools.ksl.add_reference import signer_id
         state["signers"] = [signer_id(s) for s in a.signer]
-    if not root.is_dir():
+    if not root.is_dir() and not own_json_files():
         raise SystemExit(f"폴더가 없습니다: {root} (먼저 tools/ksl/render_face_review.py 실행)")
     state["root"] = root.resolve()
     os.chdir(ROOT)

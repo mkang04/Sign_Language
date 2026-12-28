@@ -381,15 +381,16 @@ def segment(record):
 
 
 # ---------------------------------------------------------------- recognizer
-def _part_templates(word):
+def _part_templates(word, part=None):
     """References of a PART_WORDS word: its labelled morpheme cut out of each phrase recording."""
-    phrase, index, pad = PART_WORDS[word]
+    phrase, index, pad = part or PART_WORDS[word]
     paths = sorted((REF_ROOT / f"kr_{phrase}").glob("*.json"))
     if not paths:
         raise ValueError(f"Reference missing for {word}: kr_{phrase}; run tools/ksl/prepare_reference.py")
     out = []
     for path in paths:
-        if (phrase, path.stem) in EXCLUDED_REFERENCES:
+        # The two rejected SEN0337 takes have faults only in the name segment.
+        if (phrase, path.stem) in EXCLUDED_REFERENCES and (phrase, index) != ("what_name", 1):
             continue
         record = ew.read_record(path)
         bounds = ew.annotated_morpheme_range(record, index, pad)

@@ -36,18 +36,19 @@ class BaselineTests(unittest.TestCase):
         clip = record(line((0, 0), (.5, .2), 20))
         seq = cnn.rd.sequence(clip)
         templates = [dict(word=w, name=f'NIA_SL_{w}_REAL01_F', range=[0, 19], seq=seq)
-                     for w in cnn.rd.WORDS]
-        templates += [dict(word=w, name=f'OWN_{w}_1_F', range=[0, 19], seq=seq)
-                      for w in cnn.rd.WORDS if w != 'no']
+                     for w in cnn.WORDS]
+        templates += [dict(word=w, name=f'OWN_{w}_REAL19_F', range=[0, 19], seq=seq)
+                      for w in cnn.WORDS if w != 'no']
         with tempfile.TemporaryDirectory() as directory:
-            with patch.object(cnn.rd, 'load_templates', return_value=templates):
+            with patch.object(cnn.rd, 'load_templates', return_value=templates), \
+                    patch.object(cnn.rd, '_part_templates', return_value=[]):
                 report = cnn.train(directory, epochs=1)
             self.assertEqual(report['evaluated_count'], 4)
             skipped = next(f for f in report['folds'] if f['status'] == 'not_evaluable')
             self.assertEqual(skipped['missing_training_labels'], ['no'])
             recognizer = cnn.Recognizer(Path(directory) / 'model.pt')
             result = recognizer.predict_keypoints(clip, trimmed=True)
-            self.assertIn(result['label'], cnn.rd.WORDS)
+            self.assertIn(result['label'], cnn.WORDS)
             self.assertAlmostEqual(sum(result['probs'].values()), 1, places=6)
             with patch.object(cnn.rd, 'segment', return_value=(0, 19)) as segment:
                 recognizer.predict_keypoints(clip)
