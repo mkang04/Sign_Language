@@ -5,7 +5,7 @@ ASL clip_review.py처럼 서버가 영상을 프레임별 JPEG로 풀어서 보�
 
 사용법 (어디서 실행해도 됨; 경로는 프로젝트 루트 기준):
     .venv\\Scripts\\python.exe tools\\ksl\\frame_review.py                      # http://127.0.0.1:8767 열림
-    .venv\\Scripts\\python.exe tools\\ksl\\frame_review.py --root output/check/face_anchor_review
+    .venv\\Scripts\\python.exe tools\\ksl\\frame_review.py --root <영상 폴더>            # 다른 폴더의 영상
     .venv\\Scripts\\python.exe tools\\ksl\\frame_review.py --own                  # 직접 찍은 영상 (data/example)
     .venv\\Scripts\\python.exe tools\\ksl\\frame_review.py --own --signer 19 21    # 그 수어자 영상만
     .venv\\Scripts\\python.exe tools\\ksl\\frame_review.py --port 8800 --no-browser
