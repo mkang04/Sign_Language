@@ -368,7 +368,7 @@ class OwnReferenceTests(unittest.TestCase):
         self.assertEqual(A.reference_name("no", "no_normal_20261223_142534"), "OWN_no_142534_F")      # as before
         self.assertEqual(A.reference_name("no", "no_normal_20261223_142534", "REAL19"),
                          "OWN_no_20261223_142534_REAL19_F")
-        self.assertEqual(A.reference_name("no", "no_normal_REAL19_20261223_142534"),                 # from ksl_capture --signer
+        self.assertEqual(A.reference_name("no", "no_normal_REAL19_20261223_142534"),                 # from live_demo --signer
                          "OWN_no_20261223_142534_REAL19_F")
         name = A.reference_name("no", "no_normal_REAL19_20261223_142534")
         self.assertEqual(name.split("_")[-2], "REAL19")                     # evaluate_recognizer

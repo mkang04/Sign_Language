@@ -1,15 +1,19 @@
-"""live_demo.Segmenter 단위 테스트 (합성 키포인트, 카메라 없이).
+"""live_demo 단위 테스트: Segmenter, 창, 모델 선택, 인식 / 촬영 화면 전환 (합성 키포인트, 카메라 없이).
 
 Run: .venv/Scripts/python.exe -m unittest tools/asl/test_live_demo.py
 """
+import contextlib
+import io
 import os
 import sys
 import tempfile
+import time
 import unittest
 from types import SimpleNamespace
 from unittest.mock import patch
 
 sys.path[:0] = [os.path.dirname(os.path.abspath(__file__)), os.path.dirname(os.path.dirname(os.path.abspath(__file__)))]
+import keypoints  # noqa: E402
 import live_demo as L  # noqa: E402
 
 FPS = 10
@@ -192,6 +196,237 @@ class KslModelTests(unittest.TestCase):
         for name in ("ksl_broken", "ksl_missing"):
             with self.assertRaises(RuntimeError):
                 models.load(name)
+
+
+class FakeCap:
+    """A camera that gives 640 x 480 until another size is asked for."""
+
+    def __init__(self, *_):
+        self.size, self.asked = [640, 480], []
+
+    def isOpened(self):
+        return True
+
+    def get(self, prop):
+        return self.size[0 if prop == L.cv2.CAP_PROP_FRAME_WIDTH else 1]
+
+    def set(self, prop, v):
+        self.asked.append(v)
+        self.size[0 if prop == L.cv2.CAP_PROP_FRAME_WIDTH else 1] = v
+
+    def read(self):
+        time.sleep(.005)
+        return True, L.np.zeros((self.size[1], self.size[0], 3), L.np.uint8)
+
+    def release(self):
+        pass
+
+
+class CameraTests(unittest.TestCase):
+    def camera(self, size=None):
+        with patch.object(L.cv2, "VideoCapture", FakeCap):
+            cam = L.Camera(0, size=size)
+        self.addCleanup(cam.close)
+        return cam
+
+    def test_size_follows_the_screen_and_no_old_picture_is_left(self):
+        cam = self.camera()
+        self.assertEqual(cam.read(-1)[0].shape, (480, 640, 3))
+        self.assertEqual(cam.cap.asked, [])                          # 인식: the camera's own size, like the app
+        for size, shape in (((1280, 720), (720, 1280, 3)), (None, (480, 640, 3)), ((1280, 720), (720, 1280, 3))):
+            cam.request(size)
+            self.assertEqual(cam.read(-1)[0].shape, shape)
+        self.assertGreater(len(cam.times), 0)
+
+    def test_starting_on_the_capture_screen(self):
+        cam = self.camera((1280, 720))
+        self.assertEqual(cam.read(-1)[0].shape, (720, 1280, 3))
+        cam.request(None)
+        self.assertEqual(cam.read(-1)[0].shape, (480, 640, 3))
+
+
+class ProgramTests(unittest.TestCase):
+    """live() from start to end with scripted keys and clicks: no camera, no window, no real models."""
+
+    def play(self, script, mode="recognize", broken_model=False):
+        """script: one entry per window update: a key code / character, ("click", action, value), a function(st), or
+        None. Returns what happened."""
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        old = os.getcwd()
+        self.addCleanup(os.chdir, old)
+        os.chdir(tmp.name)
+        self.tmp = tmp.name
+        seen = SimpleNamespace(modes=[], shapes=[], saved=[], predicted=[], scales=[], st=None, reviews=0)
+        steps, mouse = iter([None, *script, None, "q"]), []
+        hand = frame(350.0)
+
+        class FakeExtractor:
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *_):
+                pass
+
+            def process(self, img):
+                return hand
+
+            def close(self):
+                pass
+
+        class FakeModels:
+            def __init__(self):
+                self.paths, self.threshold, self.loaded = {"ksl_02_a": "x"}, {"ksl": 2.5, "asl": .5, "ksl_02_a": .5}, {}
+
+            def rescan(self):
+                return list(self.paths)
+
+            def load(self, name):
+                if broken_model:
+                    raise OSError("no model files")
+
+            def set_threshold(self, name, v):
+                self.threshold[name] = v
+
+            def predict(self, name, kp):
+                seen.predicted.append((name, len(kp["frames"]), kp["width"], kp["height"]))
+                return {"id": None, "label": "no", "asl": "NO", "confidence": .9, "recognized": True,
+                        "probs": {"no": .9}, "model": name}
+
+        real_compose = L.compose
+
+        def compose(size, layout, img, text, st, *rest):
+            seen.st = st
+            seen.modes.append(st["mode"])
+            seen.shapes.append(img.shape[:2])
+            seen.reviews += bool(st["mode"] == "capture" and st["review"])
+            return real_compose(size, layout, img, text, st, *rest)
+
+        def key(_):
+            time.sleep(.012)                                         # let the camera thread run
+            step = next(steps)
+            if isinstance(step, tuple):
+                _, action, value = step
+                x0, y0, x1, y1 = next(h for h in seen.st["hits"] if h[4] == action and value in (h[5], ...))[:4]
+                s, (ox, oy) = seen.st["scale"], seen.st["origin"]
+                mouse[0](L.cv2.EVENT_LBUTTONDOWN, round(ox + (seen.st["view_w"] + (x0 + x1) / 2) * s),
+                         round(oy + (y0 + y1) / 2 * s), 0, None)
+                return -1
+            if callable(step):
+                step(seen.st)
+                return -1
+            return -1 if step is None else ord(step) if isinstance(step, str) else step
+
+        caps = []
+
+        def open_cap(src, *_):
+            if isinstance(src, str):                                 # a reviewed take: the real file
+                return real_capture(src)
+            caps.append(FakeCap())
+            return caps[-1]
+
+        real_capture = L.cv2.VideoCapture
+        cams = [{"index": i, "name": f"cam{i}", "ok": True, "live": True} for i in (0, 1)]
+        nothing = lambda *a, **k: None  # noqa: E731
+        with patch.object(keypoints, "Extractor", FakeExtractor), patch.object(L, "ROOT", tmp.name), \
+                patch.object(L, "Models", FakeModels), patch.object(L, "compose", compose), \
+                patch.object(L, "has_guide", lambda w: False), patch.object(L, "client_size", lambda w: (1000, 640)), \
+                patch.object(L, "fit_window", lambda *a, scale=None: seen.scales.append(scale) or True), patch.object(L, "dpi_aware", nothing), \
+                patch.object(L, "load_cam_settings", dict), patch.object(L, "save_cam_settings", seen.saved.append), \
+                patch.object(L.cv2, "VideoCapture", open_cap), patch.object(L.cv2, "namedWindow", nothing), \
+                patch.object(L.cv2, "imshow", nothing), patch.object(L.cv2, "waitKeyEx", key), \
+                patch.object(L.cv2, "waitKey", nothing), patch.object(L.cv2, "destroyAllWindows", nothing), \
+                patch.object(L.cv2, "setMouseCallback", lambda w, f: mouse.append(f)), \
+                patch.object(L.cv2, "getWindowProperty", lambda *a: 1), \
+                contextlib.redirect_stdout(io.StringIO()) as printed:
+            L.live(0, cams, None, "ksl_02_a", mode, {"words": ["no"], "signer": "REAL19", "name": None, "signers": {}})
+        seen.caps, seen.printed = caps, printed.getvalue()
+        return seen
+
+    def takes(self):
+        return [os.path.join(d, f) for d, _, files in os.walk(os.path.join(self.tmp, "data")) for f in files if f.endswith(".mp4")]
+
+    def test_tab_and_click_switch_the_screens(self):
+        seen = self.play([None, L.KEY_TAB, None, ("click", "mode", "recognize"), None, ("click", "mode", "capture"), None])
+        order = [m for i, m in enumerate(seen.modes) if i == 0 or m != seen.modes[i - 1]]
+        self.assertEqual(order, ["recognize", "capture", "recognize", "capture"])
+        self.assertEqual(seen.shapes[0], (480, 640))
+        self.assertEqual(seen.shapes[-1], (720, 1280))
+        self.assertEqual(len(seen.caps), 1)                          # the camera stays open
+        first, _, back, _ = seen.scales                              # 인식 comes back as large as it was left
+        self.assertIsNone(first)
+        self.assertAlmostEqual(back, min(1000 / (640 + L.PANEL_W), 640 / L.MIN_H))
+
+    def test_a_take_is_recorded_and_keeps_the_screen(self):
+        seen = self.play([L.KEY_TAB, None, None, " ", None, L.KEY_TAB, "c", "m", ("click", "mode", "recognize"), None, None, " "])
+        self.assertEqual(set(seen.modes[-6:]), {"capture"})          # Tab, camera and 좌우 보정 did nothing meanwhile
+        self.assertEqual((len(seen.caps), seen.saved), (1, []))
+        take, = self.takes()
+        self.assertRegex(os.path.basename(take), r"^no_normal_REAL19_\d{8}_\d{6}\.mp4$")
+        video = L.cv2.VideoCapture(take)
+        self.assertEqual(video.read()[1].shape, (720, 1280, 3))
+        video.release()
+
+    def test_closing_the_window_while_recording_keeps_the_take(self):
+        self.play([None, None, " ", None, None, None], mode="capture")
+        self.assertEqual(len(self.takes()), 1)
+        with open(os.path.join(self.tmp, "data", "example", "capture_log.csv"), encoding="utf-8-sig") as f:
+            self.assertEqual(len(f.readlines()), 2)
+
+    def test_the_same_key_means_the_right_thing_on_each_screen(self):
+        got = {}
+        seen = self.play([" ", None, None, None, None, None, None, " ", "2", lambda st: got.update(truth=st["truth"]),
+                          L.KEY_TAB, "2", lambda st: got.update(ci=st["ci"], truth_after=st["truth"])])
+        self.assertEqual(got, {"truth": "no", "ci": 1, "truth_after": "no"})      # 2 = answer "no" / class 2
+        self.assertEqual([(p[0], *p[2:]) for p in seen.predicted], [("ksl_02_a", 640, 480)])
+        self.assertEqual(self.takes(), [])                           # Space there was a manual recording, not a take
+
+    def test_manual_recording_keeps_the_screen(self):
+        seen = self.play([" ", None, L.KEY_TAB, None, None, None, None, " "])
+        self.assertEqual(set(seen.modes), {"recognize"})
+        self.assertEqual(len(seen.predicted), 1)
+
+    def test_esc_closes_a_review_first_and_tab_leaves_it(self):
+        seen = self.play([None, None, " ", None, None, None, " ", ("click", "play", ...), None, None, 27, None,
+                          ("click", "play", ...), None, L.KEY_TAB, None], mode="capture")
+        self.assertGreater(seen.reviews, 2)
+        self.assertIsNone(seen.st["review"])
+        self.assertEqual(seen.modes[-1], "recognize")                # Esc did not quit the program
+
+    def test_a_take_can_be_deleted_with_two_clicks(self):
+        self.play([None, None, " ", None, None, None, " ", ("click", "delete", ...), None, ("click", "delete", ...)], mode="capture")
+        self.assertEqual(self.takes(), [])
+
+    def test_shared_camera_settings(self):
+        seen = self.play([L.KEY_TAB, "m", "c", None, None, L.KEY_TAB, None])
+        self.assertEqual(seen.saved, [{"cam0": {"unmirror": True}}])
+        self.assertEqual((len(seen.caps), seen.st["cam_src"], seen.st["unmirror"]), (2, 1, False))   # per camera
+        self.assertEqual(seen.caps[1].asked, [1280, 720, 640, 480])  # opened for 촬영, then back to its own size
+
+    def test_recording_still_works_when_no_model_can_be_opened(self):
+        seen = self.play([None, None, L.KEY_TAB, None, " ", None, None, " "], mode="capture", broken_model=True)
+        self.assertEqual((set(seen.modes), seen.st["mode_failed"]), ({"capture"}, "recognize"))
+        self.assertEqual(len(self.takes()), 1)
+
+
+class OptionTests(unittest.TestCase):
+    def test_start_screen(self):
+        for args in ([], ["--asl"], ["--ksl-model", "3"], ["--cam", "1"]):
+            self.assertEqual(L.start_mode(args), "recognize")
+        for args in (["--capture"], ["--signer", "19"], ["--name", "a"], ["--words", "you"]):
+            self.assertEqual(L.start_mode(args), "capture")
+
+    def test_capture_options(self):
+        saved = []
+        with patch.object(L, "load_signers", lambda: {"REAL19": "a"}), patch.object(L, "save_signers", saved.append), \
+                contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(L.capture_options([]), {"words": None, "signer": None, "name": None, "signers": {"REAL19": "a"}})
+            got = L.capture_options(["--words", "you", "thanks", "--cam", "1", "--name", "b"])
+            self.assertEqual((got["words"], got["signer"]), (["you", "thanks"], "REAL20"))
+            self.assertEqual(saved, [{"REAL19": "a", "REAL20": "b"}])
+            for wrong in (["--signer"], ["--name", "--cam", "1"], ["--words"]):
+                with self.assertRaises(SystemExit):
+                    L.capture_options(wrong)
 
 
 if __name__ == "__main__":

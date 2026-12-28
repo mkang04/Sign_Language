@@ -19,7 +19,7 @@ kept, with pose / hands rounded, so a reference is small.
 
 Signer: a reference is named OWN_<word>_<HHMMSS>_F (each file counted as its own "signer", as before), or, with a
 signer ID, OWN_<word>_<YYYYmmdd>_<HHMMSS>_REAL19_F. The ID comes from --signer (19 or REAL19) or from the clip name
-(ksl_capture.py --signer writes it there). The NIA data has REAL01-18, so 19 onwards are our own signers: then the
+(live_demo.py --signer writes it there). The NIA data has REAL01-18, so 19 onwards are our own signers: then the
 leave-one-signer-out checks (cnn_baseline, evaluate_recognizer) hold out all of that
 person's clips together.
 
@@ -113,7 +113,7 @@ def add(word, paths, out_root=None, signer=None):
 
 LIVE_ROOT = rd.ROOT / "output" / "live"
 WORDS = rd.WORDS + tuple(rd.PART_WORDS)
-FIRST_OWN_SIGNER = 19             # REAL01-18 = NIA 수어자 (ksl_capture.py와 같음)
+FIRST_OWN_SIGNER = 19             # REAL01-18 = NIA 수어자 (live_demo.py와 같음)
 MIN_FRAMES = 4                    # 어깨와 손이 함께 보이는 프레임이 이보다 적으면 쓰지 않는다
 
 

@@ -32,7 +32,7 @@ sweep_short / sweep_far도 안내용(blocking=False): 흐린 영상에서는 제
 구간 중앙값으로 범위를 만들고 기존 높이 차이 검사를 대체한다. 턱/어깨 누락 시 기존 높이 검사 유지.
 나머지가 하나라도 있으면 passed=False. 손 방향·이동 경로 길이는 같은 이유로 쓰지 않는다.
 
-임계값은 임시값: 2026-12-10, output/example_evaluate의 한 사람 예제 123개(ksl_capture.py 촬영)로 정했다.
+임계값은 임시값: 2026-12-10, output/example_evaluate의 한 사람 예제 123개(live_demo.py 촬영 화면)로 정했다.
 정답(normal) 영상 19개는 이 검사로 떨어지지 않고, 높이·크기 오류 영상은 대부분 해당 항목이 잡힌다.
 
     from sign_feedback import check
