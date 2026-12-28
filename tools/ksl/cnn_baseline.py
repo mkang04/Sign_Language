@@ -13,7 +13,7 @@ import torch
 from sklearn.metrics import classification_report, confusion_matrix
 
 from tools.ksl import recognize_dtw as rd
-from tools.nets import CNNNet
+from tools.nets import CNNGRUNet, CNNNet, GRUNet
 
 
 DIMS = {"pos": 2, "tip": 2, "shape": 10, "dir": 2, "thumb": 2}
@@ -51,9 +51,19 @@ def signer(name):
     raise ValueError(f"Unknown signer: {name}")
 
 
-def fit(x, y, epochs, seed):
+def build_model(arch, f_in, n_cls, channels):
+    if arch == "cnn_gru":
+        return CNNGRUNet(f_in, n_cls, hidden=channels)
+    if arch == "gru":
+        return GRUNet(f_in, n_cls, hidden=channels)
+    if arch == "cnn":
+        return CNNNet(f_in, n_cls, ch=channels)
+    raise ValueError(f"Unknown architecture: {arch}")
+
+
+def fit(x, y, epochs, seed, arch="cnn"):
     torch.manual_seed(seed)
-    net = CNNNet(x.shape[-1], len(WORDS), ch=CHANNELS)
+    net = build_model(arch, x.shape[-1], len(WORDS), CHANNELS)
     optimizer = torch.optim.AdamW(net.parameters(), lr=1e-3, weight_decay=1e-3)
     counts = np.bincount(y, minlength=len(WORDS))
     if np.any(counts == 0):
@@ -70,7 +80,7 @@ def fit(x, y, epochs, seed):
     return net.eval()
 
 
-def train(out, epochs=100, seed=0, nia_only=False):
+def train(out, epochs=100, seed=0, nia_only=False, arch="cnn"):
     if epochs < 1:
         raise ValueError("epochs must be positive")
     out = Path(out)
@@ -95,22 +105,24 @@ def train(out, epochs=100, seed=0, nia_only=False):
             folds.append(fold)
             print(f"{group}: skipped, missing training labels {fold['missing_training_labels']}", flush=True)
             continue
-        net = fit(x[training], y[training], epochs, seed)
+        net = fit(x[training], y[training], epochs, seed, arch)
         with torch.no_grad():
-            pred = net(torch.from_numpy(x[held])).argmax(1).numpy()
+            probs = net(torch.from_numpy(x[held])).softmax(1).numpy()
+            pred = probs.argmax(1)
         fold.update(status="evaluated", accuracy=float((pred == y[held]).mean()))
         folds.append(fold)
         truth.extend(y[held].tolist())
         predicted.extend(pred.tolist())
-        for index, p in zip(np.flatnonzero(held), pred):
+        for index, p, scores in zip(np.flatnonzero(held), pred, probs):
             rows.append({"name": templates[index]["name"], "group": group,
-                         "target": WORDS[y[index]], "prediction": WORDS[p]})
+                         "target": WORDS[y[index]], "prediction": WORDS[p],
+                         "probs": dict(zip(WORDS, scores.tolist()))})
         print(f"{group}: accuracy={fold['accuracy']:.3f}", flush=True)
     if not truth:
         raise ValueError("No evaluable signer folds")
     labels = list(range(len(WORDS)))
     report = {
-        "nia_only": nia_only, "labels": list(WORDS), "epochs": epochs, "seed": seed,
+        "arch": arch, "nia_only": nia_only, "labels": list(WORDS), "epochs": epochs, "seed": seed,
         "feature_version": "dtw_features_v1", "channels": CHANNELS,
         "evaluation": "leave-one-group-out; fixed epochs, no model selection or independent test",
         "limitations": ["OWN recordings without signer IDs excluded",
@@ -126,8 +138,8 @@ def train(out, epochs=100, seed=0, nia_only=False):
             target_names=list(WORDS), output_dict=True, zero_division=0),
         "confusion_matrix": confusion_matrix(truth, predicted, labels=labels).tolist(),
     }
-    net = fit(x[eligible], y[eligible], epochs, seed)
-    torch.save({"state_dict": net.state_dict(), "labels": list(WORDS),
+    net = fit(x[eligible], y[eligible], epochs, seed, arch)
+    torch.save({"arch": arch, "state_dict": net.state_dict(), "labels": list(WORDS),
                 "feature_version": "dtw_features_v1", "length": rd.L,
                 "f_in": x.shape[-1], "channels": CHANNELS}, out / "model.pt")
     (out / "metrics.json").write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
@@ -143,7 +155,7 @@ class Recognizer:
         if ck["feature_version"] != "dtw_features_v1" or ck["length"] != rd.L:
             raise ValueError("Incompatible feature preprocessing")
         self.labels = ck["labels"]
-        self.net = CNNNet(ck["f_in"], len(self.labels), ch=ck["channels"])
+        self.net = build_model(ck.get("arch", "cnn"), ck["f_in"], len(self.labels), ck["channels"])
         self.net.load_state_dict(ck["state_dict"])
         self.net.eval()
 
@@ -167,6 +179,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
     training = commands.add_parser("train")
+    training.add_argument("--arch", choices=("cnn", "gru", "cnn_gru"), default="cnn")
     training.add_argument("--output", type=Path, default=DEFAULT_OUT)
     training.add_argument("--nia-only", action="store_true", help="Use only NIA for hello and what")
     training.add_argument("--epochs", type=int, default=100)
@@ -178,7 +191,7 @@ def main():
     args = parser.parse_args()
     torch.set_num_threads(1)
     if args.command == "train":
-        train(args.output, args.epochs, args.seed, args.nia_only)
+        train(args.output, args.epochs, args.seed, args.nia_only, args.arch)
     else:
         print(json.dumps(Recognizer(args.model).predict_keypoints(
             rd.ew.read_record(args.record), args.trimmed), ensure_ascii=False, indent=2))

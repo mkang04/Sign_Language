@@ -39,28 +39,35 @@ class BaselineTests(unittest.TestCase):
                      for w in cnn.WORDS]
         templates += [dict(word=w, name=f'OWN_{w}_REAL19_F', range=[0, 19], seq=seq)
                       for w in cnn.WORDS if w != 'no']
-        with tempfile.TemporaryDirectory() as directory:
-            with patch.object(cnn.rd, 'load_templates', return_value=templates), \
-                    patch.object(cnn.rd, '_part_templates', return_value=[]):
-                report = cnn.train(directory, epochs=1)
-            self.assertEqual(report['evaluated_count'], 4)
-            skipped = next(f for f in report['folds'] if f['status'] == 'not_evaluable')
-            self.assertEqual(skipped['missing_training_labels'], ['no'])
-            recognizer = cnn.Recognizer(Path(directory) / 'model.pt')
-            result = recognizer.predict_keypoints(clip, trimmed=True)
-            self.assertIn(result['label'], cnn.WORDS)
-            self.assertAlmostEqual(sum(result['probs'].values()), 1, places=6)
-            with patch.object(cnn.rd, 'segment', return_value=(0, 19)) as segment:
-                recognizer.predict_keypoints(clip)
-                segment.assert_called_once_with(clip)
-            self.assertIsNone(recognizer.predict_keypoints({'frames': []})['label'])
-            for frame in clip['frames']:
-                frame['left_hand'] = frame['right_hand'] = None
-                frame['pose'][15] = frame['pose'][16] = None
-            self.assertEqual(recognizer.predict_keypoints(clip, trimmed=True)['reason'],
-                             'no_valid_hand_features')
-            with self.assertRaises(ValueError):
-                cnn.train(directory, epochs=1)
+        for arch in ("cnn", "gru", "cnn_gru"):
+            with self.subTest(arch=arch), tempfile.TemporaryDirectory() as directory:
+                self.check_training(directory, templates, clip, arch)
+
+    def check_training(self, directory, templates, clip, arch):
+        with patch.object(cnn.rd, 'load_templates', return_value=templates), \
+                patch.object(cnn.rd, '_part_templates', return_value=[]):
+            report = cnn.train(directory, epochs=1, arch=arch)
+        self.assertEqual(report['evaluated_count'], 4)
+        skipped = next(f for f in report['folds'] if f['status'] == 'not_evaluable')
+        self.assertEqual(skipped['missing_training_labels'], ['no'])
+        recognizer = cnn.Recognizer(Path(directory) / 'model.pt')
+        expected = {"cnn": "CNNNet", "gru": "GRUNet", "cnn_gru": "CNNGRUNet"}
+        self.assertEqual(type(recognizer.net).__name__, expected[arch])
+        result = recognizer.predict_keypoints(clip, trimmed=True)
+        self.assertIn(result['label'], cnn.WORDS)
+        self.assertAlmostEqual(sum(result['probs'].values()), 1, places=6)
+        with patch.object(cnn.rd, 'segment', return_value=(0, 19)) as segment:
+            recognizer.predict_keypoints(clip)
+            segment.assert_called_once_with(clip)
+        self.assertIsNone(recognizer.predict_keypoints({'frames': []})['label'])
+        clip = record(line((0, 0), (.5, .2), 20))
+        for frame in clip['frames']:
+            frame['left_hand'] = frame['right_hand'] = None
+            frame['pose'][15] = frame['pose'][16] = None
+        self.assertEqual(recognizer.predict_keypoints(clip, trimmed=True)['reason'],
+                         'no_valid_hand_features')
+        with self.assertRaises(ValueError):
+            cnn.train(directory, epochs=1)
 
 
 if __name__ == '__main__':
