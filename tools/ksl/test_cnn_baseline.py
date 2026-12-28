@@ -113,7 +113,9 @@ class BaselineTests(unittest.TestCase):
                 path = Path(directory) / 'model.pt'
                 torch.save({'state_dict': net.state_dict(), 'labels': list(cnn.WORDS), 'arch': arch,
                             'feature_version': 'dtw_features_v1', 'length': 32, 'f_in': 46, 'channels': cnn.CHANNELS}, path)
-                self.assertIsInstance(cnn.Recognizer(path).net, network)
+                loaded = cnn.Recognizer(path).net
+                x = torch.rand(2, 32, 46)
+                torch.testing.assert_close(loaded(x), net.eval()(x))
 
     def test_none_class_is_scored_apart_from_the_words(self):
         torch.set_num_threads(1)
