@@ -13,7 +13,7 @@ import numpy as np
 
 ROOT=Path(__file__).resolve().parents[2]
 sys.path.insert(0,str(ROOT))
-from tools.ksl import recognize_dtw as rd, render_face_review as rv
+from tools.ksl import recognize_dtw as rd, frame_review as rv
 from tools.experiments.augment_keypoints import load_reference
 from tools.experiments.augmentation_review import load_case
 from tools.experiments.run_augmentation_experiments import assess,NAMES

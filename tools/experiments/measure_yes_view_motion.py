@@ -10,7 +10,7 @@ ROOT=Path(__file__).resolve().parents[2]
 sys.path.insert(0,str(ROOT))
 from tools.experiments.augment_keypoints import load_reference
 from tools.experiments.measure_reference_motion import array,stats
-from tools.ksl import render_face_review as rv
+from tools.ksl import frame_review as rv
 
 
 def main():

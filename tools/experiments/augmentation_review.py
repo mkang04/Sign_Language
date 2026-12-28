@@ -8,7 +8,7 @@ import cv2
 import numpy as np
 from PIL import Image
 
-from tools.ksl import render_face_review as rv, sign_feedback as fb
+from tools.ksl import frame_review as rv, sign_feedback as fb
 from tools.experiments.augment_keypoints import load_reference
 from tools.experiments.run_augmentation_experiments import transform, ROOT
 
