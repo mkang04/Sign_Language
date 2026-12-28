@@ -79,6 +79,7 @@ sys.path[:0] = [os.path.join(ROOT, "tools"), os.path.join(ROOT, "tools", "asl")]
 from live_demo import (C, CARD_PAD, FS, GAP, PAD, S, Text, bgr, draw_camera_card,  # noqa: E402
                        no_picture_warning, pill)
 from ksl import evaluate_wrist as evaluation  # noqa: E402
+from demo_window import AspectLock, dpi_aware, fit_to_window, fit_window  # noqa: E402
 from cameras import (camera_key, default_camera, find_cameras, load_cam_settings,  # noqa: E402
                      print_cameras, save_cam_settings)
 
@@ -719,103 +720,6 @@ def draw_panel(h, text, st):
 
     t.text(x0, max(y, h - PAD - cap_h), "f 반전  m 좌우 보정  c 카메라  p 수어자  Esc 리뷰 닫기  q 끝", "caption", "muted")
     return t.bgr()
-
-
-def dpi_aware():
-    """Use real screen pixels on Windows (no blurry 125%/150% scaling); call before the window is made."""
-    try:
-        import ctypes
-        try:
-            ctypes.windll.shcore.SetProcessDpiAwareness(2)
-        except Exception:
-            ctypes.windll.user32.SetProcessDPIAware()
-    except Exception:
-        pass
-
-
-class AspectLock:
-    """Keep the window's own frame at the picture's aspect ratio while the user drags its edges (Windows only).
-    WINDOW_KEEPRATIO alone only letterboxes the picture inside a freely sized window. This hooks the Win32
-    WM_SIZING message and corrects the rectangle being dragged, so there are no empty bars. Does nothing elsewhere."""
-    WM_SIZING = 0x0214
-    LEFT, RIGHT, TOP, TOPLEFT, TOPRIGHT, BOTTOM, BOTTOMLEFT, BOTTOMRIGHT = range(1, 9)
-
-    def __init__(self, win):
-        self.ratio, self.proc, self.old = None, None, None      # ratio = width / height of the picture
-        try:
-            import ctypes
-            from ctypes import wintypes
-            u = ctypes.windll.user32
-        except (ImportError, AttributeError, OSError):
-            return
-        hwnd = u.FindWindowW(None, win)
-        if not hwnd:
-            return
-        LRESULT = ctypes.c_ssize_t
-        WNDPROC = ctypes.WINFUNCTYPE(LRESULT, wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM)
-        u.SetWindowLongPtrW.restype = ctypes.c_void_p
-        u.SetWindowLongPtrW.argtypes = (wintypes.HWND, ctypes.c_int, ctypes.c_void_p)
-        u.CallWindowProcW.restype = LRESULT
-        u.CallWindowProcW.argtypes = (ctypes.c_void_p, wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM)
-
-        def proc(h, msg, wp, lp):
-            if msg == self.WM_SIZING and self.ratio:
-                self._fix(u, h, wp, ctypes.cast(lp, ctypes.POINTER(wintypes.RECT)).contents)
-                return 1
-            return u.CallWindowProcW(self.old, h, msg, wp, lp)
-
-        self.proc = WNDPROC(proc)                               # kept on self so it is not garbage collected
-        self.old = u.SetWindowLongPtrW(hwnd, -4, ctypes.cast(self.proc, ctypes.c_void_p))   # GWLP_WNDPROC
-
-    def _fix(self, u, hwnd, edge, r):
-        """Adjust the dragged window rect r so its client area (the picture) keeps self.ratio."""
-        from ctypes import byref, wintypes
-        win, client = wintypes.RECT(), wintypes.RECT()
-        u.GetWindowRect(hwnd, byref(win))
-        u.GetClientRect(hwnd, byref(client))
-        fw = (win.right - win.left) - client.right               # frame (borders, title bar) around the picture
-        fh = (win.bottom - win.top) - client.bottom
-        cw, ch = max(1, r.right - r.left - fw), max(1, r.bottom - r.top - fh)
-        if edge in (self.TOP, self.BOTTOM):                      # height dragged: width follows
-            r.right = r.left + fw + round(ch * self.ratio)
-            return
-        ch = round(cw / self.ratio)                              # width or a corner dragged: height follows
-        if edge in (self.TOPLEFT, self.TOPRIGHT):
-            r.top = r.bottom - fh - ch
-        else:
-            r.bottom = r.top + fh + ch
-
-
-def fit_to_window(win, frame):
-    """Scale the composite to the window's inner size ourselves, smoothly (INTER_AREA when shrinking).
-    Left to OpenCV/Windows, a shrunken window drops pixel rows and columns, which breaks thin text strokes.
-    Returns (picture to show, x scale, y scale); mouse positions on the picture / scale = composite position."""
-    try:
-        _, _, w, h = cv2.getWindowImageRect(win)
-    except cv2.error:
-        return frame, 1.0, 1.0
-    fh, fw = frame.shape[:2]
-    if w <= 0 or h <= 0 or (w, h) == (fw, fh):
-        return frame, 1.0, 1.0
-    shown = cv2.resize(frame, (w, h), interpolation=cv2.INTER_AREA if w < fw else cv2.INTER_LINEAR)
-    return shown, w / fw, h / fh
-
-
-def fit_window(win, w, h):
-    """Shrink the window (same picture, scaled) so a w x h image fits the screen above the taskbar."""
-    try:
-        import ctypes
-        from ctypes import wintypes
-        u = ctypes.windll.user32
-        r = wintypes.RECT()
-        u.SystemParametersInfoW(0x30, 0, ctypes.byref(r), 0)       # SPI_GETWORKAREA
-        border = u.GetSystemMetrics(32) + u.GetSystemMetrics(92)    # SM_CXFRAME + SM_CXPADDEDBORDER
-        fw, fh = 2 * border, u.GetSystemMetrics(4) + 2 * border     # + SM_CYCAPTION
-        s = min(1.0, (r.right - r.left - fw) / w, (r.bottom - r.top - fh) / h)
-        cv2.resizeWindow(win, int(w * s), int(h * s))
-        cv2.moveWindow(win, r.left, r.top)
-    except Exception:
-        cv2.resizeWindow(win, w, h)
 
 
 def main(args):
