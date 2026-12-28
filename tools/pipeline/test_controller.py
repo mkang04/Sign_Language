@@ -279,6 +279,60 @@ class PipelineTests(unittest.TestCase):
         self.assertEqual(self.pipeline.process_keypoints(KP, now=6)["event"], "matched")
         self.ksl.predict_keypoints.assert_not_called()
 
+    def use_learned(self, words=('hello', 'no', 'what', 'name', 'yes')):
+        learned = Mock(words=words)
+        self.pipeline.ksl_model = 'ksl_03_test'
+        self.pipeline._models['ksl_learned'] = learned
+        return learned
+
+    def test_learned_model_names_the_word_and_dtw_checks_the_form(self):
+        from tools.ksl import sign_feedback
+        self.pipeline.form_check = True
+        learned = self.use_learned()
+        low = {'passed': False, 'issues': [{'code': 'too_low', 'hand': 'right', 'value': .4, 'blocking': True}]}
+        answers = [{'label': 'hello', 'recognized': True, 'confidence': .9, 'reason': None},
+                   {'label': 'hello', 'recognized': False, 'confidence': .4, 'reason': 'low_confidence'},
+                   {'label': 'none', 'recognized': False, 'confidence': .9, 'reason': 'background_closer'}]
+        self.to_ksl()
+        self.pipeline._seg.push.return_value = {'frames': [KP] * 4, 'fps': 10., 'seconds': .3}
+        learned.predict_keypoints.side_effect = answers
+        with patch.object(sign_feedback, 'check', return_value=low) as check:
+            right, unsure, not_sign = [self.pipeline.process_keypoints(KP, now=t) for t in (5, 6, 7)]
+        self.assertIs(check.call_args.args[0], self.ksl)                  # the DTW answers, not the trained model
+        self.ksl.predict_keypoints.assert_not_called()
+        self.assertEqual((right['event'], right['prediction']['confidence']), ('form_mismatch', .9))
+        self.assertEqual((unsure['event'], unsure['feedback']), ('unrecognized', low))      # still says what to fix
+        self.assertEqual((not_sign['event'], not_sign['feedback']), ('unrecognized', None))
+        self.assertIn('준비', not_sign['message'])
+
+    def test_words_the_model_did_not_learn_stay_with_dtw(self):
+        learned = self.use_learned()
+        self.to_ksl('you')
+        self.assertEqual(self.recognize('you', now=5)['event'], 'matched')
+        self.ksl.predict_keypoints.assert_called_once()
+        learned.predict_keypoints.assert_not_called()
+        with self.assertRaises(ValueError):
+            SignPipeline(ksl_model='ksl_99_missing')
+
+    def test_learned_answers_become_word_unsure_or_not_a_sign(self):
+        model = c.LearnedKSL.__new__(c.LearnedKSL)
+        model.none, model.threshold, model.dtw, model.net = 'none', .5, Mock(), Mock()
+        model.dtw.left_only.return_value = False
+        def answer(label, score):
+            model.net.predict_keypoints.return_value = {'label': label, 'probs': {label: score}}
+            r = model.predict_keypoints({'frames': []}, trimmed=True)
+            return r['recognized'], r['reason']
+        self.assertEqual(answer('no', .5), (True, None))
+        self.assertEqual(answer('no', .49), (False, 'low_confidence'))
+        self.assertEqual(answer('none', .8), (False, 'background_closer'))
+        self.assertEqual(answer('none', .4), (False, 'low_confidence'))
+        model.dtw.mirror_record.assert_not_called()
+        model.dtw.left_only.return_value = True                            # a left-handed sign is mirrored first
+        self.assertTrue(model.predict_keypoints({'frames': []}, trimmed=True)['mirrored'])
+        self.assertIs(model.net.predict_keypoints.call_args.args[0], model.dtw.mirror_record.return_value)
+        model.dtw.sequence.side_effect = ValueError('no shoulders in the clip')
+        self.assertFalse(model.predict_keypoints({'frames': []}, trimmed=True)['recognized'])
+
     def test_close_releases_extractor_once_and_forbids_reuse(self):
         extractor = self.pipeline._extractor = Mock()
         self.pipeline.close()

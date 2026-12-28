@@ -1,4 +1,4 @@
-"""KSL DTW-feature CNN baseline; does not change the app or reference bank.
+"""KSL DTW-feature CNN baseline. Training does not change the app (it uses engine.KSL_MODEL) or the reference bank.
 
 python -m tools.ksl.cnn_baseline train --none --vel --name five_none    # five words + "not a sign"
 python -m tools.ksl.cnn_baseline train --name five                      # five words only

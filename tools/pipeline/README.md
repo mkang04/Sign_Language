@@ -1,6 +1,6 @@
 # GUI 연결용 공통 파이프라인
 
-카메라나 화면을 직접 열지 않습니다. 기존 ASL 학습 모델과 KSL DTW 인식기를 호출하며 다음 흐름을 관리합니다.
+카메라나 화면을 직접 열지 않습니다. ASL 학습 모델과 KSL 인식기(DTW, 선택하면 학습 모델)를 호출하며 다음 흐름을 관리합니다.
 
 **ASL → 한국수어 안내 → 3초 준비 → KSL → 같은 단어인지 확인**
 
@@ -46,7 +46,7 @@ result = pipeline.process_frame(corrected_bgr)
 | `remaining_seconds` | 준비 단계의 남은 초 |
 | `message` | 기본 한국어 안내 문구 |
 
-ASL의 `prediction.confidence`는 모델 확률이고, KSL의 `prediction.ratio`는 거리 비율입니다. 서로 같은 점수가 아닙니다. `recognized=False`인 후보 단어는 정답처럼 표시하지 마세요. 성공은 단어 인식 일치이며 자세의 언어적 정확성 보장이 아닙니다.
+`prediction.confidence`는 학습 모델(ASL, `ksl_model`)의 점수이고, `prediction.ratio`는 KSL DTW의 거리 비율입니다. 서로 같은 점수가 아닙니다. `recognized=False`인 후보 단어는 정답처럼 표시하지 마세요. 성공은 단어 인식 일치이며 자세의 언어적 정확성 보장이 아닙니다.
 
 주요 이벤트는 `guide_requested`, `prepare_started`, `ksl_started`, `unrecognized`, `mismatched`, `form_mismatch`, `matched`, `reset`, `closed`입니다. **매 프레임 state가 guide라는 이유로 영상을 다시 시작하지 말고**, `guide_requested` 이벤트에서 한 번만 시작하세요.
 
@@ -81,6 +81,23 @@ pipeline.close()
 `guide_finished()`와 `skip_guide()`는 `guide` 상태에서만 호출합니다. 이후 3초간 입력 동작을 버리고 새 구간으로 KSL 인식을 시작합니다. 기본 준비 시간은 `SignPipeline(prepare_seconds=3.0)`으로 조절할 수 있습니다.
 
 영상 경로의 존재 여부만 모듈에서 확인합니다. 실제 디코딩·재생 완료는 GUI의 책임입니다. 경로는 있으나 재생에 실패하면 오류를 표시하고 `guide_finished()`를 호출하지 마세요. 영상 미등록을 자동 건너뛰지 않습니다. 현재는 스켈레톤 재생을 추가하지 않아도 전체 연결을 시험할 수 있습니다.
+
+## KSL 단어 인식에 학습 모델 쓰기 (선택)
+
+`SignPipeline(ksl_model="ksl_03_cnn_five_none")`처럼 `models/` 안의 폴더 이름을 주면 KSL 단어를 그 모델이 인식합니다. 자세 비교(`form_check`)는 그대로 DTW 정답으로 합니다. 앱(`tools/app/engine.py`의 `KSL_MODEL`)은 3번 모델을 쓰고, 값을 주지 않으면 전처럼 DTW만 씁니다.
+
+| 목표 단어 | 단어 인식 | 자세 비교 |
+|---|---|---|
+| 모델이 배운 단어 (3번: 안녕하세요, 아니, 무엇, 맞다, 이름) | 학습 모델 | DTW |
+| 배우지 않은 단어 (당신, 이름 무엇) | DTW | DTW |
+
+| 모델의 답 | `reason` | 처리 |
+|---|---|---|
+| 단어, 점수 0.5 이상 | `None` | 목표 단어와 비교 |
+| 점수 0.5 미만 | `low_confidence` | 인식 불가. `feedback`에 고칠 점이 남음 |
+| "수어 아님", 점수 0.5 이상 | `background_closer` | 준비·마무리 동작으로 안내 |
+
+왼손만 쓴 동작은 DTW와 같이 좌우를 뒤집어 인식합니다. 아래의 "안녕하세요 필수 훑기 조건"은 DTW 인식의 조건이라 학습 모델이 인식할 때는 적용되지 않습니다.
 
 ## 자세 확인과 반복 연습 (선택)
 

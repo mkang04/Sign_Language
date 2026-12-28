@@ -35,6 +35,7 @@ HAND_PAIRS = ((0, 1), (1, 2), (2, 3), (3, 4), (0, 5), (5, 6), (6, 7), (7, 8), (5
               (9, 13), (13, 14), (14, 15), (15, 16), (13, 17), (0, 17), (17, 18), (18, 19), (19, 20))
 HAND_COLORS = {"right_hand": (94, 63, 244), "left_hand": (136, 148, 13)}    # BGR: coral (right), teal (left)
 SEG_RESET_EVENTS = ("reset", "guide_requested", "prepare_started")         # the pipeline starts a new Segmenter
+KSL_MODEL = "ksl_03_cnn_five_none"   # names the KSL word (models/<folder>); DTW checks the form and the words it did not learn
 LINE_RATIO = 0.8   # the yellow hand line: fixed 20 % above the bottom of the camera picture (pipeline + on screen)
 
 
@@ -75,12 +76,13 @@ class Engine(QThread):
 
     # ------------------------------------------------------------ worker thread
     def _load_pipeline(self):
-        """Build the pipeline and load both recognisers up front, so the first sign does not stall the camera.
+        """Build the pipeline and load the recognisers up front, so the first sign does not stall the camera.
         Runs once in a helper thread; the worker does not touch the pipeline until _pipe_done is set."""
         try:
             from tools.pipeline import SignPipeline
-            pipe = SignPipeline(line_ratio=LINE_RATIO, form_check=True, **({"guides_path": self.guides_path} if self.guides_path else {}))
-            for name in ("asl", "ksl"):
+            pipe = SignPipeline(line_ratio=LINE_RATIO, form_check=True, ksl_model=KSL_MODEL,
+                                **({"guides_path": self.guides_path} if self.guides_path else {}))
+            for name in ("asl", "ksl", "ksl_learned"):
                 pipe._model(name)      # no public preload yet; same loader the pipeline uses on first use
             try:                       # recognisers of the bonus phrase and of 이름: only those steps need them
                 pipe._model("ksl_bonus")

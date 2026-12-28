@@ -56,7 +56,7 @@ tools/
 │   ├── make_en_compare.py        🟡  ASL 5단어 골격 비교 영상 만들기 (preview/)
 │   └── test_live_demo.py             실시간 구간 자르기 단위 테스트
 │
-├── ksl/                              KSL(한국수어) 인식: DTW 비교 (학습 없음)
+├── ksl/                              KSL(한국수어) 인식: 학습 모델과 DTW 비교
 │   ├── recognize_dtw.py          🟢  KSL 인식기. 정답 템플릿과 DTW로 비교해 가장 가까운 단어
 │   ├── evaluate_wrist.py         🟢  KSL 키포인트 읽기, 정규화, 손목·손 모양 비교 공통 함수
 │   ├── sign_feedback.py          🟢  자세 피드백 (손이 보이는지, 높이, 동작 크기, 손 모양)
@@ -73,13 +73,14 @@ tools/
 │   │   └── kr_no/                    OWN_no_*.json 10개 (양손 버전 "아니")
 │   ├── prepare_reference.py      🔵  NIA OpenPose 정면 키포인트 → 정답 템플릿 (output/keypoints/)
 │   ├── add_reference.py          🔵  직접 촬영한 영상을 정답 템플릿으로 추가 (references/)
+│   ├── import_live.py            🔵  live_demo 기록 중 정답을 누른 것만 정답 템플릿으로 옮김 (references/)
 │   ├── extract_examples.py       🔵  촬영 예제 영상에서 키포인트만 추출 (output/example_evaluate/keypoint/)
 │   ├── check_background.py       🟡  준비·마무리 동작 거절 효과 검증
 │   ├── evaluate_recognizer.py    🟡  수어자 한 명씩 빼고 인식 정확도 측정 (recognize_dtw --check와 비슷한 역할)
 │   ├── review_ranges.py          🟡  수어자 5명의 동작 구간을 영상으로 확인
 │   ├── render_face_review.py     🟡  정답 25개의 얼굴 기준점을 영상으로 확인
 │   ├── keypoint_playground.py    🟡  카메라 없이 정답 키포인트를 변형하며 비교하는 화면
-│   ├── cnn_baseline.py           🧪  DTW 특징으로 학습한 KSL CNN → models/ksl_<번호>_<이름> (앱과 정답 템플릿은 바꾸지 않음)
+│   ├── cnn_baseline.py           🟢  DTW 특징으로 학습한 KSL CNN → models/ksl_<번호>_<이름>. 앱은 3번을 씀 (app/engine.py의 KSL_MODEL)
 │   └── test_*.py                     단위 테스트 (cnn_baseline, evaluate_wrist, hello_sweep, keypoint_playground,
 │                                     phrase_order, recognize_dtw, sign_feedback)
 │
@@ -143,6 +144,7 @@ sign_app.py
 | KSL 인식 점검 | `tools\ksl\recognize_dtw.py --check` |
 | KSL 예제 촬영 | `tools\ksl_capture.py` |
 | KSL 정답 추가 | `tools\ksl\add_reference.py` |
+| live_demo 기록을 KSL 정답으로 옮기기 | `tools\ksl\import_live.py <기록 폴더> --signer 19` |
 | 전체 테스트 | `python -m unittest` 뒤에 `tools.<폴더>.test_<이름>` 모듈 나열 (예: `tools.test_nets tools.ksl.test_recognize_dtw`) |
 
 모델 버전별 설명은 [models/MODELS.md](../models/MODELS.md), 파이프라인과 KSL 규칙은 [pipeline/README.md](pipeline/README.md)를 참고하세요.
