@@ -34,7 +34,7 @@ step as recognised (picked card -> word page, a KSL try -> correct, a bonus part
 The GUI owns the camera, the display and the video player; engine.py feeds the left/right corrected camera
 keypoints to the pipeline in one worker thread. Answer videos and Korean names: tools/pipeline/sign_guides.json;
 word descriptions: tools/app/word_info.json. Camera choice and the left/right fix (좌우 보정) are shared with
-live_demo.py / ksl_capture.py (data/camera_settings.json).
+live_demo.py (data/camera_settings.json).
 """
 import datetime
 import json

@@ -66,7 +66,7 @@ pip install -r requirements.txt
 # 학습 앱
 .venv\Scripts\python.exe tools\app\sign_app.py
 
-# 개발용 실시간 인식 데모 (ASL/KSL 전환, KSL 가중치 조절)
+# 개발용: 실시간 인식 데모 + KSL 예제 촬영 (Tab으로 화면 전환)
 .venv\Scripts\python.exe tools\asl\live_demo.py
 ```
 

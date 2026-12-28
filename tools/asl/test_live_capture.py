@@ -1,3 +1,7 @@
+"""The 촬영 (capture) screen of live_demo: reference guides, saved takes, signer numbers (no camera).
+
+Run: .venv/Scripts/python.exe -m unittest tools.asl.test_live_capture
+"""
 from collections import deque
 import json
 from pathlib import Path
@@ -8,8 +12,8 @@ from unittest.mock import Mock, patch
 
 import numpy as np
 
-from tools.ksl import ksl_capture as capture
-from tools.ksl.ksl_capture import Camera, ReferenceGuide, draw_view
+from tools.asl import live_demo as capture
+from tools.asl.live_demo import Camera, ReferenceGuide, draw_capture_view
 
 
 class ReferenceGuideTests(unittest.TestCase):
@@ -26,8 +30,8 @@ class ReferenceGuideTests(unittest.TestCase):
             if word == 'you':
                 pose[16][1] = 700
             frames.append(dict(frame=index, pose=pose, left_hand=None, right_hand=None))
-        with patch('tools.ksl.ksl_capture.evaluation.read_record', return_value=dict(fps=fps, frames=frames)), \
-                patch('tools.ksl.ksl_capture.evaluation.annotated_reference_range',
+        with patch('tools.asl.live_demo.evaluation.read_record', return_value=dict(fps=fps, frames=frames)), \
+                patch('tools.asl.live_demo.evaluation.annotated_reference_range',
                       side_effect=lambda record, use_overrides=True: (2, end if use_overrides else 8)):
             return ReferenceGuide(word)
 
@@ -39,8 +43,8 @@ class ReferenceGuideTests(unittest.TestCase):
             pose[15] = [20, 90]
             pose[16] = [80, 90 - max(0, index - 30) * 3]
             frames.append(dict(frame=index, pose=pose, left_hand=None, right_hand=None))
-        with patch('tools.ksl.ksl_capture.evaluation.read_record', return_value=dict(fps=30, frames=frames)), \
-                patch('tools.ksl.ksl_capture.evaluation.annotated_morpheme_range', return_value=(35, 48)) as cut:
+        with patch('tools.asl.live_demo.evaluation.read_record', return_value=dict(fps=30, frames=frames)), \
+                patch('tools.asl.live_demo.evaluation.annotated_morpheme_range', return_value=(35, 48)) as cut:
             guide = ReferenceGuide('name')
         cut.assert_called_once()
         self.assertEqual(cut.call_args.args[1:], (0, 3))                       # same cut as recognize_dtw.PART_WORDS
@@ -106,7 +110,7 @@ class ReferenceGuideTests(unittest.TestCase):
         image = np.full((240, 320, 3), 100, dtype=np.uint8)
         original = image.copy()
         kp = dict(pose=None, left_hand=None, right_hand=None)
-        result = draw_view(image, kp, False, False, 0, guide=guide)
+        result = draw_capture_view(image, kp, False, False, 0, guide=guide)
         self.assertTrue(np.array_equal(image, original))
         self.assertFalse(np.array_equal(result, image))
         overlay = original.copy()
@@ -140,10 +144,10 @@ class ReferenceGuideTests(unittest.TestCase):
                 return True, image
 
             camera.cap.read.side_effect = read_frame
-            with patch('tools.ksl.ksl_capture.time.time', side_effect=[0, 0.25, 0.5, 0.75, 1]):
+            with patch('tools.asl.live_demo.time.time', side_effect=[0, 0.25, 0.5, 0.75, 1]):
                 camera._run()
             self.assertEqual(camera.rec['guide']['attempt_range'], [3, 4])
-            with patch.object(capture, 'OUT', directory), patch.object(capture, 'LOG', str(Path(directory)/'log.csv')):
+            with patch.object(capture, 'TAKES', directory), patch.object(capture, 'TAKE_LOG', str(Path(directory)/'log.csv')):
                 capture.append_log(camera.rec, 'hello', 'normal')
             attempt = dict(video=str(video), frames=[dict(frame=i) for i in range(5)])
             self.assertEqual(capture.evaluation.captured_attempt_range(attempt, ref), (3, 4))
@@ -174,7 +178,7 @@ class TakeOrderTests(unittest.TestCase):
             d.mkdir(parents=True)
             for n in names:
                 (d / n).write_bytes(b"")
-            with patch.object(capture, "OUT", tmp):
+            with patch.object(capture, "TAKES", tmp):
                 got = [Path(p).name for p in capture.list_takes("no", "normal")]
         self.assertEqual(got, [names[1], names[0], names[2]])
         self.assertEqual(capture.take_time(names[1]), "20261223_142612")
@@ -203,7 +207,7 @@ class SignerTests(unittest.TestCase):
             video.write_bytes(b"v")
             video.with_suffix(".capture.json").write_text("{}", encoding="utf-8")
             log = Path(tmp) / "capture_log.csv"
-            with patch.object(capture, "OUT", tmp), patch.object(capture, "LOG", str(log)):
+            with patch.object(capture, "TAKES", tmp), patch.object(capture, "TAKE_LOG", str(log)):
                 capture.write_log([{"file": "no/normal/no_normal_20261223_142534.mp4", "word": "no", "class": "normal"}])
                 new = capture.retag_take(str(video), "REAL19", "홍길동")
                 self.assertEqual(Path(new).name, "no_normal_REAL19_20261223_142534.mp4")
@@ -229,7 +233,7 @@ class SignerTests(unittest.TestCase):
             video.parent.mkdir(parents=True)
             video.write_bytes(b"")
             rec = {"path": str(video), "frames": 20, "t0": 0.0, "t1": 2.0, "fps": 10, "w": 640, "h": 480}
-            with patch.object(capture, "OUT", tmp), patch.object(capture, "LOG", str(log)):
+            with patch.object(capture, "TAKES", tmp), patch.object(capture, "TAKE_LOG", str(log)):
                 capture.append_log(rec, "no", "normal", "REAL19", "홍길동")
                 rows = capture.read_log()
         self.assertEqual(rows["no/normal/a.mp4"]["signer"], "")                                 # old row kept

@@ -45,13 +45,14 @@ tools/
 │
 ├── asl/                              ASL(미국수어) 인식: 학습 모델
 │   ├── infer.py                  🟢  ASL 추론. 기본 모델 models/en_v3, 확신도 기준 0.4
-│   ├── live_demo.py              🟢  실시간 데모 (ASL·KSL, KSL 모델 선택). 앱이 수어 구간 자르기(Segmenter)를 여기서 가져다 씀
+│   ├── live_demo.py              🟢  실시간 인식(ASL·KSL, KSL 모델 선택)과 KSL 예제 촬영(data/example/에 저장)을 한 창에서, Tab으로 전환. 앱이 수어 구간 자르기(Segmenter)를 여기서 가져다 씀
 │   ├── make_en_overlay.py        🟢  영상 위에 키포인트 그리기 (live_demo가 사용)
 │   ├── extract_all.py            🔵  data/video의 ASL 영상에서 키포인트 일괄 추출
 │   ├── split_wlasl.py            🔵  WLASL 클립을 수어자 기준으로 다시 분할
 │   ├── train.py                  🔵  모델 학습과 평가 (en_v1 / --background: en_v2 / --background --vel: en_v3)
 │   ├── clip_review.py            🟡  브라우저에서 ASL 클립 검수: 1단계 WLASL 사용·보류·제외, 2단계 수어 구간 자르기와 수어하는 손 확인 (결과: data/wlasl_meta.csv, data/trim_meta.csv, output/hand_review.csv)
-│   └── test_live_demo.py             실시간 구간 자르기 단위 테스트
+│   ├── test_live_demo.py             구간 자르기, 화면 전환 단위 테스트
+│   └── test_live_capture.py          촬영 화면 단위 테스트 (안내 골격, 저장, 수어자 번호)
 │
 ├── ksl/                              KSL(한국수어) 인식: 학습 모델과 DTW 비교
 │   ├── recognize_dtw.py          🟢  KSL 인식기. 정답 템플릿과 DTW로 비교해 가장 가까운 단어
@@ -66,7 +67,6 @@ tools/
 │   ├── references/               🟢  직접 촬영한 정답 템플릿 (git에 포함)
 │   │   ├── kr_hello/                 OWN_hello_*.json 15개
 │   │   └── kr_no/                    OWN_no_*.json 10개 (양손 버전 "아니")
-│   ├── ksl_capture.py            🔵  웹캠으로 KSL 예제 촬영 (단어·종류별로 data/example/에 저장)
 │   ├── prepare_reference.py      🔵  NIA OpenPose 좌표 읽기·검출 누락 처리·정면 정답 JSON 변환 (output/keypoints/)
 │   ├── add_reference.py          🔵  직접 촬영한 영상을 정답 템플릿으로 추가 (references/)
 │   ├── evaluate_examples.py      🔵  촬영 예제 영상 추출 및 평가 (--extract-only로 추출만 실행)
@@ -77,7 +77,7 @@ tools/
 │   ├── keypoint_playground.py    🟡  카메라 없이 정답 키포인트를 변형하며 비교하는 화면
 │   ├── cnn_baseline.py           🟢  DTW 특징으로 학습한 KSL CNN → models/ksl_<번호>_<이름>. 앱은 3번을 씀 (app/engine.py의 KSL_MODEL)
 │   └── test_*.py                     단위 테스트 (cnn_baseline, evaluate_wrist, frame_review, hello_sweep, import_live,
-│                                     keypoint_playground, ksl_capture, openpose, phrase_order, recognize_dtw,
+│                                     keypoint_playground, openpose, phrase_order, recognize_dtw,
 │                                     render_face_review, sign_feedback)
 │   └── test_*.py                     단위 테스트 (cnn_baseline, evaluate_wrist, sign_rules, keypoint_playground,
 │                                     recognize_dtw, sign_feedback)
@@ -98,8 +98,8 @@ tools/
 │
 ├── keypoints.py                  🟢  MediaPipe Holistic 키포인트 추출 (팀 전체가 이 모듈로만 추출)
 ├── face_anchors.py               🟢  얼굴 기준점 (수어자 기준 왼쪽·오른쪽)
-├── cameras.py                    🟢  웹캠 찾기, 선택, 설정 저장 (앱, live_demo, ksl_capture 공용)
-├── demo_window.py                🟢  비율이 고정된 크기 조절 창 (live_demo, ksl_capture 공용)
+├── cameras.py                    🟢  웹캠 찾기, 선택, 설정 저장 (앱, live_demo 공용)
+├── demo_window.py                🟢  비율이 고정된 크기 조절 창 (live_demo가 사용)
 ├── preprocess.py                 🟢  키포인트 → 모델 입력 (32프레임 × 104값). --background로 거절 데이터 생성
 ├── nets.py                       🟢  ASL 모델 구조 (GRU, CNN, 속도 입력 VelNet)
 └── test_*.py                         단위 테스트 (face_anchors, nets, preprocess_background)
@@ -131,12 +131,12 @@ sign_app.py
 | 하려는 일 | 명령 |
 |---|---|
 | 앱 실행 | `tools\app\sign_app.py` |
-| 실시간 데모 | `tools\asl\live_demo.py` (`--asl`로 ASL 모드, `--ksl-model 번호`로 KSL 모델 지정(1 = DTW), `--list`로 카메라 목록) |
+| 실시간 데모 | `tools\asl\live_demo.py` (`--asl`로 ASL 모드, `--ksl-model 번호`로 KSL 모델 지정(1 = DTW), `--list`로 카메라 목록, Tab으로 촬영 화면) |
 | KSL 모델 학습 | `-m tools.ksl.cnn_baseline train --none --vel --name 이름` → `models/ksl_<다음 번호>_이름` |
 | ASL 모델 학습 | `tools\asl\train.py --background --vel` → `models/en_v3` |
 | ASL 자체 점검 | `tools\asl\infer.py --check` |
 | KSL 인식 점검 | `tools\ksl\evaluate_recognizer.py --all-examples` |
-| KSL 예제 촬영 | `tools\ksl\ksl_capture.py` |
+| KSL 예제 촬영 | `tools\asl\live_demo.py --capture` (`--signer 19 --name 이름`으로 수어자 지정, Tab으로 인식 화면) |
 | KSL 정답 추가 | `tools\ksl\add_reference.py` |
 | live_demo 기록을 KSL 정답으로 옮기기 | `tools\ksl\add_reference.py --live <기록 폴더> --signer 19` |
 | 전체 테스트 | `python -m unittest` 뒤에 `tools.<폴더>.test_<이름>` 모듈 나열 (예: `tools.test_nets tools.ksl.test_recognize_dtw`) |

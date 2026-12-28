@@ -1,4 +1,4 @@
-"""Shared webcam handling for the live tools (tools/ksl/ksl_capture.py, tools/asl/live_demo.py).
+"""Shared webcam handling for the live tools (tools/asl/live_demo.py, tools/app).
 
 find_cameras()      every camera that is connected: number, Windows name, size, live picture yes/no, usable yes/no
 default_camera()    the first one with a live picture (any USB / laptop webcam, Iriun, DroidCam, ...)
