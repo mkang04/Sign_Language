@@ -19,6 +19,7 @@ from tools.nets import CNNNet
 DIMS = {"pos": 2, "tip": 2, "shape": 10, "dir": 2, "thumb": 2}
 DEFAULT_OUT = rd.ROOT / "output/check/ksl_cnn_baseline"
 CHANNELS = 32
+WORDS = ('hello', 'no', 'what', 'name', 'yes')
 
 
 def features(seq):
@@ -52,12 +53,12 @@ def signer(name):
 
 def fit(x, y, epochs, seed):
     torch.manual_seed(seed)
-    net = CNNNet(x.shape[-1], len(rd.WORDS), ch=CHANNELS)
+    net = CNNNet(x.shape[-1], len(WORDS), ch=CHANNELS)
     optimizer = torch.optim.AdamW(net.parameters(), lr=1e-3, weight_decay=1e-3)
-    counts = np.bincount(y, minlength=len(rd.WORDS))
+    counts = np.bincount(y, minlength=len(WORDS))
     if np.any(counts == 0):
         raise ValueError("Training data must contain every class")
-    weight = torch.tensor(len(y) / (len(rd.WORDS) * counts), dtype=torch.float32)
+    weight = torch.tensor(len(y) / (len(WORDS) * counts), dtype=torch.float32)
     loss_fn = torch.nn.CrossEntropyLoss(weight=weight)
     x, y = torch.from_numpy(x), torch.from_numpy(y)
     net.train()
@@ -69,28 +70,32 @@ def fit(x, y, epochs, seed):
     return net.eval()
 
 
-def train(out, epochs=100, seed=0):
+def train(out, epochs=100, seed=0, nia_only=False):
     if epochs < 1:
         raise ValueError("epochs must be positive")
     out = Path(out)
     out.mkdir(parents=True, exist_ok=True)
     if any(out.iterdir()):
         raise ValueError(f"Output must be empty to preserve previous runs: {out}")
-    templates = rd.load_templates(rd.WORDS)
+    templates = [t for t in rd.load_templates(WORDS) if signer(t["name"]) != "OWN"]
+    templates.extend(rd._part_templates("what", ("what_name", 1, 0)))
+    eligible = np.array([not nia_only or t["word"] == "no" or not t["name"].startswith("OWN_")
+                         for t in templates])
     x = np.stack([features(t["seq"]) for t in templates])
-    y = np.array([rd.WORDS.index(t["word"]) for t in templates], dtype=np.int64)
+    y = np.array([WORDS.index(t["word"]) for t in templates], dtype=np.int64)
     groups = np.array([signer(t["name"]) for t in templates])
     rows, folds, truth, predicted = [], [], [], []
     for group in sorted(set(groups)):
         held = groups == group
-        missing = sorted(set(range(len(rd.WORDS))) - set(y[~held]))
-        fold = {"group": group, "train_count": int((~held).sum()), "eval_count": int(held.sum())}
+        training = eligible & ~held
+        missing = sorted(set(range(len(WORDS))) - set(y[training]))
+        fold = {"group": group, "train_count": int(training.sum()), "eval_count": int(held.sum())}
         if missing:
-            fold.update(status="not_evaluable", missing_training_labels=[rd.WORDS[i] for i in missing])
+            fold.update(status="not_evaluable", missing_training_labels=[WORDS[i] for i in missing])
             folds.append(fold)
             print(f"{group}: skipped, missing training labels {fold['missing_training_labels']}", flush=True)
             continue
-        net = fit(x[~held], y[~held], epochs, seed)
+        net = fit(x[training], y[training], epochs, seed)
         with torch.no_grad():
             pred = net(torch.from_numpy(x[held])).argmax(1).numpy()
         fold.update(status="evaluated", accuracy=float((pred == y[held]).mean()))
@@ -99,16 +104,16 @@ def train(out, epochs=100, seed=0):
         predicted.extend(pred.tolist())
         for index, p in zip(np.flatnonzero(held), pred):
             rows.append({"name": templates[index]["name"], "group": group,
-                         "target": rd.WORDS[y[index]], "prediction": rd.WORDS[p]})
+                         "target": WORDS[y[index]], "prediction": WORDS[p]})
         print(f"{group}: accuracy={fold['accuracy']:.3f}", flush=True)
     if not truth:
         raise ValueError("No evaluable signer folds")
-    labels = list(range(len(rd.WORDS)))
+    labels = list(range(len(WORDS)))
     report = {
-        "labels": list(rd.WORDS), "epochs": epochs, "seed": seed,
+        "nia_only": nia_only, "labels": list(WORDS), "epochs": epochs, "seed": seed,
         "feature_version": "dtw_features_v1", "channels": CHANNELS,
         "evaluation": "leave-one-group-out; fixed epochs, no model selection or independent test",
-        "limitations": ["OWN identity unknown; all own recordings grouped together",
+        "limitations": ["OWN recordings without signer IDs excluded",
                         "Skipped folds and zero-support classes are not evaluated",
                         "Closed-set five-word baseline; no none class or calibrated rejection",
                         "Reference clips only; no webcam or feedback integration"],
@@ -118,11 +123,11 @@ def train(out, epochs=100, seed=0):
         "evaluated_count": len(truth), "total_count": len(y),
         "accuracy_evaluated_only": float(np.mean(np.array(truth) == predicted)),
         "classification_report": classification_report(truth, predicted, labels=labels,
-            target_names=list(rd.WORDS), output_dict=True, zero_division=0),
+            target_names=list(WORDS), output_dict=True, zero_division=0),
         "confusion_matrix": confusion_matrix(truth, predicted, labels=labels).tolist(),
     }
-    net = fit(x, y, epochs, seed)
-    torch.save({"state_dict": net.state_dict(), "labels": list(rd.WORDS),
+    net = fit(x[eligible], y[eligible], epochs, seed)
+    torch.save({"state_dict": net.state_dict(), "labels": list(WORDS),
                 "feature_version": "dtw_features_v1", "length": rd.L,
                 "f_in": x.shape[-1], "channels": CHANNELS}, out / "model.pt")
     (out / "metrics.json").write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
@@ -163,6 +168,7 @@ def main():
     commands = parser.add_subparsers(dest="command", required=True)
     training = commands.add_parser("train")
     training.add_argument("--output", type=Path, default=DEFAULT_OUT)
+    training.add_argument("--nia-only", action="store_true", help="Use only NIA for hello and what")
     training.add_argument("--epochs", type=int, default=100)
     training.add_argument("--seed", type=int, default=0)
     inference = commands.add_parser("predict")
@@ -172,7 +178,7 @@ def main():
     args = parser.parse_args()
     torch.set_num_threads(1)
     if args.command == "train":
-        train(args.output, args.epochs, args.seed)
+        train(args.output, args.epochs, args.seed, args.nia_only)
     else:
         print(json.dumps(Recognizer(args.model).predict_keypoints(
             rd.ew.read_record(args.record), args.trimmed), ensure_ascii=False, indent=2))
