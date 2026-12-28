@@ -10,7 +10,7 @@
 
 입력:
     data/video/en_<word>/<video>.mp4           예: data/video/en_hello/081380748015633-HELLO.mp4
-    data/{train,val,test}.csv                  ASL Citizen 분할 (선택; summary.csv에 split/signer가 추가됨)
+    data/asl_citizen/{train,val,test}.csv      ASL Citizen 분할 (선택; summary.csv에 split/signer가 추가됨)
 
 사용법 (어디서 실행해도 됨; 경로는 프로젝트 루트 기준):
     .venv\\Scripts\\python.exe tools\\asl\\extract_all.py                     # data/video의 모든 영상
@@ -25,7 +25,7 @@
                                            각 점 = [x_px, y_px, z, visibility]; 감지되지 않은 부위는 null
     output/check/<word>_<video>.mp4         오버레이 영상, 왼쪽: 원본 + 키포인트, 오른쪽: 키포인트만
                                             (전체 모드: 단어당 1개, 첫 번째 오른손잡이 영상, 없으면 첫 영상)
-    output/summary.csv                      영상별 split/signer (data/{train,val,test}.csv 기준), 프레임 수,
+    output/summary.csv                      영상별 split/signer (data/asl_citizen/{train,val,test}.csv 기준), 프레임 수,
                                             부위별 감지 수, 주로 쓰는 손 (전체 모드)
 """
 import csv
@@ -139,11 +139,14 @@ def load_done(path):
 
 
 def load_splits():
-    """ASL Citizen split CSVs (data/train.csv, val.csv, test.csv) -> {video file: (split, participant id)}.
+    """ASL Citizen split CSVs (data/asl_citizen/train.csv, val.csv, test.csv) -> {video file: (split, participant id)}.
+    Files still in the old place (data/train.csv, ...) are read too.
     Signers never overlap between splits."""
     m = {}
     for split in ("train", "val", "test"):
-        p = f"data/{split}.csv"
+        p = f"data/asl_citizen/{split}.csv"
+        if not os.path.exists(p):
+            p = f"data/{split}.csv"
         if os.path.exists(p):
             for r in csv.DictReader(open(p, encoding="utf-8-sig")):
                 m[r["Video file"]] = (split, r["Participant ID"])

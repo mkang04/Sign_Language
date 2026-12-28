@@ -1,6 +1,6 @@
 """촬영한 KSL 예제 영상(data/example)을 한 번에 평가한다: 키포인트 추출 -> evaluate_wrist 비교 -> 키프레임 영상.
 
-ksl_capture.py로 찍은 영상마다:
+live_demo.py 촬영 화면(Tab)에서 찍은 영상마다:
     1. keypoints.extract_keypoints (extract_all.py와 같은 팀 고정 MediaPipe 설정)로 키포인트 추출
     2. evaluate_wrist.compare로 단어별 기준(SIGN_PROFILES, output/keypoints/kr_*)과 비교
     3. evaluate_wrist.write_overlay로 기준(파랑) vs 촬영(주황) 스켈레톤을 30개 키프레임으로 맞춘 영상 저장
