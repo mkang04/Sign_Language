@@ -18,14 +18,31 @@ class GRUNet(nn.Module):
 class CNNNet(nn.Module):
     def __init__(self, f_in, n_cls, ch=64, drop=0.3):
         super().__init__()
-        blk = lambda i, o, d: nn.Sequential(nn.Conv1d(i, o, 5, padding=2 * d, dilation=d), nn.BatchNorm1d(o),  # noqa: E731
-                                            nn.ReLU(), nn.Dropout(drop))
-        self.net = nn.Sequential(blk(f_in, ch, 1), blk(ch, ch, 2), blk(ch, ch, 4))
+        self.net = self.blocks(f_in, ch, drop)
         self.head = nn.Linear(2 * ch, n_cls)
+
+    @staticmethod
+    def blocks(f_in, ch, drop):
+        def block(i, dilation):
+            return nn.Sequential(nn.Conv1d(i, ch, 5, padding=2 * dilation, dilation=dilation),
+                                 nn.BatchNorm1d(ch), nn.ReLU(), nn.Dropout(drop))
+        return nn.Sequential(block(f_in, 1), block(ch, 2), block(ch, 4))
 
     def forward(self, x):
         h = self.net(x.transpose(1, 2))
         return self.head(torch.cat([h.mean(2), h.amax(2)], -1))
+
+
+class CNNGRUNet(nn.Module):
+    def __init__(self, f_in, n_cls, ch=32, drop=0.3):
+        super().__init__()
+        self.cnn = CNNNet.blocks(f_in, ch, drop)
+        self.gru = GRUNet(ch, n_cls, ch, drop)
+        self.gru.inp = nn.Identity()
+
+    def forward(self, x):
+        features = self.cnn(x.transpose(1, 2))
+        return self.gru(features.transpose(1, 2))
 
 
 N_COORD = 102                                            # preprocess F=104: 51 points x (x, y), then left / right present

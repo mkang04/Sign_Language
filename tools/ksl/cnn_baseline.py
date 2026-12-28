@@ -18,7 +18,7 @@ import torch
 from sklearn.metrics import classification_report, confusion_matrix
 
 from tools.ksl import recognize_dtw as rd
-from tools.nets import VEL_SCALE, CNNNet, GRUNet
+from tools.nets import VEL_SCALE, CNNGRUNet, CNNNet
 
 
 DIMS = {"pos": 2, "tip": 2, "shape": 10, "dir": 2, "thumb": 2}
@@ -150,24 +150,6 @@ class VelNet(torch.nn.Module):
         return self.net(torch.cat([x, delta * VEL_SCALE], -1))
 
 
-class CNNGRUNet(torch.nn.Module):
-    """CNNNet's three convolution blocks, then a bidirectional GRU over their output (GRUNet without its input layer).
-    Rebuilt from the weights of cnn_gru_five_mixed (trained on another PC, code not in the repo): training this with
-    the same settings gives the scores recorded in that model's metrics.json. The order the layers are created in
-    matters for that, because it decides the random starting weights."""
-
-    def __init__(self, f_in, classes, ch, drop=0.3):
-        super().__init__()
-        self.cnn = torch.nn.Sequential(*(torch.nn.Sequential(
-            torch.nn.Conv1d(i, ch, 5, padding=2 * d, dilation=d), torch.nn.BatchNorm1d(ch), torch.nn.ReLU(),
-            torch.nn.Dropout(drop)) for i, d in ((f_in, 1), (ch, 2), (ch, 4))))
-        self.gru = GRUNet(ch, classes, hidden=ch, drop=drop)
-        self.gru.inp = torch.nn.Identity()
-
-    def forward(self, x):
-        return self.gru(self.cnn(x.transpose(1, 2)).transpose(1, 2))
-
-
 ARCHS = {"cnn": CNNNet, "cnn_vel": VelNet, "cnn_gru": CNNGRUNet, "cnn_gru_vel": partial(VelNet, inner=CNNGRUNet)}
 
 
@@ -230,6 +212,7 @@ def train(out, epochs=100, seed=0, nia_only=False, none=False, vel=False, gru=Fa
         for index, p in zip(np.flatnonzero(held), probs):
             rows.append({"name": templates[index]["name"], "group": group, "target": labels[y[index]],
                          "prediction": labels[p.argmax()], "score": round(float(p.max()), 4),
+                         "probs": dict(zip(labels, p.tolist())),
                          **({"phase": templates[index]["phase"]} if y[index] == len(WORDS) else {})})
         print(f"{group}: accuracy={fold['accuracy'] if words.any() else float('nan'):.3f}", flush=True)
     if not truth:
