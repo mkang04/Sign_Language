@@ -45,7 +45,7 @@ tools/
 │
 ├── asl/                              ASL(미국수어) 인식: 학습 모델
 │   ├── infer.py                  🟢  ASL 추론. 기본 모델 models/en_v3, 확신도 기준 0.4
-│   ├── live_demo.py              🟢  실시간 인식(ASL·KSL, KSL 모델 선택)과 KSL 예제 영상·사진 촬영(data/example/에 저장)을 한 창에서, Tab으로 전환. 앱이 수어 구간 자르기(Segmenter)를 여기서 가져다 씀
+│   ├── live_demo.py              🟢  실시간 인식(ASL·KSL, KSL 모델 선택)과 KSL 예제 영상·사진 촬영(data/example/에 저장)을 한 창에서, Tab으로 전환. 앱이 수어 구간 자르기(Segmenter)와 키포인트 추출 스레드(Tracker)를 여기서 가져다 씀
 │   ├── make_en_overlay.py        🟢  영상 위에 키포인트 그리기 (live_demo가 사용)
 │   ├── extract_all.py            🔵  data/video의 ASL 영상에서 키포인트 일괄 추출
 │   ├── split_wlasl.py            🔵  WLASL 클립을 수어자 기준으로 다시 분할
@@ -101,7 +101,7 @@ tools/
 ```
 sign_app.py
  ├─ engine.py ── cameras.py
- │              └─ keypoints.py ── face_anchors.py
+ │              └─ asl/live_demo.py (Tracker: 추출 스레드) ── keypoints.py ── face_anchors.py
  └─ pipeline/controller.py
      ├─ asl/infer.py ── preprocess.py, nets.py, models/en_v3/
      ├─ asl/live_demo.py (Segmenter: 손이 노란 선 위로 올라간 구간 자르기)

@@ -1,4 +1,4 @@
-"""Home ASL confirmation tests without a camera or recognition model.
+"""Home ASL confirmation and camera thread tests without a camera or recognition model.
 
 Run: .venv/Scripts/python.exe -m unittest tools.app.test_sign_app
 """
@@ -6,11 +6,14 @@ Run: .venv/Scripts/python.exe -m unittest tools.app.test_sign_app
 import json
 import os
 import tempfile
+import time
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 import unittest
+from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
+import numpy as np
 from PySide6.QtCore import QObject, Signal, QTimer, Qt
 from PySide6.QtWidgets import QApplication, QWidget, QLabel
 from PySide6.QtTest import QTest
@@ -512,6 +515,105 @@ class BonusStageTests(unittest.TestCase):
                 json.dump({'lines': [{'who': 'user', 'parts': [{'ko': 'hi', 'sign': 'apple'}]}]}, f)
             with self.assertRaises(ValueError):
                 ui.load_bonus_script('A', bad)
+
+
+class EngineTests(unittest.TestCase):
+    """The real camera thread's loop with a fake camera, extractor (slower than the camera) and pipeline."""
+
+    def play(self, commands, frames=60, extract_sec=.05):
+        """commands: {number of the shown frame: request() arguments}."""
+        import keypoints
+        seen = SimpleNamespace(shown=0, errors=[], calls=[], clock=[], cams=[], status=[], steps=[])
+
+        class Grab:
+            def __init__(self, src, unmirror=False):
+                self.n, self.src, self.unmirror = 0, src, unmirror
+                self.t0, self.ok = time.monotonic(), True
+                seen.cams.append(self)
+
+            def read(self, last_n):
+                while self.ok:
+                    self.n = int((time.monotonic() - self.t0) * 100)             # 100 frames a second
+                    if self.n and self.n != last_n:
+                        return np.zeros((48, 64 + self.src, 3), np.uint8), time.time(), self.n
+                    time.sleep(.001)
+
+            def close(self):
+                self.ok = False
+
+        class Slow:
+            def process(self, img):
+                time.sleep(extract_sec)
+                hand = [[10.0, 10.0, 0.0, 1.0]] * 21
+                return {'pose': None, 'left_hand': None, 'right_hand': hand, 'face': None, 'w': img.shape[1]}
+
+            def close(self):
+                pass
+
+        class Pipe:
+            state = 'asl'
+
+            def clock(self, now):                                                # as in tools/pipeline/controller.py
+                if seen.clock and now < seen.clock[-1]:
+                    raise ValueError('time went back')
+                seen.clock.append(now)
+
+            def process_keypoints(self, kp, now, width, height):
+                self.clock(now)
+                seen.calls.append((kp['w'], width, height))
+                return {'event': 'frame', 'state': self.state}
+
+            def start_ksl(self, word, now):
+                self.clock(now)
+                return {'event': 'prepare_started', 'state': 'preparing'}
+
+            def tick(self, now):
+                self.clock(now)
+                return {'event': 'tick', 'state': self.state}
+
+            def close(self):
+                pass
+
+        worker = engine.Engine()
+
+        def shown(img):
+            seen.shown += 1
+            if seen.shown in commands:
+                worker.request(*commands[seen.shown])
+            worker._stop = seen.shown >= frames
+
+        def load():
+            worker.pipe = Pipe()
+            worker._pipe_done.set()
+
+        worker.frame_ready.connect(shown)
+        worker.pipeline_error.connect(seen.errors.append)
+        worker.status.connect(seen.status.append)
+        worker.step.connect(seen.steps.append)
+        cams = [{'index': i, 'name': f'cam{i}', 'ok': True, 'live': True} for i in (0, 1)]
+        with patch.object(keypoints, 'Extractor', Slow), patch.object(worker, '_load_pipeline', load), \
+                patch.multiple(engine, Grabber=Grab, find_cameras=lambda: cams, default_camera=lambda c: 0,
+                               load_cam_settings=dict, save_cam_settings=Mock()):
+            worker._run()
+        return seen
+
+    def test_picture_is_shown_faster_than_keypoints_are_extracted(self):
+        seen = self.play({})
+        self.assertEqual((seen.shown, seen.errors), (60, []))
+        self.assertGreater(len(seen.calls), 3)
+        self.assertGreater(seen.shown, 2 * len(seen.calls))
+        self.assertEqual(len(seen.status), len(seen.calls))                      # cues only change with the keypoints
+        self.assertEqual(set(seen.calls), {(64, 64, 48)})
+
+    def test_clock_never_goes_back_and_camera_change_drops_old_keypoints(self):
+        seen = self.play({10: ('start_ksl', (0, 'hello')), 20: ('start_ksl', (0, 'hello')), 30: ('unmirror', True),
+                          45: ('camera', 1)}, frames=90)
+        self.assertEqual(seen.errors, [])                                        # start_ksl is newer than the next frame
+        self.assertEqual(len([s for s in seen.steps if s['event'] == 'prepare_started']), 2)
+        self.assertEqual([c.src for c in seen.cams], [0, 1])
+        self.assertTrue(seen.cams[0].unmirror and not seen.cams[1].unmirror)
+        self.assertEqual(set(seen.calls), {(64, 64, 48), (65, 65, 48)})
+        self.assertEqual(seen.calls, sorted(seen.calls))                         # nothing of camera 0 after camera 1
 
 
 if __name__ == '__main__':

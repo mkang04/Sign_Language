@@ -17,6 +17,9 @@ Tab 또는 패널 맨 위 버튼으로 두 화면을 오간다. 카메라, 좌�
 
 프레임마다: keypoints.Extractor (학습과 같은 MediaPipe 설정) -> Segmenter (스트림에서 수어 하나씩 잘라냄)
 -> 현재 모드의 인식기. 두 모드는 같은 Segmenter, 같은 키포인트를 쓴다.
+키포인트 추출(한 장에 약 0.1초)은 Tracker가 따로 돌면서 항상 최신 프레임만 처리한다. 화면은 추출을 기다리지 않고 카메라
+속도로 나오므로, 빠르게 움직이면 골격이 손보다 0.2초쯤 늦게 따라온다. 패널의 "화면 N · 인식 N fps"가 두 속도이고,
+인식에 쓰이는 것은 뒤의 숫자다. 찍은 영상을 다시 볼 때는 골격과 프레임을 맞춰야 하므로 추출한 프레임만 보여준다.
 
 결과 표시:
     ASL  신뢰도 (모델 확률). 기준값 이상이면 인식, 막대 = 단어별 확률
@@ -356,6 +359,11 @@ def simulate(raise_line=RAISE_LINE):
 
 
 # ---------------------------------------------------------------- live
+def rate(times):
+    """Per second, from a list of times."""
+    return (len(times) - 1) / (times[-1] - times[0]) if len(times) > 1 and times[-1] > times[0] else 0.0
+
+
 class Grabber:
     """Reads the camera in a thread and keeps only the newest frame, so slow processing never builds up lag."""
 
@@ -457,8 +465,7 @@ class Camera(Grabber):
 
     def fps(self):
         with self.lock:
-            t = list(self.times)
-        return (len(t) - 1) / (t[-1] - t[0]) if len(t) > 1 and t[-1] > t[0] else 0.0
+            return rate(self.times)
 
     def start(self, path, guide=None):
         with self.lock:
@@ -491,6 +498,85 @@ class Camera(Grabber):
         if self.recording:
             self.stop()
         super().close()
+
+
+NO_KP = {"pose": None, "left_hand": None, "right_hand": None, "face": None}     # nothing extracted yet
+
+
+class Tracker:
+    """Extracts keypoints in its own thread, always from the camera's newest frame. MediaPipe needs ~0.1 s a frame, so
+    the window can show every camera frame meanwhile; the skeleton on it is 0.1-0.3 s older than the picture."""
+
+    def __init__(self):
+        self.lock = threading.Condition()
+        self.grab, self.after, self.round, self.closed, self.error = None, 0, 0, False, None
+        self.kp, self.done = None, deque(maxlen=100)     # newest keypoints; results not taken yet (~10 s at most)
+        self.thread = threading.Thread(target=self._run, daemon=True)
+        self.thread.start()
+
+    def watch(self, grab):
+        """Follow this Grabber from its next frame on, with fresh tracking; None: rest. Call it again when the picture
+        changes (size, 좌우 보정). Results of earlier frames are dropped."""
+        with self.lock:
+            self.grab, self.after = grab, grab.n if grab else 0
+            self.round += 1
+            self.kp = None
+            self.done.clear()
+            self.lock.notify()
+
+    def take(self):
+        """The results since the last call, oldest first: [(keypoints, time of the frame, (width, height))]."""
+        with self.lock:
+            if self.error:
+                raise self.error
+            out = list(self.done)
+            self.done.clear()
+        return out
+
+    def _run(self):
+        ex, following, n = None, 0, 0
+        try:
+            from keypoints import Extractor              # imports mediapipe (slow)
+            while True:
+                with self.lock:
+                    self.lock.wait_for(lambda: self.grab or self.closed)
+                    if self.closed:
+                        return
+                    grab, round_, after = self.grab, self.round, self.after
+                if round_ != following:                  # another video: never keep tracking from the last one
+                    if ex:
+                        ex.close()
+                    ex, following, n = Extractor(), round_, after
+                shot = grab.read(n)
+                with self.lock:
+                    if self.round != round_:
+                        continue
+                    if not shot:                         # this camera was closed: rest until the next watch()
+                        self.grab = None
+                        continue
+                img, t, n = shot
+                kp = ex.process(img)
+                with self.lock:
+                    if self.round == round_:
+                        self.kp = kp
+                        self.done.append((kp, t, img.shape[1::-1]))
+        except Exception as exc:                         # raised again in take(): never stop silently
+            self.error = exc
+        finally:
+            if ex:
+                ex.close()
+
+    def close(self):
+        with self.lock:
+            self.closed = True
+            self.lock.notify()
+        self.thread.join(3)
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *_):
+        self.close()
 
 
 # ---------------------------------------------------------------- UI (dark, 8px grid, one accent per meaning)
@@ -977,7 +1063,7 @@ def draw_panel(h, text, st):
     hits = st["hits"] = []
     y = draw_mode_tabs(t, PAD, x0, x1, st, hits) + GAP
 
-    # status: dot + state, fps right-aligned, hint below
+    # status: dot + state, fps (picture, keypoints) right-aligned, hint below
     busy = st["recording"] or st["manual"]
     state = "수동 녹화 중" if st["manual"] else "인식 중" if st["recording"] else "대기 중"
     hint = ("Space를 다시 누르면 끝" if st["manual"]
@@ -987,7 +1073,7 @@ def draw_panel(h, text, st):
     lh = t.height("title", True)
     t.d.ellipse((x0, y + lh // 2 - 5, x0 + 10, y + lh // 2 + 5), fill=C["rec" if busy else "muted"])
     t.text(x0 + 2 * S, y, state, "title", "fg", True)
-    t.text(x1, y + 2, f"{st['fps']:.0f} fps", "caption", "muted", anchor="ra")
+    t.text(x1, y + 2, f"화면 {st['fps']:.0f} · 인식 {st['kp_fps']:.0f} fps", "caption", "muted", anchor="ra")
     y += lh + S // 2
     t.text(x0 + 2 * S, y, hint, "caption", "warn" if st.get("waiting") and not busy else "muted")
     y += t.height("caption") + S
@@ -1996,9 +2082,13 @@ class Recognition:
     def shot(self):
         return None
 
-    def step(self, img, kp, t):
+    def tick(self):
+        pass
+
+    def step(self, kp, t, size):
+        """One extracted frame: its keypoints, time and picture size."""
         st, seg = self.st, self.seg
-        self.size = img.shape[1::-1]
+        self.size = size
         if st["manual"]:
             self.manual_frames.append((t, kp))
         elif (s := seg.push(t, kp)) is not None:
@@ -2207,9 +2297,13 @@ class Capture:
     def shot(self):
         return self.st["review"].frame() if self.st["review"] else None
 
-    def step(self, img, kp, t):
+    def tick(self):
+        """Before every redraw."""
         self.st["cam_fps"], self.st["recording"] = self.cam.fps(), self.cam.recording
         self.secs = time.time() - self.cam.rec["t0"] if self.cam.recording else 0
+
+    def step(self, kp, t, size):
+        pass                                             # the skeleton is only drawn
 
     def layout(self, img):
         return img.shape[1] + CAPTURE_PANEL_W, max(img.shape[0], CAPTURE_MIN_H)
@@ -2468,7 +2562,7 @@ def live(src, cams, forced_unmirror=None, model="ksl", mode="recognize", capture
     model: see Recognition. mode: the screen to start with, "recognize" or "capture". capture: capture_options()."""
     from keypoints import Extractor
     settings, text = load_cam_settings(), Text()
-    st = {"mode": mode, "mode_failed": None, "mirror": True, "recording": False, "fps": 0.0, "cams": cams, "cam_src": src,
+    st = {"mode": mode, "mode_failed": None, "mirror": True, "recording": False, "fps": 0.0, "kp_fps": 0.0, "cams": cams, "cam_src": src,
           "unmirror": False, "switch": None, "hits": [], "view_w": 0, "scale": 1.0, "origin": (0, 0), "asking": False}
     screens = {"recognize": Recognition(st, text, model), "capture": Capture(st, text, Extractor, **(capture or {}))}
     screen = screens[mode]
@@ -2486,7 +2580,7 @@ def live(src, cams, forced_unmirror=None, model="ksl", mode="recognize", capture
 
     cam = None
     open_camera(src)
-    times, n, events = deque(maxlen=30), -1, []
+    times, kp_times, n, events = deque(maxlen=30), deque(maxlen=30), -1, []
     win = "sign demo (q: quit)"
     dpi_aware()
     cv2.namedWindow(win, cv2.WINDOW_NORMAL | cv2.WINDOW_FREERATIO)   # the picture fills it exactly (compose)
@@ -2499,7 +2593,7 @@ def live(src, cams, forced_unmirror=None, model="ksl", mode="recognize", capture
 
     def redraw(label=None):
         size = client_size(win)
-        if size and kp is not None:                      # not minimized
+        if size and img is not None:                     # not minimized
             picture = screen.picture(size, img, kp)
             if label:
                 pill(picture, 3 * S, 7 * S, label, bgr("warn"))
@@ -2533,7 +2627,7 @@ def live(src, cams, forced_unmirror=None, model="ksl", mode="recognize", capture
 
     def switch_mode(name):
         """The other screen. Not during a manual recording / a take. One that cannot open leaves the current one."""
-        nonlocal screen, n, scale
+        nonlocal screen, scale
         new = screens[name]
         if new is screen or screen.locked():
             return
@@ -2551,8 +2645,6 @@ def live(src, cams, forced_unmirror=None, model="ksl", mode="recognize", capture
         scale = scales.get(name, st["scale"])
         screen, st["mode"], st["mode_failed"], st["recording"] = new, name, None, False
         cam.request(new.cam_size)
-        n = -1
-        times.clear()
         redraw()                                         # the new panel now; the camera may need a moment
         cv2.waitKey(1)
         print(f"화면: {new.title}")
@@ -2579,24 +2671,32 @@ def live(src, cams, forced_unmirror=None, model="ksl", mode="recognize", capture
                 continue
             return
 
-    with Extractor() as ex:
+    with Tracker() as tracker:
+        watched = None                                   # what the tracker follows
         while True:
             if st["switch"] is not None and not screen.busy():
                 target, st["switch"] = st["switch"], None
                 if target != st["cam_src"]:
                     screen.reset()
                     switch_camera(target)
-                    n = -1
-                    times.clear()
-            shot = screen.shot()                         # a take being reviewed
+            shot = screen.shot()                         # a take being reviewed (it extracts its own keypoints)
+            source = None if shot else (cam, cam.unmirror, screen)
+            if source != watched:
+                tracker.watch(source and cam)
+                watched, n = source, -1
+                times.clear()
+                kp_times.clear()
             if shot:
                 (img, kp), t = shot, time.time()
             else:
                 img, t, n = cam.read(n)
-                kp = ex.process(img)
+                for result in tracker.take():
+                    screen.step(*result)
+                    kp_times.append(result[1])
+                kp = tracker.kp or NO_KP
             times.append(t)
-            st["fps"] = (len(times) - 1) / (times[-1] - times[0]) if len(times) > 1 and times[-1] > times[0] else 0
-            screen.step(img, kp, t)
+            st["fps"], st["kp_fps"] = rate(times), rate(kp_times)
+            screen.tick()
             layout = screen.layout(img)
             if layout != fitted:                         # first frame, another picture size, screen, or DTW panel on / off
                 aspect.ratio = layout[0] / layout[1]

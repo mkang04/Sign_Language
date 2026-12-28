@@ -9,6 +9,7 @@ import os
 import re
 import sys
 import tempfile
+import threading
 import time
 import unittest
 from types import SimpleNamespace
@@ -103,7 +104,7 @@ class WindowTests(unittest.TestCase):
 
     def state(self):
         return {"last": None, "history": [], "model": "cnn", "ksl_model": "cnn", "ksl_models": ["cnn"], "threshold": 0.5,
-                "mirror": True, "recording": False, "manual": False, "truth": None, "fps": 30.0, "cam_src": 0,
+                "mirror": True, "recording": False, "manual": False, "truth": None, "fps": 30.0, "kp_fps": 10.0, "cam_src": 0,
                 "unmirror": False, "cams": [{"index": 0, "name": "cam", "ok": True, "live": True}]}
 
     def test_picture_fills_any_window_exactly_and_clicks_land(self):
@@ -247,11 +248,131 @@ class CameraTests(unittest.TestCase):
         self.assertEqual(cam.read(-1)[0].shape, (480, 640, 3))
 
 
+class FakeGrabber:
+    """A camera whose newest frame is set by the test. The frame's value is its number."""
+
+    def __init__(self):
+        self.n, self.ok = 0, True
+
+    def shoot(self):
+        self.n += 1
+
+    def read(self, last_n):
+        while self.ok:
+            n = self.n
+            if n != last_n and n:
+                return L.np.full((48, 64, 3), n % 256, L.np.uint8), 100.0 + n / 30, n
+            time.sleep(.001)
+
+
+class TrackerTests(unittest.TestCase):
+    """The extraction thread, with an Extractor that waits until the test lets it finish a frame."""
+
+    def setUp(self):
+        test, self.made, self.go, self.busy, self.fail = self, [], threading.Semaphore(0), threading.Event(), None
+
+        class Slow:
+            def __init__(self):
+                self.seen, self.closed = [], False
+                test.made.append(self)
+
+            def process(self, img):
+                self.seen.append(int(img[0, 0, 0]))
+                test.busy.set()
+                test.go.acquire(timeout=5)
+                if test.fail:
+                    raise test.fail
+                return {**L.NO_KP, "n": int(img[0, 0, 0])}
+
+            def close(self):
+                self.closed = True
+
+        patcher = patch.object(keypoints, "Extractor", Slow)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        self.tracker, self.cam = L.Tracker(), FakeGrabber()
+        self.addCleanup(self.stop)
+
+    def stop(self):
+        self.cam.ok = False
+        self.go.release(50)
+        self.tracker.close()
+        self.assertFalse(self.tracker.thread.is_alive())
+        self.assertTrue(all(ex.closed for ex in self.made))
+
+    def until(self, ok):
+        t0 = time.time()
+        while not ok():
+            self.assertLess(time.time() - t0, 5)
+            time.sleep(.002)
+
+    def in_process(self):
+        self.assertTrue(self.busy.wait(5))
+        self.busy.clear()
+
+    def test_newest_frame_is_extracted_and_every_result_arrives_in_order(self):
+        self.tracker.watch(self.cam)
+        self.cam.shoot()
+        self.in_process()
+        for _ in range(5):                                           # the camera goes on: frames 2-5 are skipped
+            self.cam.shoot()
+        self.go.release()
+        self.in_process()
+        self.assertEqual(self.tracker.kp["n"], 1)
+        self.go.release()
+        self.until(lambda: len(self.tracker.done) == 2)
+        got = self.tracker.take()
+        self.assertEqual([kp["n"] for kp, _, _ in got], [1, 6])
+        self.assertEqual([(t, size) for _, t, size in got], [(100 + 1 / 30, (64, 48)), (100.2, (64, 48))])
+        self.assertEqual(self.tracker.take(), [])                    # each result only once
+        self.assertEqual(self.tracker.kp["n"], 6)                    # but the skeleton stays on the picture
+
+    def test_watch_drops_older_frames_and_starts_fresh_tracking(self):
+        self.tracker.watch(self.cam)
+        self.cam.shoot()
+        self.in_process()
+        self.tracker.watch(self.cam)                                 # e.g. 좌우 보정, while frame 1 is being extracted
+        self.go.release()
+        self.until(lambda: len(self.made) == 2)
+        self.assertEqual((self.tracker.take(), self.tracker.kp), ([], None))
+        self.assertTrue(self.made[0].closed)
+        self.assertEqual(self.made[1].seen, [])                      # frame 1 is not used again either
+        self.cam.shoot()
+        self.in_process()
+        self.go.release()
+        self.until(lambda: self.tracker.kp)
+        self.assertEqual([kp["n"] for kp, _, _ in self.tracker.take()], [2])
+
+    def test_rests_without_a_camera(self):
+        self.tracker.watch(self.cam)
+        self.cam.ok = False                                          # closed: another one is opened
+        self.until(lambda: self.tracker.grab is None)
+        self.cam = FakeGrabber()
+        self.tracker.watch(self.cam)
+        self.cam.shoot()
+        self.in_process()
+        self.go.release()
+        self.until(lambda: self.tracker.kp)
+        self.tracker.watch(None)                                     # a take is being reviewed
+        self.cam.shoot()
+        self.assertFalse(self.busy.wait(.1))
+        self.assertEqual((self.tracker.take(), self.tracker.kp), ([], None))
+
+    def test_an_error_is_not_swallowed(self):
+        self.fail = RuntimeError("mediapipe")
+        self.tracker.watch(self.cam)
+        self.cam.shoot()
+        self.go.release()
+        self.until(lambda: self.tracker.error)
+        with self.assertRaisesRegex(RuntimeError, "mediapipe"):
+            self.tracker.take()
+
+
 class ProgramTests(unittest.TestCase):
     """live() from start to end with scripted keys and clicks: no camera, no window, no real models."""
 
-    def play(self, script, mode="recognize", broken_model=False, answers=()):
-        """answers: what is typed / clicked in the questions that open, in order. script: one entry per window update: a key code / character, ("click", action, value), a function(st), or
+    def play(self, script, mode="recognize", broken_model=False, answers=(), extract_sec=0):
+        """extract_sec: how long the fake Extractor takes. answers: what is typed / clicked in the questions that open, in order. script: one entry per window update: a key code / character, ("click", action, value), a function(st), or
         None. Returns what happened."""
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
@@ -261,7 +382,7 @@ class ProgramTests(unittest.TestCase):
         self.tmp = tmp.name
         seen = SimpleNamespace(modes=[], shapes=[], saved=[], predicted=[], scales=[], st=None, reviews=0)
         steps, mouse = iter([None, *script, None, "q"]), []
-        seen.questions, answers = [], iter(answers)
+        seen.questions, seen.extracted, answers = [], [], iter(answers)
 
         def ask(title, text, *_):
             seen.questions.append(text)
@@ -278,6 +399,8 @@ class ProgramTests(unittest.TestCase):
                 pass
 
             def process(self, img):
+                time.sleep(extract_sec)
+                seen.extracted.append(img.shape[:2])
                 return hand
 
             def close(self):
@@ -436,6 +559,23 @@ class ProgramTests(unittest.TestCase):
         self.assertEqual(list(seen.st["classes"]), list(L.CLASS_INFO))
         self.assertIn("바꿀 수 없어요", seen.printed)
         self.assertIn("지울 수 없어요", seen.printed)
+
+    def test_picture_goes_on_while_a_frame_is_extracted(self):
+        seen = self.play([None] * 25, extract_sec=.12)
+        self.assertGreater(len(seen.extracted), 1)
+        self.assertGreater(len(seen.modes), 2 * len(seen.extracted))
+
+    def test_no_keypoints_of_the_other_screens_picture(self):
+        sizes, step = [], L.Recognition.step
+        with patch.object(L.Recognition, "step", lambda r, kp, t, size: (sizes.append(size), step(r, kp, t, size))):
+            self.play([None] * 4 + [L.KEY_TAB] + [None] * 12, mode="capture", extract_sec=.05)
+        self.assertEqual(set(sizes), {(640, 480)})                   # not the 1280 x 720 frame that was in the works
+
+    def test_a_review_has_the_extractor_to_itself(self):
+        rounds, watch = [], L.Tracker.watch
+        with patch.object(L.Tracker, "watch", lambda t, grab: (rounds.append(grab is not None), watch(t, grab))):
+            self.play([None, None, "t", ("click", "play", ...), None, None, 27, None], mode="capture")
+        self.assertEqual(rounds, [True, False, True])
 
     def test_shared_camera_settings(self):
         seen = self.play([L.KEY_TAB, "m", "c", None, None, L.KEY_TAB, None])
