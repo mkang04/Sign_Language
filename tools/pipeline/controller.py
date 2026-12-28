@@ -19,6 +19,31 @@ BONUS_GUIDES = {"what_name": {"id": 5, "korean": "이름 무엇", "video": None}
                 "name": {"id": 6, "korean": "이름", "video": "data/kr_temp/kr_name.mp4"}}
 
 
+class LearnedKSL:
+    """A trained KSL model (tools/ksl/cnn_baseline.py, models/<folder>/model.pt) with the result keys of the other
+    recognisers. confidence = the model's top score. "Not a sign" gets the reason the ASL model and DTW use for a
+    preparation movement; a word below the threshold is only not recognised, so the form check can say what to fix."""
+
+    def __init__(self, folder):
+        from tools.ksl import cnn_baseline, recognize_dtw
+        self.dtw, self.none, self.threshold = recognize_dtw, cnn_baseline.NONE, cnn_baseline.THRESHOLD
+        self.net = cnn_baseline.Recognizer(ROOT / "models" / folder / "model.pt")
+        self.words = tuple(w for w in self.net.labels if w != self.none)
+
+    def predict_keypoints(self, record, trimmed=False):
+        try:                                             # it learnt right-handed signs only: mirror as DTW does
+            mirrored = self.dtw.left_only(self.dtw.sequence(record, None if trimmed else self.dtw.segment(record)))
+            raw = self.net.predict_keypoints(self.dtw.mirror_record(record) if mirrored else record, trimmed)
+        except ValueError as exc:                        # no shoulders in the clip
+            return {"label": None, "recognized": False, "reason": str(exc)}
+        if raw["label"] is None:
+            return {**raw, "recognized": False}
+        score, not_sign = raw["probs"][raw["label"]], raw["label"] == self.none
+        recognized = not not_sign and score >= self.threshold
+        reason = None if recognized else "background_closer" if not_sign and score >= self.threshold else "low_confidence"
+        return {**raw, "confidence": score, "recognized": recognized, "reason": reason, "mirrored": mirrored}
+
+
 def _segmenter():
     from tools.asl.live_demo import Segmenter
     return Segmenter()
@@ -31,17 +56,21 @@ class SignPipeline:
     now는 time.monotonic()과 같은 초 단위 시계이며 생략하면 내부에서 읽습니다.
     """
 
-    def __init__(self, guides_path=GUIDES, prepare_seconds=3.0, line_ratio=None, form_check=False):
+    def __init__(self, guides_path=GUIDES, prepare_seconds=3.0, line_ratio=None, form_check=False, ksl_model=None):
         """line_ratio: 손 인식 선을 프레임 높이의 이 비율(0~1, 위에서부터)에 고정합니다. None이면 기존처럼 어깨 기준.
         form_check: True면 KSL 시도를 목표 단어의 정답과 자세(손 보임·높이·움직임 크기)까지 비교합니다
-        (tools/ksl/sign_feedback.py). 결과는 feedback에 담기고, 단어가 맞아도 자세가 다르면 form_mismatch입니다."""
+        (tools/ksl/sign_feedback.py). 결과는 feedback에 담기고, 단어가 맞아도 자세가 다르면 form_mismatch입니다.
+        ksl_model: 학습한 KSL 모델의 폴더 이름 (models/<폴더>/model.pt). 이 모델이 배운 단어가 목표이면 단어 인식은
+        모델이 하고, 자세 비교는 그대로 DTW 정답으로 합니다. 배우지 않은 단어와 None은 DTW로 인식합니다."""
         if type(prepare_seconds) not in (int, float) or not math.isfinite(prepare_seconds) or prepare_seconds < 0:
             raise ValueError("prepare_seconds는 0 이상의 유한한 초여야 합니다.")
         if line_ratio is not None and (type(line_ratio) not in (int, float) or not 0 < line_ratio < 1):
             raise ValueError("line_ratio는 0과 1 사이의 비율이어야 합니다.")
         if type(form_check) is not bool:
             raise ValueError("form_check는 True 또는 False여야 합니다.")
-        self.line_ratio, self.form_check = line_ratio, form_check
+        if ksl_model is not None and not (ROOT / "models" / str(ksl_model) / "model.pt").is_file():
+            raise ValueError(f"KSL 모델이 없습니다: models/{ksl_model}/model.pt")
+        self.line_ratio, self.form_check, self.ksl_model = line_ratio, form_check, ksl_model
         self.guides = json.loads(Path(guides_path).read_text(encoding="utf-8-sig"))
         if not isinstance(self.guides, dict) or set(self.guides) != set(WORDS):
             raise ValueError("안내 설정에는 5개 공통 단어가 필요합니다.")
@@ -82,6 +111,8 @@ class SignPipeline:
             if name == "asl":
                 from tools.asl.infer import Recognizer
                 self._models[name] = Recognizer()
+            elif name == "ksl_learned":
+                self._models[name] = LearnedKSL(self.ksl_model)
             else:
                 from tools.ksl.recognize_dtw import DTWRecognizer, WORDS as KSL5
                 extra = {"ksl_bonus": ("what_name",), "ksl_name": ("name",)}.get(name, ())
@@ -89,10 +120,19 @@ class SignPipeline:
         return self._models[name]
 
     def _ksl_model(self):
-        """The five words + the target when it is one of BONUS_GUIDES (each extra word gets its own recogniser,
-        so 이름 alone never competes with the 이름 무엇 phrase)."""
+        """DTW for the target (its answers are also what the form check compares with): the five words + the target
+        when it is one of BONUS_GUIDES (each extra word gets its own recogniser, so 이름 alone never competes with
+        the 이름 무엇 phrase)."""
         label = self.target["label"] if self.target is not None else None
         return self._model({"what_name": "ksl_bonus", "name": "ksl_name"}.get(label, "ksl"))
+
+    def _ksl_recognizer(self):
+        """What names the word: the trained model for the words it learnt, DTW for the others (당신, 이름 무엇)."""
+        if self.ksl_model is not None and self.target is not None:
+            learned = self._model("ksl_learned")
+            if self.target["label"] in learned.words:
+                return learned
+        return self._ksl_model()
 
     def reset(self):
         """‘처음으로/다음 단어’. 모델은 재사용하고 동작 버퍼는 버립니다."""
@@ -165,6 +205,7 @@ class SignPipeline:
 
     def _prepare(self, now):
         self._ksl_model()  # 모델 로딩이 준비 시간을 소모하지 않도록 먼저 로딩합니다.
+        self._ksl_recognizer()
         now = self._time(now)
         self._seg = self._new_segmenter()
         self.state, self.prediction, self.matched, self.feedback = "preparing", None, None, None
@@ -221,7 +262,7 @@ class SignPipeline:
         from tools.asl.live_demo import to_kp
         record = to_kp(segment["frames"], segment["fps"], width, height)
         language = self.state
-        model = self._ksl_model() if language == "ksl" else self._model(language)
+        model = self._ksl_recognizer() if language == "ksl" else self._model(language)
         raw = model.predict_keypoints(record, trimmed=True)
         self.prediction = {**raw, "language": language}
         label = raw.get("label")
@@ -230,7 +271,7 @@ class SignPipeline:
         if language == "ksl" and self.form_check:
             # 틀린 단어여도 목표 단어와 비교해서 어디가 다른지 알려 줍니다. None = 어깨가 없어 비교 불가.
             from tools.ksl.sign_feedback import check
-            self.feedback = check(model, record, self.target["label"])
+            self.feedback = check(self._ksl_model(), record, self.target["label"])
         if not accepted:
             self.matched = None
             if str(raw.get('reason') or '').startswith('phrase_order_'):

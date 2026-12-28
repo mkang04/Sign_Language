@@ -26,10 +26,10 @@ ASL로 단어 수어  →  한국수어 정답 영상 보기  →  3초 준비  
 
 | | ASL | 한국수어(KSL) |
 |---|---|---|
-| 방식 | 학습 모델 (1D-CNN 앙상블, 좌표 + 속도 입력) | 학습 없는 DTW 최근접 비교 |
+| 방식 | 학습 모델 (1D-CNN 앙상블, 좌표 + 속도 입력) | 단어 인식은 학습 모델 (1D-CNN), 자세 피드백은 DTW 비교. "당신"과 "이름 무엇"은 인식도 DTW |
 | 데이터 | ASL Citizen, WLASL | AI Hub 수어 영상(NIA) 정면 영상 + 직접 촬영 |
-| 거절 | `none` 클래스 (손 올리기·내리기 등 수어가 아닌 동작) | 거리 비율·2등과의 차이 기준, 준비·마무리 동작과 비교 |
-| 모델 | [models/en_v3](models/en_v3/) (5단어 + `none`) | [tools/ksl/recognize_dtw.py](tools/ksl/recognize_dtw.py) |
+| 거절 | `none` 클래스 (손 올리기·내리기 등 수어가 아닌 동작) | `none` 클래스와 점수 0.5 기준 (DTW 단어는 거리 비율·2등과의 차이, 준비·마무리 동작과 비교) |
+| 모델 | [models/en_v3](models/en_v3/) (5단어 + `none`) | [models/ksl_03_cnn_five_none](models/ksl_03_cnn_five_none/) (5단어 + `none`), [tools/ksl/recognize_dtw.py](tools/ksl/recognize_dtw.py) |
 
 공통 전처리: 어깨 중심을 원점으로, 어깨너비를 단위로 정규화한 뒤 시간축을 일정 길이로 다시 샘플링합니다.
 동작 구간은 손이 화면의 노란 선 위로 올라가면 시작되고, 잠깐 멈추거나 손을 내리면 끝납니다.
@@ -45,7 +45,7 @@ tools/
 ├── keypoints.py  MediaPipe Holistic 키포인트 추출 (팀 공통, 설정 고정)
 ├── preprocess.py 키포인트 → 모델 입력 전처리
 └── ksl_capture.py 한국수어 예제 영상 촬영 도구
-models/           학습된 ASL 모델과 성능 기록 (metrics.json, 혼동 행렬)
+models/           학습된 ASL·KSL 모델과 성능 기록 (metrics.json, 혼동 행렬)
 preview/          키포인트 비교 미리보기 영상
 ```
 

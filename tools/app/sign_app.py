@@ -12,7 +12,8 @@ Two screens, one round per word, run by tools/pipeline (SignPipeline):
           camera (top left), feedback on your KSL sign (bottom left), about the word (top right),
           answer video (bottom right; the Korean Sign Language Dictionary video once it is added)
           2 Watch  the answer video plays (no video yet: "Skip video" developer button)
-          3 KSL    short countdown, then copy it in KSL. It counts when it is recognised as the same word AND
+          3 KSL    short countdown, then copy it in KSL. It counts when it is recognised as the same word (by the
+                   trained model engine.KSL_MODEL; You and the bonus phrase by DTW) AND
                    the form check passes (hands in view, height, movement size; tools/ksl/sign_feedback.py).
                    Wrong: the feedback says what to fix; sign again, or "Watch again" (P) first.
           Do it 3 times (one star each): after each correct try the video plays again, then the next try.
@@ -2940,12 +2941,13 @@ class MainWindow(QWidget):
 
     @staticmethod
     def _detail(r):
-        """Score line for an accepted prediction. ASL confidence is a probability, KSL ratio a distance ratio."""
+        """Score line for an accepted prediction. confidence: the top score of a trained model
+        (ASL, KSL). ratio: the DTW distance ratio, for the KSL words the model did not learn."""
         pred = r.get("prediction") or {}
         if not pred.get("recognized"):
             return ""
-        if pred.get("language") == "asl" and pred.get("confidence") is not None:
-            return f"ASL · confidence {pred['confidence']:.0%}"
+        if pred.get("language") in ("asl", "ksl") and pred.get("confidence") is not None:
+            return f"{pred['language'].upper()} · confidence {pred['confidence']:.0%}"
         if pred.get("language") == "ksl" and pred.get("ratio") is not None:
             return f"KSL · distance ratio {pred['ratio']:.2f} (lower is closer)"
         return ""
