@@ -45,7 +45,7 @@ Segmenter (수동 자르기 규칙의 스트림 버전. 실시간 fps(CPU에서 
                   그 웹캠 번호를 쓰거나 (--list), 클라이언트 없이:  --cam http://<phone IP>:4747/video
     휴대폰은 가슴 높이에 두고, 상반신 + 들어 올린 두 손이 다 보이게, 정면 조명, 단순한 배경.
 
-카메라 선택 (tools/cameras.py, tools/ksl_capture.py와 같은 코드):
+카메라 선택 (tools/cameras.py, tools/ksl/ksl_capture.py와 같은 코드):
     시작할 때 연결된 카메라를 모두 확인해서 (USB / 노트북 웹캠, Iriun, DroidCam, ...), --cam이 없으면 실제 화면이
     나오는 첫 카메라를 연다. 휴대폰이 연결 안 된 Iriun처럼 검은 / 정지 화면만 주는 카메라는 건너뛴다.
     오른쪽 패널의 "카메라" 카드에서 클릭 (또는 c)으로 바꾸고, "다시 찾기"로 새로 꽂은 카메라를 찾는다.

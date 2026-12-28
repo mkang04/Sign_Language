@@ -1,5 +1,5 @@
 import unittest
-from tools.openpose import bad_pose_joints, read_points, valid_edges
+from tools.ksl.openpose import bad_pose_joints, read_points, valid_edges
 
 
 class OpenPoseTests(unittest.TestCase):

@@ -23,17 +23,17 @@ not change the saved video or the R / L labels. Every camera frame is written, i
 MediaPipe display.
 
 usage:
-    .venv\\Scripts\\python.exe tools\\ksl_capture.py                       # words hello no what yes you, first camera with a picture
-    .venv\\Scripts\\python.exe tools\\ksl_capture.py --cam 1               # a given camera number (see --list) or a URL
-    .venv\\Scripts\\python.exe tools\\ksl_capture.py --words you thanks    # your own word list
-    .venv\\Scripts\\python.exe tools\\ksl_capture.py --list               # cameras found: number, name, picture yes/no
-    .venv\\Scripts\\python.exe tools\\ksl_capture.py --signer 19 --name 홍길동   # signer ID (+ name) for the takes recorded now
-    .venv\\Scripts\\python.exe tools\\ksl_capture.py --name 홍길동                # known name -> its ID; new name -> next free ID (19, 20, ...)
-    .venv\\Scripts\\python.exe tools\\ksl_capture.py --signer 19                  # ID only (the name saved for it before is shown)
+    .venv\\Scripts\\python.exe tools\\ksl\\ksl_capture.py                       # words hello no what yes you, first camera with a picture
+    .venv\\Scripts\\python.exe tools\\ksl\\ksl_capture.py --cam 1               # a given camera number (see --list) or a URL
+    .venv\\Scripts\\python.exe tools\\ksl\\ksl_capture.py --words you thanks    # your own word list
+    .venv\\Scripts\\python.exe tools\\ksl\\ksl_capture.py --list               # cameras found: number, name, picture yes/no
+    .venv\\Scripts\\python.exe tools\\ksl\\ksl_capture.py --signer 19 --name 홍길동   # signer ID (+ name) for the takes recorded now
+    .venv\\Scripts\\python.exe tools\\ksl\\ksl_capture.py --name 홍길동                # known name -> its ID; new name -> next free ID (19, 20, ...)
+    .venv\\Scripts\\python.exe tools\\ksl\\ksl_capture.py --signer 19                  # ID only (the name saved for it before is shown)
         The ID goes into the file names: <word>_<class>_REAL19_<date>_<time>.mp4 (add_reference.py then names the
         reference ..._REAL19_F; the NIA data has REAL01-18). The name never goes into file names or git: it is kept
         only on this PC, in data/example/signers.json (ID -> name) and the signer / name columns of capture_log.csv.
-    .venv\\Scripts\\python.exe tools\\ksl_capture.py --unmirror          # force 좌우 보정 on (--no-unmirror: off) instead of the saved setting
+    .venv\\Scripts\\python.exe tools\\ksl\\ksl_capture.py --unmirror          # force 좌우 보정 on (--no-unmirror: off) instead of the saved setting
     Words already in data/example are always listed too.
 
 camera:
@@ -74,7 +74,7 @@ from collections import deque
 import cv2
 import numpy as np
 
-ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path[:0] = [os.path.join(ROOT, "tools"), os.path.join(ROOT, "tools", "asl")]   # live_demo / make_en_overlay UI
 from live_demo import (C, CARD_PAD, FS, GAP, PAD, S, Text, bgr, draw_camera_card,  # noqa: E402
                        no_picture_warning, pill)

@@ -68,18 +68,23 @@ tools/
 │   ├── references/               🟢  직접 촬영한 정답 템플릿 (git에 포함)
 │   │   ├── kr_hello/                 OWN_hello_*.json 15개
 │   │   └── kr_no/                    OWN_no_*.json 10개 (양손 버전 "아니")
+│   ├── ksl_capture.py            🔵  웹캠으로 KSL 예제 촬영 (단어·종류별로 data/example/에 저장)
+│   ├── openpose.py               🔵  NIA OpenPose JSON 읽기 (prepare_reference, make_preview가 사용)
 │   ├── prepare_reference.py      🔵  NIA OpenPose 정면 키포인트 → 정답 템플릿 (output/keypoints/)
 │   ├── add_reference.py          🔵  직접 촬영한 영상을 정답 템플릿으로 추가 (references/)
 │   ├── import_live.py            🔵  live_demo 기록 중 정답을 누른 것만 정답 템플릿으로 옮김 (references/)
 │   ├── evaluate_examples.py      🔵  촬영 예제 영상 추출 및 평가 (--extract-only로 추출만 실행)
+│   ├── make_preview.py           🟡  NIA 키포인트 골격 미리보기 영상 (preview/)
+│   ├── make_preview_views.py     🟡  NIA 촬영 방향 5개를 한 영상에 (preview/)
 │   ├── check_background.py       🟡  준비·마무리 동작 거절 효과 검증
 │   ├── evaluate_recognizer.py    🟡  수어자 한 명씩 빼고 인식 정확도 측정 (recognize_dtw --check와 비슷한 역할)
 │   ├── review_ranges.py          🟡  수어자 5명의 동작 구간을 영상으로 확인
 │   ├── render_face_review.py     🟡  정답 25개의 얼굴 기준점을 영상으로 확인
 │   ├── keypoint_playground.py    🟡  카메라 없이 정답 키포인트를 변형하며 비교하는 화면
 │   ├── cnn_baseline.py           🟢  DTW 특징으로 학습한 KSL CNN → models/ksl_<번호>_<이름>. 앱은 3번을 씀 (app/engine.py의 KSL_MODEL)
-│   └── test_*.py                     단위 테스트 (cnn_baseline, evaluate_wrist, hello_sweep, keypoint_playground,
-│                                     phrase_order, recognize_dtw, sign_feedback)
+│   └── test_*.py                     단위 테스트 (cnn_baseline, evaluate_wrist, frame_review, hello_sweep, import_live,
+│                                     keypoint_playground, ksl_capture, openpose, phrase_order, recognize_dtw,
+│                                     render_face_review, sign_feedback)
 │
 ├── experiments/                  🧪  끝난 KSL 실험 (자세한 결과는 experiments/README.md)
 │   ├── augment_keypoints.py          정답 키포인트 변형 함수 (회전, 노이즈 등)
@@ -101,11 +106,7 @@ tools/
 ├── demo_window.py                🟢  비율이 고정된 크기 조절 창 (live_demo, ksl_capture 공용)
 ├── preprocess.py                 🟢  키포인트 → 모델 입력 (32프레임 × 104값). --background로 거절 데이터 생성
 ├── nets.py                       🟢  ASL 모델 구조 (GRU, CNN, 속도 입력 VelNet)
-├── ksl_capture.py                🔵  웹캠으로 KSL 예제 촬영 (단어·종류별로 data/example/에 저장)
-├── openpose.py                   🔵  NIA OpenPose JSON 읽기 (prepare_reference, make_preview가 사용)
-├── make_preview.py               🟡  NIA 키포인트 골격 미리보기 영상 (preview/)
-├── make_preview_views.py         🟡  NIA 촬영 방향 5개를 한 영상에 (preview/)
-└── test_*.py                         단위 테스트 (face_anchors, ksl_capture, nets, openpose, preprocess_background)
+└── test_*.py                         단위 테스트 (face_anchors, nets, preprocess_background)
 ```
 
 ---
@@ -139,7 +140,7 @@ sign_app.py
 | ASL 모델 학습 | `tools\asl\train.py --background --vel` → `models/en_v3` |
 | ASL 자체 점검 | `tools\asl\infer.py --check` |
 | KSL 인식 점검 | `tools\ksl\recognize_dtw.py --check` |
-| KSL 예제 촬영 | `tools\ksl_capture.py` |
+| KSL 예제 촬영 | `tools\ksl\ksl_capture.py` |
 | KSL 정답 추가 | `tools\ksl\add_reference.py` |
 | live_demo 기록을 KSL 정답으로 옮기기 | `tools\ksl\import_live.py <기록 폴더> --signer 19` |
 | 전체 테스트 | `python -m unittest` 뒤에 `tools.<폴더>.test_<이름>` 모듈 나열 (예: `tools.test_nets tools.ksl.test_recognize_dtw`) |

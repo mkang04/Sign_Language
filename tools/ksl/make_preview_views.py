@@ -1,9 +1,9 @@
 """All five camera views of one Korean word in one video: rows = signers (REAL01-05), columns = views.
-Drawing and layout come from tools/make_preview.py, so both previews always look the same.
+Drawing and layout come from tools/ksl/make_preview.py, so both previews always look the same.
 
 usage (from anywhere; paths are resolved from the project root):
-    .venv\\Scripts\\python.exe tools\\make_preview_views.py            # every kr_* word
-    .venv\\Scripts\\python.exe tools\\make_preview_views.py kr_yes kr_no
+    .venv\\Scripts\\python.exe tools\\ksl\\make_preview_views.py            # every kr_* word
+    .venv\\Scripts\\python.exe tools\\ksl\\make_preview_views.py kr_yes kr_no
 
 output:
     preview/<word>_<WORDID>_REAL01-05_allviews.mp4    5 x 5 grid (F, L, R, U, D left to right)

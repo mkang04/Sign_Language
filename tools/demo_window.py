@@ -1,4 +1,4 @@
-"""Resizable OpenCV windows that keep the picture's ratio (tools/ksl_capture.py, tools/asl/live_demo.py)."""
+"""Resizable OpenCV windows that keep the picture's ratio (tools/ksl/ksl_capture.py, tools/asl/live_demo.py)."""
 import cv2
 
 

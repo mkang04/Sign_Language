@@ -14,7 +14,7 @@ from tempfile import NamedTemporaryFile
 
 
 ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT / "tools"))
+sys.path[:0] = [str(ROOT / "tools" / "ksl"), str(ROOT / "tools")]
 from openpose import read_points  # noqa: E402
 from face_anchors import openpose_anchors  # noqa: E402
 
