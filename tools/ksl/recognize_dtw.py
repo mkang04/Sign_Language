@@ -56,6 +56,10 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 sys.path[:0] = [str(HERE), str(ROOT / "tools"), str(ROOT / "tools" / "asl")]
 import evaluate_wrist as ew  # noqa: E402
+if __package__:
+    from .sign_rules import PhraseOrder, check_frames
+else:
+    from sign_rules import PhraseOrder, check_frames
 
 WORDS = ("hello", "no", "what", "yes", "you")           # 표현 ID 0..4 (models/en_v1/class_map.json과 같음)
 BONUS_WORDS = ("what_name",)
@@ -214,7 +218,6 @@ def sequence(record, bounds=None):
                 continue
             seq[name] = _resample(_interp(rows, MAX_GAP))
         out[hand] = seq
-    from hello_sweep import check_frames
     out['hello_sweep'] = check_frames(frames, ew.pose_point)
     return out
 
@@ -561,7 +564,6 @@ class DTWRecognizer:
                     result['reason'] = sweep['reason']
         if best == 'what_name':
             if self._phrase_order is None:
-                from phrase_order import PhraseOrder
                 self._phrase_order = PhraseOrder(self.templates,sys.modules[__name__])
             order = self._phrase_order.check(seq,self.weights[best],exclude)
             result['order'] = order

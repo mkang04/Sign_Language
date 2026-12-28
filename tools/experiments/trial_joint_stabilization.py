@@ -17,7 +17,7 @@ from tools.ksl import recognize_dtw as rd, render_face_review as rv
 from tools.experiments.augment_keypoints import load_reference
 from tools.experiments.augmentation_review import load_case
 from tools.experiments.run_augmentation_experiments import assess,NAMES
-from tools.ksl.phrase_order import PhraseOrder
+from tools.ksl.sign_rules import PhraseOrder
 from tools.experiments.stabilize_joints import stabilize,STRENGTH,MAX_CORRECTION,MIN_RESIDUAL
 
 OUT=ROOT/'output/check/joint_stabilization'
