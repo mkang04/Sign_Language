@@ -9,9 +9,9 @@ movement size); its "feedback" says what to fix.
 The UI sends commands with request() and gets results through signals. Each result carries the "generation"
 of the last reset, so the UI can drop results that were already on their way when the user started over.
 
-Keypoints are extracted here (they also draw the hand skeleton), so the pipeline gets process_keypoints(),
-never process_frame(), for the same frame. The image given to it is the left/right corrected one; mirroring is
-display only.
+Keypoints are extracted by live_demo.Tracker in a thread of its own (~10 a second; they also draw the hand skeleton),
+so the picture moves at the camera's speed. The pipeline gets process_keypoints(), never process_frame(), once per
+extracted frame. The image extracted from is the left/right corrected one; mirroring is display only.
 """
 import os
 import queue
@@ -28,7 +28,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)
 sys.path[:0] = [ROOT, os.path.join(ROOT, "tools", "asl"), os.path.join(ROOT, "tools"), os.path.join(ROOT, "tools", "ksl")]
 
 from cameras import camera_key, default_camera, find_cameras, load_cam_settings, save_cam_settings  # noqa: E402
-from live_demo import Grabber, Segmenter  # noqa: E402
+from live_demo import NO_KP, Grabber, Segmenter, Tracker, rate  # noqa: E402
 
 # 21-point hand skeleton (MediaPipe HAND_CONNECTIONS), written out so the UI does not need mediapipe.solutions
 HAND_PAIRS = ((0, 1), (1, 2), (2, 3), (3, 4), (0, 5), (5, 6), (6, 7), (7, 8), (5, 9), (9, 10), (10, 11), (11, 12),
@@ -61,6 +61,7 @@ class Engine(QThread):
         self.bonus_error = None        # the bonus recogniser (what_name references) could not be loaded
         self._pipe_done = threading.Event()
         self.gen = 0
+        self._last_now = 0.0
 
     # ------------------------------------------------------------ commands from the UI thread
     def request(self, cmd, value=None):
@@ -122,6 +123,15 @@ class Engine(QThread):
     def _ready(self):
         return self._pipe_done.is_set() and self.pipe is not None
 
+    def _now(self, frame_time=None):
+        """Clock of the pipeline (time.monotonic) for its next call; frame_time: when that camera frame was taken
+        (time.time). Never earlier than the call before: the pipeline refuses that."""
+        now = time.monotonic()
+        if frame_time is not None:
+            now = max(self._last_now, now - max(0.0, time.time() - frame_time))
+        self._last_now = now
+        return now
+
     def _call(self, fn, *args, **kw):
         """One pipeline call; an exception is reported and the loop goes on."""
         try:
@@ -147,7 +157,7 @@ class Engine(QThread):
         if gen != self.gen:
             return None                          # stale: the user started over
         if cmd == "start_ksl":
-            result = self._call(self.pipe.start_ksl, word, now=time.monotonic())
+            result = self._call(self.pipe.start_ksl, word, now=self._now())
         elif cmd == "start_guide":
             result = self._call(self.pipe.start_guide, word)
         elif cmd == "replay_guide":
@@ -158,14 +168,13 @@ class Engine(QThread):
             if self.pipe.state != "guide":
                 return None                      # not in the guide step any more
             fn = self.pipe.skip_guide if cmd == "skip_guide" else self.pipe.guide_finished
-            result = self._call(fn, now=time.monotonic())
+            result = self._call(fn, now=self._now())
         if result is not None and result["event"] in SEG_RESET_EVENTS:
             self.seg = Segmenter(line_frac=LINE_RATIO)
         return result
 
     def _run(self):
         threading.Thread(target=self._load_pipeline, daemon=True).start()
-        from keypoints import Extractor                     # imports mediapipe (slow): keep it off the UI thread
         from evaluate_wrist import pose_point
 
         settings = load_cam_settings()
@@ -180,7 +189,8 @@ class Engine(QThread):
         # it only drives the on-screen cues: start line, "watching" border, hold-still meter.
         self.seg, n, times = Segmenter(line_frac=LINE_RATIO), -1, []
 
-        with Extractor() as ex:
+        with Tracker() as tracker:
+            tracker.watch(grab)
             while not self._stop:
                 while not self._cmds.empty():
                     cmd, value = self._cmds.get()
@@ -197,43 +207,45 @@ class Engine(QThread):
                         grab = self._open(src, cams, settings) if src is not None else None
                         if src is None:
                             self.camera_state.emit("failed", "no camera")
+                        tracker.watch(grab)
                         n, times = -1, []
                     elif cmd == "unmirror" and grab is not None:
                         grab.unmirror = bool(value)
+                        tracker.watch(grab)
                         settings[camera_key(src, cams)] = {"unmirror": grab.unmirror}
                         save_cam_settings(settings)
                     elif cmd in ("reset", "skip_guide", "guide_finished", "replay_guide", "start_ksl", "start_guide"):
                         self._step(self._pipe_command(cmd, value))
                 if grab is None:                 # no camera: keep the countdown going
                     if self._ready():
-                        self._step(self._call(self.pipe.tick, now=time.monotonic()))
-                    self._emit(False, None, None, times)
+                        self._step(self._call(self.pipe.tick, now=self._now()))
+                    self._emit(False, 1, None, times)
                     time.sleep(0.05)
                     continue
 
                 img, _, n = grab.read(n)
-                kp = ex.process(img)
-                now = time.monotonic()
-                times = (times + [now])[-30:]
-                live = False
-                if self._ready() and self.active:
-                    before = self.pipe.state
-                    pipe = self._call(self.pipe.process_keypoints, kp, now=now, width=img.shape[1], height=img.shape[0])
-                    if pipe is not None:
-                        ev = pipe["event"]
-                        if ev == "ksl_started":
-                            self.seg = Segmenter(line_frac=LINE_RATIO)
-                        if before in ("asl", "ksl") or ev == "ksl_started":
-                            masked = kp
-                            if any(pose_point(kp, j) is None for j in (11, 12)):     # same rule as the pipeline
-                                masked = {**kp, "pose": None, "left_hand": None, "right_hand": None}
-                            self.seg.push(now, masked, height=img.shape[0])
-                        if ev in SEG_RESET_EVENTS:
-                            self.seg = Segmenter(line_frac=LINE_RATIO)
-                        live = pipe["state"] in ("asl", "ksl")
-                        self._step(pipe)
-                self._emit(live, img, kp, times)
-                self.frame_ready.emit(self._view(img, kp))
+                for kp, t, (w, h) in tracker.take():
+                    now = self._now(t)
+                    times = (times + [now])[-30:]
+                    live = False
+                    if self._ready() and self.active:
+                        before = self.pipe.state
+                        pipe = self._call(self.pipe.process_keypoints, kp, now=now, width=w, height=h)
+                        if pipe is not None:
+                            ev = pipe["event"]
+                            if ev == "ksl_started":
+                                self.seg = Segmenter(line_frac=LINE_RATIO)
+                            if before in ("asl", "ksl") or ev == "ksl_started":
+                                masked = kp
+                                if any(pose_point(kp, j) is None for j in (11, 12)):     # same rule as the pipeline
+                                    masked = {**kp, "pose": None, "left_hand": None, "right_hand": None}
+                                self.seg.push(now, masked, height=h)
+                            if ev in SEG_RESET_EVENTS:
+                                self.seg = Segmenter(line_frac=LINE_RATIO)
+                            live = pipe["state"] in ("asl", "ksl")
+                            self._step(pipe)
+                    self._emit(live, h, kp, times)
+                self.frame_ready.emit(self._view(img, tracker.kp or NO_KP))
         if grab is not None:
             grab.close()
 
@@ -241,16 +253,16 @@ class Engine(QThread):
         if result is not None:
             self.step.emit(result | {"gen": self.gen})
 
-    def _emit(self, live, img, kp, times):
-        """Cues for the camera view and the hold-still meter (live = the pipeline is watching for a sign)."""
+    def _emit(self, live, h, kp, times):
+        """Cues for the camera view and the hold-still meter (live = the pipeline is watching for a sign; h = picture
+        height)."""
         seg = self.seg
-        line = seg.line_y() if img is not None and live else None
-        h = img.shape[0] if img is not None else 1
+        line = seg.line_y() if live else None
         self.status.emit({
             "recording": live and seg.recording(),
             "still": seg.still if live else 0.0, "waiting": live and seg.waiting(),
             "elapsed": seg.buf[-1]["t"] - seg.buf[seg.start]["t"] if live and seg.recording() and seg.start is not None else 0.0,
-            "fps": (len(times) - 1) / (times[-1] - times[0]) if len(times) > 1 and times[-1] > times[0] else 0.0,
+            "fps": rate(times),
             "line": line / h if line is not None and 0 < line < h else None,
             "hands": bool(kp and (kp["left_hand"] or kp["right_hand"])),
         })
