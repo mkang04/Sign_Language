@@ -1,0 +1,8063 @@
+{
+  "nia_only": false,
+  "labels": [
+    "hello",
+    "no",
+    "what",
+    "name",
+    "yes",
+    "none"
+  ],
+  "epochs": 100,
+  "seed": 0,
+  "feature_version": "dtw_features_v1",
+  "arch": "cnn_vel",
+  "channels": 32,
+  "evaluation": "leave-one-group-out; fixed epochs, no model selection or independent test",
+  "limitations": [
+    "OWN recordings without signer IDs excluded",
+    "Skipped folds and zero-support classes are not evaluated",
+    "none = movements cut from these recordings; other everyday movements are not covered",
+    "Reference clips only; no webcam or feedback integration"
+  ],
+  "samples": [
+    {
+      "name": "OWN_hello_20261208_133536_REAL20_F",
+      "label": "hello",
+      "group": "REAL20",
+      "range": [
+        0,
+        77
+      ]
+    },
+    {
+      "name": "OWN_hello_20261208_133544_REAL20_F",
+      "label": "hello",
+      "group": "REAL20",
+      "range": [
+        0,
+        74
+      ]
+    },
+    {
+      "name": "OWN_hello_20261208_133553_REAL20_F",
+      "label": "hello",
+      "group": "REAL20",
+      "range": [
+        0,
+        57
+      ]
+    },
+    {
+      "name": "OWN_hello_20261208_134202_REAL20_F",
+      "label": "hello",
+      "group": "REAL20",
+      "range": [
+        0,
+        82
+      ]
+    },
+    {
+      "name": "OWN_hello_20261214_152450_REAL20_F",
+      "label": "hello",
+      "group": "REAL20",
+      "range": [
+        0,
+        51
+      ]
+    },
+    {
+      "name": "OWN_hello_20261214_152458_REAL20_F",
+      "label": "hello",
+      "group": "REAL20",
+      "range": [
+        0,
+        57
+      ]
+    },
+    {
+      "name": "OWN_hello_20261214_152505_REAL20_F",
+      "label": "hello",
+      "group": "REAL20",
+      "range": [
+        0,
+        60
+      ]
+    },
+    {
+      "name": "OWN_hello_20261214_152513_REAL20_F",
+      "label": "hello",
+      "group": "REAL20",
+      "range": [
+        0,
+        61
+      ]
+    },
+    {
+      "name": "OWN_hello_20261214_152520_REAL20_F",
+      "label": "hello",
+      "group": "REAL20",
+      "range": [
+        0,
+        53
+      ]
+    },
+    {
+      "name": "OWN_hello_20261214_154038_REAL19_F",
+      "label": "hello",
+      "group": "REAL19",
+      "range": [
+        0,
+        19
+      ]
+    },
+    {
+      "name": "OWN_hello_20261214_154043_REAL19_F",
+      "label": "hello",
+      "group": "REAL19",
+      "range": [
+        0,
+        16
+      ]
+    },
+    {
+      "name": "OWN_hello_20261214_154047_REAL19_F",
+      "label": "hello",
+      "group": "REAL19",
+      "range": [
+        0,
+        19
+      ]
+    },
+    {
+      "name": "OWN_hello_20261214_154052_REAL19_F",
+      "label": "hello",
+      "group": "REAL19",
+      "range": [
+        0,
+        20
+      ]
+    },
+    {
+      "name": "OWN_hello_20261214_154058_REAL19_F",
+      "label": "hello",
+      "group": "REAL19",
+      "range": [
+        0,
+        21
+      ]
+    },
+    {
+      "name": "OWN_hello_20261214_154103_REAL19_F",
+      "label": "hello",
+      "group": "REAL19",
+      "range": [
+        0,
+        20
+      ]
+    },
+    {
+      "name": "OWN_hello_20261223_142401_REAL19_F",
+      "label": "hello",
+      "group": "REAL19",
+      "range": [
+        0,
+        77
+      ]
+    },
+    {
+      "name": "OWN_hello_20261223_142413_REAL19_F",
+      "label": "hello",
+      "group": "REAL19",
+      "range": [
+        0,
+        51
+      ]
+    },
+    {
+      "name": "OWN_hello_20261223_142424_REAL19_F",
+      "label": "hello",
+      "group": "REAL19",
+      "range": [
+        0,
+        58
+      ]
+    },
+    {
+      "name": "OWN_hello_20261223_150843_REAL22_F",
+      "label": "hello",
+      "group": "REAL22",
+      "range": [
+        0,
+        84
+      ]
+    },
+    {
+      "name": "OWN_hello_20261223_150902_REAL22_F",
+      "label": "hello",
+      "group": "REAL22",
+      "range": [
+        0,
+        88
+      ]
+    },
+    {
+      "name": "OWN_hello_20261223_150917_REAL22_F",
+      "label": "hello",
+      "group": "REAL22",
+      "range": [
+        0,
+        71
+      ]
+    },
+    {
+      "name": "OWN_hello_20261223_152211_REAL21_F",
+      "label": "hello",
+      "group": "REAL21",
+      "range": [
+        0,
+        69
+      ]
+    },
+    {
+      "name": "OWN_hello_20261223_152319_REAL21_F",
+      "label": "hello",
+      "group": "REAL21",
+      "range": [
+        0,
+        91
+      ]
+    },
+    {
+      "name": "OWN_hello_20261223_152334_REAL21_F",
+      "label": "hello",
+      "group": "REAL21",
+      "range": [
+        0,
+        30
+      ]
+    },
+    {
+      "name": "OWN_hello_20261223_153426_REAL23_F",
+      "label": "hello",
+      "group": "REAL23",
+      "range": [
+        0,
+        41
+      ]
+    },
+    {
+      "name": "OWN_hello_20261223_153510_REAL23_F",
+      "label": "hello",
+      "group": "REAL23",
+      "range": [
+        0,
+        75
+      ]
+    },
+    {
+      "name": "OWN_hello_20261223_153523_REAL23_F",
+      "label": "hello",
+      "group": "REAL23",
+      "range": [
+        0,
+        78
+      ]
+    },
+    {
+      "name": "NIA_SL_SEN0354_REAL03_F",
+      "label": "hello",
+      "group": "REAL03",
+      "range": [
+        40,
+        78
+      ]
+    },
+    {
+      "name": "NIA_SL_SEN0354_REAL04_F",
+      "label": "hello",
+      "group": "REAL04",
+      "range": [
+        44,
+        81
+      ]
+    },
+    {
+      "name": "NIA_SL_SEN0354_REAL06_F",
+      "label": "hello",
+      "group": "REAL06",
+      "range": [
+        44,
+        85
+      ]
+    },
+    {
+      "name": "NIA_SL_SEN0354_REAL07_F",
+      "label": "hello",
+      "group": "REAL07",
+      "range": [
+        26,
+        55
+      ]
+    },
+    {
+      "name": "NIA_SL_SEN0354_REAL10_F",
+      "label": "hello",
+      "group": "REAL10",
+      "range": [
+        55,
+        105
+      ]
+    },
+    {
+      "name": "NIA_SL_SEN0354_REAL11_F",
+      "label": "hello",
+      "group": "REAL11",
+      "range": [
+        37,
+        73
+      ]
+    },
+    {
+      "name": "NIA_SL_SEN0354_REAL12_F",
+      "label": "hello",
+      "group": "REAL12",
+      "range": [
+        28,
+        59
+      ]
+    },
+    {
+      "name": "NIA_SL_SEN0354_REAL13_F",
+      "label": "hello",
+      "group": "REAL13",
+      "range": [
+        60,
+        95
+      ]
+    },
+    {
+      "name": "NIA_SL_SEN0354_REAL15_F",
+      "label": "hello",
+      "group": "REAL15",
+      "range": [
+        57,
+        100
+      ]
+    },
+    {
+      "name": "OWN_no_20261214_152248_REAL20_F",
+      "label": "no",
+      "group": "REAL20",
+      "range": [
+        0,
+        31
+      ]
+    },
+    {
+      "name": "OWN_no_20261214_152257_REAL20_F",
+      "label": "no",
+      "group": "REAL20",
+      "range": [
+        0,
+        34
+      ]
+    },
+    {
+      "name": "OWN_no_20261214_152323_REAL20_F",
+      "label": "no",
+      "group": "REAL20",
+      "range": [
+        0,
+        59
+      ]
+    },
+    {
+      "name": "OWN_no_20261214_152332_REAL20_F",
+      "label": "no",
+      "group": "REAL20",
+      "range": [
+        0,
+        36
+      ]
+    },
+    {
+      "name": "OWN_no_20261214_152357_REAL20_F",
+      "label": "no",
+      "group": "REAL20",
+      "range": [
+        0,
+        30
+      ]
+    },
+    {
+      "name": "OWN_no_20261214_154204_REAL19_F",
+      "label": "no",
+      "group": "REAL19",
+      "range": [
+        0,
+        15
+      ]
+    },
+    {
+      "name": "OWN_no_20261214_154207_REAL19_F",
+      "label": "no",
+      "group": "REAL19",
+      "range": [
+        0,
+        17
+      ]
+    },
+    {
+      "name": "OWN_no_20261214_154211_REAL19_F",
+      "label": "no",
+      "group": "REAL19",
+      "range": [
+        0,
+        18
+      ]
+    },
+    {
+      "name": "OWN_no_20261214_154215_REAL19_F",
+      "label": "no",
+      "group": "REAL19",
+      "range": [
+        0,
+        14
+      ]
+    },
+    {
+      "name": "OWN_no_20261214_154219_REAL19_F",
+      "label": "no",
+      "group": "REAL19",
+      "range": [
+        0,
+        11
+      ]
+    },
+    {
+      "name": "OWN_no_20261223_142534_REAL19_F",
+      "label": "no",
+      "group": "REAL19",
+      "range": [
+        0,
+        30
+      ]
+    },
+    {
+      "name": "OWN_no_20261223_142605_REAL19_F",
+      "label": "no",
+      "group": "REAL19",
+      "range": [
+        0,
+        39
+      ]
+    },
+    {
+      "name": "OWN_no_20261223_142612_REAL19_F",
+      "label": "no",
+      "group": "REAL19",
+      "range": [
+        0,
+        64
+      ]
+    },
+    {
+      "name": "OWN_no_20261223_151145_REAL22_F",
+      "label": "no",
+      "group": "REAL22",
+      "range": [
+        0,
+        44
+      ]
+    },
+    {
+      "name": "OWN_no_20261223_151156_REAL22_F",
+      "label": "no",
+      "group": "REAL22",
+      "range": [
+        0,
+        32
+      ]
+    },
+    {
+      "name": "OWN_no_20261223_151205_REAL22_F",
+      "label": "no",
+      "group": "REAL22",
+      "range": [
+        0,
+        39
+      ]
+    },
+    {
+      "name": "OWN_no_20261223_152505_REAL21_F",
+      "label": "no",
+      "group": "REAL21",
+      "range": [
+        0,
+        37
+      ]
+    },
+    {
+      "name": "OWN_no_20261223_153557_REAL23_F",
+      "label": "no",
+      "group": "REAL23",
+      "range": [
+        0,
+        44
+      ]
+    },
+    {
+      "name": "OWN_no_20261223_153609_REAL23_F",
+      "label": "no",
+      "group": "REAL23",
+      "range": [
+        0,
+        30
+      ]
+    },
+    {
+      "name": "OWN_no_20261223_153634_REAL23_F",
+      "label": "no",
+      "group": "REAL23",
+      "range": [
+        0,
+        30
+      ]
+    },
+    {
+      "name": "OWN_what_20261223_142644_REAL19_F",
+      "label": "what",
+      "group": "REAL19",
+      "range": [
+        0,
+        72
+      ]
+    },
+    {
+      "name": "OWN_what_20261223_142653_REAL19_F",
+      "label": "what",
+      "group": "REAL19",
+      "range": [
+        0,
+        42
+      ]
+    },
+    {
+      "name": "OWN_what_20261223_142700_REAL19_F",
+      "label": "what",
+      "group": "REAL19",
+      "range": [
+        0,
+        37
+      ]
+    },
+    {
+      "name": "OWN_what_20261223_151319_REAL22_F",
+      "label": "what",
+      "group": "REAL22",
+      "range": [
+        0,
+        57
+      ]
+    },
+    {
+      "name": "OWN_what_20261223_151333_REAL22_F",
+      "label": "what",
+      "group": "REAL22",
+      "range": [
+        0,
+        31
+      ]
+    },
+    {
+      "name": "OWN_what_20261223_152624_REAL21_F",
+      "label": "what",
+      "group": "REAL21",
+      "range": [
+        0,
+        55
+      ]
+    },
+    {
+      "name": "OWN_what_20261223_152642_REAL21_F",
+      "label": "what",
+      "group": "REAL21",
+      "range": [
+        0,
+        37
+      ]
+    },
+    {
+      "name": "OWN_what_20261223_152658_REAL21_F",
+      "label": "what",
+      "group": "REAL21",
+      "range": [
+        0,
+        37
+      ]
+    },
+    {
+      "name": "OWN_what_20261223_153707_REAL23_F",
+      "label": "what",
+      "group": "REAL23",
+      "range": [
+        0,
+        39
+      ]
+    },
+    {
+      "name": "OWN_what_20261223_153717_REAL23_F",
+      "label": "what",
+      "group": "REAL23",
+      "range": [
+        0,
+        44
+      ]
+    },
+    {
+      "name": "OWN_what_20261223_153726_REAL23_F",
+      "label": "what",
+      "group": "REAL23",
+      "range": [
+        0,
+        30
+      ]
+    },
+    {
+      "name": "NIA_SL_SEN0336_REAL01_F",
+      "label": "what",
+      "group": "REAL01",
+      "range": [
+        49,
+        78
+      ]
+    },
+    {
+      "name": "NIA_SL_SEN0336_REAL02_F",
+      "label": "what",
+      "group": "REAL02",
+      "range": [
+        54,
+        80
+      ]
+    },
+    {
+      "name": "NIA_SL_SEN0336_REAL03_F",
+      "label": "what",
+      "group": "REAL03",
+      "range": [
+        43,
+        70
+      ]
+    },
+    {
+      "name": "NIA_SL_SEN0336_REAL04_F",
+      "label": "what",
+      "group": "REAL04",
+      "range": [
+        48,
+        70
+      ]
+    },
+    {
+      "name": "NIA_SL_SEN0336_REAL05_F",
+      "label": "what",
+      "group": "REAL05",
+      "range": [
+        56,
+        74
+      ]
+    },
+    {
+      "name": "NIA_SL_SEN0336_REAL06_F",
+      "label": "what",
+      "group": "REAL06",
+      "range": [
+        46,
+        71
+      ]
+    },
+    {
+      "name": "NIA_SL_SEN0336_REAL07_F",
+      "label": "what",
+      "group": "REAL07",
+      "range": [
+        35,
+        57
+      ]
+    },
+    {
+      "name": "NIA_SL_SEN0336_REAL08_F",
+      "label": "what",
+      "group": "REAL08",
+      "range": [
+        37,
+        62
+      ]
+    },
+    {
+      "name": "NIA_SL_SEN0336_REAL09_F",
+      "label": "what",
+      "group": "REAL09",
+      "range": [
+        60,
+        90
+      ]
+    },
+    {
+      "name": "NIA_SL_SEN0336_REAL10_F",
+      "label": "what",
+      "group": "REAL10",
+      "range": [
+        51,
+        91
+      ]
+    },
+    {
+      "name": "NIA_SL_SEN0336_REAL11_F",
+      "label": "what",
+      "group": "REAL11",
+      "range": [
+        22,
+        45
+      ]
+    },
+    {
+      "name": "NIA_SL_SEN0336_REAL12_F",
+      "label": "what",
+      "group": "REAL12",
+      "range": [
+        56,
+        82
+      ]
+    },
+    {
+      "name": "NIA_SL_SEN0336_REAL13_F",
+      "label": "what",
+      "group": "REAL13",
+      "range": [
+        43,
+        79
+      ]
+    },
+    {
+      "name": "NIA_SL_SEN0336_REAL14_F",
+      "label": "what",
+      "group": "REAL14",
+      "range": [
+        47,
+        80
+      ]
+    },
+    {
+      "name": "NIA_SL_SEN0336_REAL15_F",
+      "label": "what",
+      "group": "REAL15",
+      "range": [
+        43,
+        85
+      ]
+    },
+    {
+      "name": "NIA_SL_SEN0336_REAL16_F",
+      "label": "what",
+      "group": "REAL16",
+      "range": [
+        28,
+        64
+      ]
+    },
+    {
+      "name": "NIA_SL_SEN0336_REAL17_F",
+      "label": "what",
+      "group": "REAL17",
+      "range": [
+        68,
+        94
+      ]
+    },
+    {
+      "name": "NIA_SL_SEN0336_REAL18_F",
+      "label": "what",
+      "group": "REAL18",
+      "range": [
+        47,
+        72
+      ]
+    },
+    {
+      "name": "NIA_SL_SEN0337_REAL01_F",
+      "label": "name",
+      "group": "REAL01",
+      "range": [
+        50,
+        64
+      ]
+    },
+    {
+      "name": "NIA_SL_SEN0337_REAL02_F",
+      "label": "name",
+      "group": "REAL02",
+      "range": [
+        45,
+        61
+      ]
+    },
+    {
+      "name": "NIA_SL_SEN0337_REAL03_F",
+      "label": "name",
+      "group": "REAL03",
+      "range": [
+        41,
+        55
+      ]
+    },
+    {
+      "name": "NIA_SL_SEN0337_REAL04_F",
+      "label": "name",
+      "group": "REAL04",
+      "range": [
+        52,
+        66
+      ]
+    },
+    {
+      "name": "NIA_SL_SEN0337_REAL05_F",
+      "label": "name",
+      "group": "REAL05",
+      "range": [
+        36,
+        58
+      ]
+    },
+    {
+      "name": "NIA_SL_SEN0337_REAL06_F",
+      "label": "name",
+      "group": "REAL06",
+      "range": [
+        46,
+        68
+      ]
+    },
+    {
+      "name": "NIA_SL_SEN0337_REAL08_F",
+      "label": "name",
+      "group": "REAL08",
+      "range": [
+        50,
+        66
+      ]
+    },
+    {
+      "name": "NIA_SL_SEN0337_REAL09_F",
+      "label": "name",
+      "group": "REAL09",
+      "range": [
+        66,
+        78
+      ]
+    },
+    {
+      "name": "NIA_SL_SEN0337_REAL10_F",
+      "label": "name",
+      "group": "REAL10",
+      "range": [
+        69,
+        91
+      ]
+    },
+    {
+      "name": "NIA_SL_SEN0337_REAL11_F",
+      "label": "name",
+      "group": "REAL11",
+      "range": [
+        42,
+        55
+      ]
+    },
+    {
+      "name": "NIA_SL_SEN0337_REAL12_F",
+      "label": "name",
+      "group": "REAL12",
+      "range": [
+        47,
+        62
+      ]
+    },
+    {
+      "name": "NIA_SL_SEN0337_REAL14_F",
+      "label": "name",
+      "group": "REAL14",
+      "range": [
+        63,
+        78
+      ]
+    },
+    {
+      "name": "NIA_SL_SEN0337_REAL15_F",
+      "label": "name",
+      "group": "REAL15",
+      "range": [
+        64,
+        85
+      ]
+    },
+    {
+      "name": "NIA_SL_SEN0337_REAL16_F",
+      "label": "name",
+      "group": "REAL16",
+      "range": [
+        32,
+        46
+      ]
+    },
+    {
+      "name": "NIA_SL_SEN0337_REAL17_F",
+      "label": "name",
+      "group": "REAL17",
+      "range": [
+        68,
+        83
+      ]
+    },
+    {
+      "name": "NIA_SL_SEN0337_REAL18_F",
+      "label": "name",
+      "group": "REAL18",
+      "range": [
+        52,
+        70
+      ]
+    },
+    {
+      "name": "OWN_name_20261223_150302_REAL19_F",
+      "label": "name",
+      "group": "REAL19",
+      "range": [
+        0,
+        31
+      ]
+    },
+    {
+      "name": "OWN_name_20261223_150309_REAL19_F",
+      "label": "name",
+      "group": "REAL19",
+      "range": [
+        0,
+        30
+      ]
+    },
+    {
+      "name": "OWN_name_20261223_150316_REAL19_F",
+      "label": "name",
+      "group": "REAL19",
+      "range": [
+        0,
+        31
+      ]
+    },
+    {
+      "name": "OWN_name_20261223_151950_REAL22_F",
+      "label": "name",
+      "group": "REAL22",
+      "range": [
+        0,
+        36
+      ]
+    },
+    {
+      "name": "OWN_name_20261223_153004_REAL21_F",
+      "label": "name",
+      "group": "REAL21",
+      "range": [
+        0,
+        30
+      ]
+    },
+    {
+      "name": "OWN_name_20261223_153009_REAL21_F",
+      "label": "name",
+      "group": "REAL21",
+      "range": [
+        0,
+        30
+      ]
+    },
+    {
+      "name": "OWN_name_20261223_153015_REAL21_F",
+      "label": "name",
+      "group": "REAL21",
+      "range": [
+        0,
+        34
+      ]
+    },
+    {
+      "name": "OWN_yes_20261223_142711_REAL19_F",
+      "label": "yes",
+      "group": "REAL19",
+      "range": [
+        0,
+        30
+      ]
+    },
+    {
+      "name": "OWN_yes_20261223_142718_REAL19_F",
+      "label": "yes",
+      "group": "REAL19",
+      "range": [
+        0,
+        31
+      ]
+    },
+    {
+      "name": "OWN_yes_20261223_142726_REAL19_F",
+      "label": "yes",
+      "group": "REAL19",
+      "range": [
+        0,
+        52
+      ]
+    },
+    {
+      "name": "OWN_yes_20261223_151428_REAL22_F",
+      "label": "yes",
+      "group": "REAL22",
+      "range": [
+        0,
+        46
+      ]
+    },
+    {
+      "name": "OWN_yes_20261223_151514_REAL22_F",
+      "label": "yes",
+      "group": "REAL22",
+      "range": [
+        0,
+        45
+      ]
+    },
+    {
+      "name": "OWN_yes_20261223_151539_REAL22_F",
+      "label": "yes",
+      "group": "REAL22",
+      "range": [
+        0,
+        41
+      ]
+    },
+    {
+      "name": "OWN_yes_20261223_152750_REAL21_F",
+      "label": "yes",
+      "group": "REAL21",
+      "range": [
+        0,
+        47
+      ]
+    },
+    {
+      "name": "OWN_yes_20261223_153800_REAL23_F",
+      "label": "yes",
+      "group": "REAL23",
+      "range": [
+        0,
+        15
+      ]
+    },
+    {
+      "name": "OWN_yes_20261223_153819_REAL23_F",
+      "label": "yes",
+      "group": "REAL23",
+      "range": [
+        0,
+        30
+      ]
+    },
+    {
+      "name": "OWN_yes_20261223_153827_REAL23_F",
+      "label": "yes",
+      "group": "REAL23",
+      "range": [
+        0,
+        30
+      ]
+    },
+    {
+      "name": "NIA_SL_WORD1174_REAL01_F",
+      "label": "yes",
+      "group": "REAL01",
+      "range": [
+        49,
+        76
+      ]
+    },
+    {
+      "name": "NIA_SL_WORD1174_REAL06_F",
+      "label": "yes",
+      "group": "REAL06",
+      "range": [
+        40,
+        64
+      ]
+    },
+    {
+      "name": "NIA_SL_WORD1174_REAL09_F",
+      "label": "yes",
+      "group": "REAL09",
+      "range": [
+        46,
+        67
+      ]
+    },
+    {
+      "name": "NIA_SL_WORD1174_REAL12_F",
+      "label": "yes",
+      "group": "REAL12",
+      "range": [
+        43,
+        62
+      ]
+    },
+    {
+      "name": "NIA_SL_WORD1174_REAL15_F",
+      "label": "yes",
+      "group": "REAL15",
+      "range": [
+        47,
+        77
+      ]
+    },
+    {
+      "name": "NIA_SL_WORD1174_REAL17_F",
+      "label": "yes",
+      "group": "REAL17",
+      "range": [
+        33,
+        61
+      ]
+    },
+    {
+      "name": "NIA_SL_SEN0337_REAL01_F",
+      "label": "what",
+      "group": "REAL01",
+      "range": [
+        65,
+        95
+      ]
+    },
+    {
+      "name": "NIA_SL_SEN0337_REAL02_F",
+      "label": "what",
+      "group": "REAL02",
+      "range": [
+        63,
+        90
+      ]
+    },
+    {
+      "name": "NIA_SL_SEN0337_REAL03_F",
+      "label": "what",
+      "group": "REAL03",
+      "range": [
+        56,
+        85
+      ]
+    },
+    {
+      "name": "NIA_SL_SEN0337_REAL04_F",
+      "label": "what",
+      "group": "REAL04",
+      "range": [
+        66,
+        91
+      ]
+    },
+    {
+      "name": "NIA_SL_SEN0337_REAL05_F",
+      "label": "what",
+      "group": "REAL05",
+      "range": [
+        56,
+        83
+      ]
+    },
+    {
+      "name": "NIA_SL_SEN0337_REAL06_F",
+      "label": "what",
+      "group": "REAL06",
+      "range": [
+        67,
+        93
+      ]
+    },
+    {
+      "name": "NIA_SL_SEN0337_REAL07_F",
+      "label": "what",
+      "group": "REAL07",
+      "range": [
+        58,
+        78
+      ]
+    },
+    {
+      "name": "NIA_SL_SEN0337_REAL08_F",
+      "label": "what",
+      "group": "REAL08",
+      "range": [
+        67,
+        95
+      ]
+    },
+    {
+      "name": "NIA_SL_SEN0337_REAL09_F",
+      "label": "what",
+      "group": "REAL09",
+      "range": [
+        78,
+        112
+      ]
+    },
+    {
+      "name": "NIA_SL_SEN0337_REAL10_F",
+      "label": "what",
+      "group": "REAL10",
+      "range": [
+        91,
+        126
+      ]
+    },
+    {
+      "name": "NIA_SL_SEN0337_REAL11_F",
+      "label": "what",
+      "group": "REAL11",
+      "range": [
+        53,
+        83
+      ]
+    },
+    {
+      "name": "NIA_SL_SEN0337_REAL12_F",
+      "label": "what",
+      "group": "REAL12",
+      "range": [
+        64,
+        88
+      ]
+    },
+    {
+      "name": "NIA_SL_SEN0337_REAL13_F",
+      "label": "what",
+      "group": "REAL13",
+      "range": [
+        76,
+        106
+      ]
+    },
+    {
+      "name": "NIA_SL_SEN0337_REAL14_F",
+      "label": "what",
+      "group": "REAL14",
+      "range": [
+        77,
+        109
+      ]
+    },
+    {
+      "name": "NIA_SL_SEN0337_REAL15_F",
+      "label": "what",
+      "group": "REAL15",
+      "range": [
+        83,
+        124
+      ]
+    },
+    {
+      "name": "NIA_SL_SEN0337_REAL16_F",
+      "label": "what",
+      "group": "REAL16",
+      "range": [
+        46,
+        76
+      ]
+    },
+    {
+      "name": "NIA_SL_SEN0337_REAL17_F",
+      "label": "what",
+      "group": "REAL17",
+      "range": [
+        82,
+        115
+      ]
+    },
+    {
+      "name": "NIA_SL_SEN0337_REAL18_F",
+      "label": "what",
+      "group": "REAL18",
+      "range": [
+        69,
+        100
+      ]
+    },
+    {
+      "name": "OWN_hello_20261208_133536_REAL20_F",
+      "label": "none",
+      "group": "REAL20",
+      "range": [
+        0,
+        77
+      ]
+    },
+    {
+      "name": "OWN_hello_20261208_133536_REAL20_F",
+      "label": "none",
+      "group": "REAL20",
+      "range": [
+        0,
+        77
+      ]
+    },
+    {
+      "name": "OWN_hello_20261208_133544_REAL20_F",
+      "label": "none",
+      "group": "REAL20",
+      "range": [
+        0,
+        74
+      ]
+    },
+    {
+      "name": "OWN_hello_20261208_133544_REAL20_F",
+      "label": "none",
+      "group": "REAL20",
+      "range": [
+        0,
+        74
+      ]
+    },
+    {
+      "name": "OWN_hello_20261208_133553_REAL20_F",
+      "label": "none",
+      "group": "REAL20",
+      "range": [
+        0,
+        57
+      ]
+    },
+    {
+      "name": "OWN_hello_20261208_133553_REAL20_F",
+      "label": "none",
+      "group": "REAL20",
+      "range": [
+        0,
+        57
+      ]
+    },
+    {
+      "name": "OWN_hello_20261208_134202_REAL20_F",
+      "label": "none",
+      "group": "REAL20",
+      "range": [
+        0,
+        82
+      ]
+    },
+    {
+      "name": "OWN_hello_20261208_134202_REAL20_F",
+      "label": "none",
+      "group": "REAL20",
+      "range": [
+        0,
+        82
+      ]
+    },
+    {
+      "name": "OWN_hello_20261214_152450_REAL20_F",
+      "label": "none",
+      "group": "REAL20",
+      "range": [
+        0,
+        51
+      ]
+    },
+    {
+      "name": "OWN_hello_20261214_152450_REAL20_F",
+      "label": "none",
+      "group": "REAL20",
+      "range": [
+        0,
+        51
+      ]
+    },
+    {
+      "name": "OWN_hello_20261214_152458_REAL20_F",
+      "label": "none",
+      "group": "REAL20",
+      "range": [
+        0,
+        57
+      ]
+    },
+    {
+      "name": "OWN_hello_20261214_152458_REAL20_F",
+      "label": "none",
+      "group": "REAL20",
+      "range": [
+        0,
+        57
+      ]
+    },
+    {
+      "name": "OWN_hello_20261214_152505_REAL20_F",
+      "label": "none",
+      "group": "REAL20",
+      "range": [
+        0,
+        60
+      ]
+    },
+    {
+      "name": "OWN_hello_20261214_152505_REAL20_F",
+      "label": "none",
+      "group": "REAL20",
+      "range": [
+        0,
+        60
+      ]
+    },
+    {
+      "name": "OWN_hello_20261214_152513_REAL20_F",
+      "label": "none",
+      "group": "REAL20",
+      "range": [
+        0,
+        61
+      ]
+    },
+    {
+      "name": "OWN_hello_20261214_152513_REAL20_F",
+      "label": "none",
+      "group": "REAL20",
+      "range": [
+        0,
+        61
+      ]
+    },
+    {
+      "name": "OWN_hello_20261214_152520_REAL20_F",
+      "label": "none",
+      "group": "REAL20",
+      "range": [
+        0,
+        53
+      ]
+    },
+    {
+      "name": "OWN_hello_20261214_152520_REAL20_F",
+      "label": "none",
+      "group": "REAL20",
+      "range": [
+        0,
+        53
+      ]
+    },
+    {
+      "name": "OWN_hello_20261214_154038_REAL19_F",
+      "label": "none",
+      "group": "REAL19",
+      "range": [
+        0,
+        19
+      ]
+    },
+    {
+      "name": "OWN_hello_20261214_154038_REAL19_F",
+      "label": "none",
+      "group": "REAL19",
+      "range": [
+        0,
+        19
+      ]
+    },
+    {
+      "name": "OWN_hello_20261214_154043_REAL19_F",
+      "label": "none",
+      "group": "REAL19",
+      "range": [
+        0,
+        16
+      ]
+    },
+    {
+      "name": "OWN_hello_20261214_154043_REAL19_F",
+      "label": "none",
+      "group": "REAL19",
+      "range": [
+        0,
+        16
+      ]
+    },
+    {
+      "name": "OWN_hello_20261214_154047_REAL19_F",
+      "label": "none",
+      "group": "REAL19",
+      "range": [
+        0,
+        19
+      ]
+    },
+    {
+      "name": "OWN_hello_20261214_154047_REAL19_F",
+      "label": "none",
+      "group": "REAL19",
+      "range": [
+        0,
+        19
+      ]
+    },
+    {
+      "name": "OWN_hello_20261214_154052_REAL19_F",
+      "label": "none",
+      "group": "REAL19",
+      "range": [
+        0,
+        20
+      ]
+    },
+    {
+      "name": "OWN_hello_20261214_154052_REAL19_F",
+      "label": "none",
+      "group": "REAL19",
+      "range": [
+        0,
+        20
+      ]
+    },
+    {
+      "name": "OWN_hello_20261214_154058_REAL19_F",
+      "label": "none",
+      "group": "REAL19",
+      "range": [
+        0,
+        21
+      ]
+    },
+    {
+      "name": "OWN_hello_20261214_154058_REAL19_F",
+      "label": "none",
+      "group": "REAL19",
+      "range": [
+        0,
+        21
+      ]
+    },
+    {
+      "name": "OWN_hello_20261214_154103_REAL19_F",
+      "label": "none",
+      "group": "REAL19",
+      "range": [
+        0,
+        20
+      ]
+    },
+    {
+      "name": "OWN_hello_20261214_154103_REAL19_F",
+      "label": "none",
+      "group": "REAL19",
+      "range": [
+        0,
+        20
+      ]
+    },
+    {
+      "name": "OWN_hello_20261223_142401_REAL19_F",
+      "label": "none",
+      "group": "REAL19",
+      "range": [
+        0,
+        77
+      ]
+    },
+    {
+      "name": "OWN_hello_20261223_142401_REAL19_F",
+      "label": "none",
+      "group": "REAL19",
+      "range": [
+        0,
+        77
+      ]
+    },
+    {
+      "name": "OWN_hello_20261223_142413_REAL19_F",
+      "label": "none",
+      "group": "REAL19",
+      "range": [
+        0,
+        51
+      ]
+    },
+    {
+      "name": "OWN_hello_20261223_142413_REAL19_F",
+      "label": "none",
+      "group": "REAL19",
+      "range": [
+        0,
+        51
+      ]
+    },
+    {
+      "name": "OWN_hello_20261223_142424_REAL19_F",
+      "label": "none",
+      "group": "REAL19",
+      "range": [
+        0,
+        58
+      ]
+    },
+    {
+      "name": "OWN_hello_20261223_142424_REAL19_F",
+      "label": "none",
+      "group": "REAL19",
+      "range": [
+        0,
+        58
+      ]
+    },
+    {
+      "name": "OWN_hello_20261223_150843_REAL22_F",
+      "label": "none",
+      "group": "REAL22",
+      "range": [
+        0,
+        84
+      ]
+    },
+    {
+      "name": "OWN_hello_20261223_150843_REAL22_F",
+      "label": "none",
+      "group": "REAL22",
+      "range": [
+        0,
+        84
+      ]
+    },
+    {
+      "name": "OWN_hello_20261223_150902_REAL22_F",
+      "label": "none",
+      "group": "REAL22",
+      "range": [
+        0,
+        88
+      ]
+    },
+    {
+      "name": "OWN_hello_20261223_150902_REAL22_F",
+      "label": "none",
+      "group": "REAL22",
+      "range": [
+        0,
+        88
+      ]
+    },
+    {
+      "name": "OWN_hello_20261223_150917_REAL22_F",
+      "label": "none",
+      "group": "REAL22",
+      "range": [
+        0,
+        71
+      ]
+    },
+    {
+      "name": "OWN_hello_20261223_150917_REAL22_F",
+      "label": "none",
+      "group": "REAL22",
+      "range": [
+        0,
+        71
+      ]
+    },
+    {
+      "name": "OWN_hello_20261223_152211_REAL21_F",
+      "label": "none",
+      "group": "REAL21",
+      "range": [
+        0,
+        69
+      ]
+    },
+    {
+      "name": "OWN_hello_20261223_152211_REAL21_F",
+      "label": "none",
+      "group": "REAL21",
+      "range": [
+        0,
+        69
+      ]
+    },
+    {
+      "name": "OWN_hello_20261223_152319_REAL21_F",
+      "label": "none",
+      "group": "REAL21",
+      "range": [
+        0,
+        91
+      ]
+    },
+    {
+      "name": "OWN_hello_20261223_152319_REAL21_F",
+      "label": "none",
+      "group": "REAL21",
+      "range": [
+        0,
+        91
+      ]
+    },
+    {
+      "name": "OWN_hello_20261223_152334_REAL21_F",
+      "label": "none",
+      "group": "REAL21",
+      "range": [
+        0,
+        30
+      ]
+    },
+    {
+      "name": "OWN_hello_20261223_152334_REAL21_F",
+      "label": "none",
+      "group": "REAL21",
+      "range": [
+        0,
+        30
+      ]
+    },
+    {
+      "name": "OWN_hello_20261223_153426_REAL23_F",
+      "label": "none",
+      "group": "REAL23",
+      "range": [
+        0,
+        41
+      ]
+    },
+    {
+      "name": "OWN_hello_20261223_153426_REAL23_F",
+      "label": "none",
+      "group": "REAL23",
+      "range": [
+        0,
+        41
+      ]
+    },
+    {
+      "name": "OWN_hello_20261223_153510_REAL23_F",
+      "label": "none",
+      "group": "REAL23",
+      "range": [
+        0,
+        75
+      ]
+    },
+    {
+      "name": "OWN_hello_20261223_153510_REAL23_F",
+      "label": "none",
+      "group": "REAL23",
+      "range": [
+        0,
+        75
+      ]
+    },
+    {
+      "name": "OWN_hello_20261223_153523_REAL23_F",
+      "label": "none",
+      "group": "REAL23",
+      "range": [
+        0,
+        78
+      ]
+    },
+    {
+      "name": "OWN_hello_20261223_153523_REAL23_F",
+      "label": "none",
+      "group": "REAL23",
+      "range": [
+        0,
+        78
+      ]
+    },
+    {
+      "name": "NIA_SL_SEN0354_REAL03_F",
+      "label": "none",
+      "group": "REAL03",
+      "range": [
+        40,
+        79
+      ]
+    },
+    {
+      "name": "NIA_SL_SEN0354_REAL03_F",
+      "label": "none",
+      "group": "REAL03",
+      "range": [
+        40,
+        79
+      ]
+    },
+    {
+      "name": "NIA_SL_SEN0354_REAL04_F",
+      "label": "none",
+      "group": "REAL04",
+      "range": [
+        44,
+        81
+      ]
+    },
+    {
+      "name": "NIA_SL_SEN0354_REAL04_F",
+      "label": "none",
+      "group": "REAL04",
+      "range": [
+        44,
+        81
+      ]
+    },
+    {
+      "name": "NIA_SL_SEN0354_REAL06_F",
+      "label": "none",
+      "group": "REAL06",
+      "range": [
+        44,
+        85
+      ]
+    },
+    {
+      "name": "NIA_SL_SEN0354_REAL06_F",
+      "label": "none",
+      "group": "REAL06",
+      "range": [
+        44,
+        85
+      ]
+    },
+    {
+      "name": "NIA_SL_SEN0354_REAL07_F",
+      "label": "none",
+      "group": "REAL07",
+      "range": [
+        25,
+        58
+      ]
+    },
+    {
+      "name": "NIA_SL_SEN0354_REAL07_F",
+      "label": "none",
+      "group": "REAL07",
+      "range": [
+        25,
+        58
+      ]
+    },
+    {
+      "name": "NIA_SL_SEN0354_REAL10_F",
+      "label": "none",
+      "group": "REAL10",
+      "range": [
+        55,
+        105
+      ]
+    },
+    {
+      "name": "NIA_SL_SEN0354_REAL10_F",
+      "label": "none",
+      "group": "REAL10",
+      "range": [
+        55,
+        105
+      ]
+    },
+    {
+      "name": "NIA_SL_SEN0354_REAL11_F",
+      "label": "none",
+      "group": "REAL11",
+      "range": [
+        37,
+        73
+      ]
+    },
+    {
+      "name": "NIA_SL_SEN0354_REAL11_F",
+      "label": "none",
+      "group": "REAL11",
+      "range": [
+        37,
+        73
+      ]
+    },
+    {
+      "name": "NIA_SL_SEN0354_REAL11_F",
+      "label": "none",
+      "group": "REAL11",
+      "range": [
+        37,
+        73
+      ]
+    },
+    {
+      "name": "NIA_SL_SEN0354_REAL11_F",
+      "label": "none",
+      "group": "REAL11",
+      "range": [
+        37,
+        73
+      ]
+    },
+    {
+      "name": "NIA_SL_SEN0354_REAL12_F",
+      "label": "none",
+      "group": "REAL12",
+      "range": [
+        28,
+        59
+      ]
+    },
+    {
+      "name": "NIA_SL_SEN0354_REAL12_F",
+      "label": "none",
+      "group": "REAL12",
+      "range": [
+        28,
+        59
+      ]
+    },
+    {
+      "name": "NIA_SL_SEN0354_REAL13_F",
+      "label": "none",
+      "group": "REAL13",
+      "range": [
+        60,
+        95
+      ]
+    },
+    {
+      "name": "NIA_SL_SEN0354_REAL13_F",
+      "label": "none",
+      "group": "REAL13",
+      "range": [
+        60,
+        95
+      ]
+    },
+    {
+      "name": "NIA_SL_SEN0354_REAL13_F",
+      "label": "none",
+      "group": "REAL13",
+      "range": [
+        60,
+        95
+      ]
+    },
+    {
+      "name": "NIA_SL_SEN0354_REAL15_F",
+      "label": "none",
+      "group": "REAL15",
+      "range": [
+        57,
+        100
+      ]
+    },
+    {
+      "name": "NIA_SL_SEN0354_REAL15_F",
+      "label": "none",
+      "group": "REAL15",
+      "range": [
+        57,
+        100
+      ]
+    },
+    {
+      "name": "OWN_no_20261214_152248_REAL20_F",
+      "label": "none",
+      "group": "REAL20",
+      "range": [
+        0,
+        31
+      ]
+    },
+    {
+      "name": "OWN_no_20261214_152248_REAL20_F",
+      "label": "none",
+      "group": "REAL20",
+      "range": [
+        0,
+        31
+      ]
+    },
+    {
+      "name": "OWN_no_20261214_152257_REAL20_F",
+      "label": "none",
+      "group": "REAL20",
+      "range": [
+        0,
+        34
+      ]
+    },
+    {
+      "name": "OWN_no_20261214_152257_REAL20_F",
+      "label": "none",
+      "group": "REAL20",
+      "range": [
+        0,
+        34
+      ]
+    },
+    {
+      "name": "OWN_no_20261214_152323_REAL20_F",
+      "label": "none",
+      "group": "REAL20",
+      "range": [
+        0,
+        59
+      ]
+    },
+    {
+      "name": "OWN_no_20261214_152323_REAL20_F",
+      "label": "none",
+      "group": "REAL20",
+      "range": [
+        0,
+        59
+      ]
+    },
+    {
+      "name": "OWN_no_20261214_152332_REAL20_F",
+      "label": "none",
+      "group": "REAL20",
+      "range": [
+        0,
+        36
+      ]
+    },
+    {
+      "name": "OWN_no_20261214_152332_REAL20_F",
+      "label": "none",
+      "group": "REAL20",
+      "range": [
+        0,
+        36
+      ]
+    },
+    {
+      "name": "OWN_no_20261214_152357_REAL20_F",
+      "label": "none",
+      "group": "REAL20",
+      "range": [
+        0,
+        30
+      ]
+    },
+    {
+      "name": "OWN_no_20261214_152357_REAL20_F",
+      "label": "none",
+      "group": "REAL20",
+      "range": [
+        0,
+        30
+      ]
+    },
+    {
+      "name": "OWN_no_20261214_154207_REAL19_F",
+      "label": "none",
+      "group": "REAL19",
+      "range": [
+        0,
+        17
+      ]
+    },
+    {
+      "name": "OWN_no_20261214_154207_REAL19_F",
+      "label": "none",
+      "group": "REAL19",
+      "range": [
+        0,
+        17
+      ]
+    },
+    {
+      "name": "OWN_no_20261214_154215_REAL19_F",
+      "label": "none",
+      "group": "REAL19",
+      "range": [
+        0,
+        14
+      ]
+    },
+    {
+      "name": "OWN_no_20261214_154215_REAL19_F",
+      "label": "none",
+      "group": "REAL19",
+      "range": [
+        0,
+        14
+      ]
+    },
+    {
+      "name": "OWN_no_20261223_142534_REAL19_F",
+      "label": "none",
+      "group": "REAL19",
+      "range": [
+        0,
+        30
+      ]
+    },
+    {
+      "name": "OWN_no_20261223_142534_REAL19_F",
+      "label": "none",
+      "group": "REAL19",
+      "range": [
+        0,
+        30
+      ]
+    },
+    {
+      "name": "OWN_no_20261223_142605_REAL19_F",
+      "label": "none",
+      "group": "REAL19",
+      "range": [
+        0,
+        39
+      ]
+    },
+    {
+      "name": "OWN_no_20261223_142605_REAL19_F",
+      "label": "none",
+      "group": "REAL19",
+      "range": [
+        0,
+        39
+      ]
+    },
+    {
+      "name": "OWN_no_20261223_142612_REAL19_F",
+      "label": "none",
+      "group": "REAL19",
+      "range": [
+        0,
+        64
+      ]
+    },
+    {
+      "name": "OWN_no_20261223_142612_REAL19_F",
+      "label": "none",
+      "group": "REAL19",
+      "range": [
+        0,
+        64
+      ]
+    },
+    {
+      "name": "OWN_no_20261223_151145_REAL22_F",
+      "label": "none",
+      "group": "REAL22",
+      "range": [
+        0,
+        44
+      ]
+    },
+    {
+      "name": "OWN_no_20261223_151145_REAL22_F",
+      "label": "none",
+      "group": "REAL22",
+      "range": [
+        0,
+        44
+      ]
+    },
+    {
+      "name": "OWN_no_20261223_151156_REAL22_F",
+      "label": "none",
+      "group": "REAL22",
+      "range": [
+        0,
+        32
+      ]
+    },
+    {
+      "name": "OWN_no_20261223_151156_REAL22_F",
+      "label": "none",
+      "group": "REAL22",
+      "range": [
+        0,
+        32
+      ]
+    },
+    {
+      "name": "OWN_no_20261223_151205_REAL22_F",
+      "label": "none",
+      "group": "REAL22",
+      "range": [
+        0,
+        39
+      ]
+    },
+    {
+      "name": "OWN_no_20261223_151205_REAL22_F",
+      "label": "none",
+      "group": "REAL22",
+      "range": [
+        0,
+        39
+      ]
+    },
+    {
+      "name": "OWN_no_20261223_152505_REAL21_F",
+      "label": "none",
+      "group": "REAL21",
+      "range": [
+        0,
+        37
+      ]
+    },
+    {
+      "name": "OWN_no_20261223_152505_REAL21_F",
+      "label": "none",
+      "group": "REAL21",
+      "range": [
+        0,
+        37
+      ]
+    },
+    {
+      "name": "OWN_no_20261223_153609_REAL23_F",
+      "label": "none",
+      "group": "REAL23",
+      "range": [
+        0,
+        30
+      ]
+    },
+    {
+      "name": "OWN_no_20261223_153609_REAL23_F",
+      "label": "none",
+      "group": "REAL23",
+      "range": [
+        0,
+        30
+      ]
+    },
+    {
+      "name": "OWN_no_20261223_153634_REAL23_F",
+      "label": "none",
+      "group": "REAL23",
+      "range": [
+        0,
+        30
+      ]
+    },
+    {
+      "name": "OWN_no_20261223_153634_REAL23_F",
+      "label": "none",
+      "group": "REAL23",
+      "range": [
+        0,
+        30
+      ]
+    },
+    {
+      "name": "NIA_SL_SEN1045_REAL01_F",
+      "label": "none",
+      "group": "REAL01",
+      "range": [
+        52,
+        94
+      ]
+    },
+    {
+      "name": "NIA_SL_SEN1045_REAL01_F",
+      "label": "none",
+      "group": "REAL01",
+      "range": [
+        52,
+        94
+      ]
+    },
+    {
+      "name": "NIA_SL_SEN1045_REAL01_F",
+      "label": "none",
+      "group": "REAL01",
+      "range": [
+        52,
+        94
+      ]
+    },
+    {
+      "name": "NIA_SL_SEN1045_REAL01_F",
+      "label": "none",
+      "group": "REAL01",
+      "range": [
+        52,
+        94
+      ]
+    },
+    {
+      "name": "NIA_SL_SEN1045_REAL03_F",
+      "label": "none",
+      "group": "REAL03",
+      "range": [
+        59,
+        92
+      ]
+    },
+    {
+      "name": "NIA_SL_SEN1045_REAL03_F",
+      "label": "none",
+      "group": "REAL03",
+      "range": [
+        59,
+        92
+      ]
+    },
+    {
+      "name": "NIA_SL_SEN1045_REAL03_F",
+      "label": "none",
+      "group": "REAL03",
+      "range": [
+        59,
+        92
+      ]
+    },
+    {
+      "name": "NIA_SL_SEN1045_REAL03_F",
+      "label": "none",
+      "group": "REAL03",
+      "range": [
+        59,
+        92
+      ]
+    },
+    {
+      "name": "NIA_SL_SEN1045_REAL04_F",
+      "label": "none",
+      "group": "REAL04",
+      "range": [
+        57,
+        94
+      ]
+    },
+    {
+      "name": "NIA_SL_SEN1045_REAL04_F",
+      "label": "none",
+      "group": "REAL04",
+      "range": [
+        57,
+        94
+      ]
+    },
+    {
+      "name": "NIA_SL_SEN1045_REAL04_F",
+      "label": "none",
+      "group": "REAL04",
+      "range": [
+        57,
+        94
+      ]
+    },
+    {
+      "name": "NIA_SL_SEN1045_REAL05_F",
+      "label": "none",
+      "group": "REAL05",
+      "range": [
+        49,
+        75
+      ]
+    },
+    {
+      "name": "NIA_SL_SEN1045_REAL05_F",
+      "label": "none",
+      "group": "REAL05",
+      "range": [
+        49,
+        75
+      ]
+    },
+    {
+      "name": "NIA_SL_SEN1045_REAL05_F",
+      "label": "none",
+      "group": "REAL05",
+      "range": [
+        49,
+        75
+      ]
+    },
+    {
+      "name": "NIA_SL_SEN1045_REAL05_F",
+      "label": "none",
+      "group": "REAL05",
+      "range": [
+        49,
+        75
+      ]
+    },
+    {
+      "name": "NIA_SL_SEN1045_REAL06_F",
+      "label": "none",
+      "group": "REAL06",
+      "range": [
+        34,
+        64
+      ]
+    },
+    {
+      "name": "NIA_SL_SEN1045_REAL06_F",
+      "label": "none",
+      "group": "REAL06",
+      "range": [
+        34,
+        64
+      ]
+    },
+    {
+      "name": "NIA_SL_SEN1045_REAL06_F",
+      "label": "none",
+      "group": "REAL06",
+      "range": [
+        34,
+        64
+      ]
+    },
+    {
+      "name": "NIA_SL_SEN1045_REAL07_F",
+      "label": "none",
+      "group": "REAL07",
+      "range": [
+        40,
+        65
+      ]
+    },
+    {
+      "name": "NIA_SL_SEN1045_REAL07_F",
+      "label": "none",
+      "group": "REAL07",
+      "range": [
+        40,
+        65
+      ]
+    },
+    {
+      "name": "NIA_SL_SEN1045_REAL07_F",
+      "label": "none",
+      "group": "REAL07",
+      "range": [
+        40,
+        65
+      ]
+    },
+    {
+      "name": "NIA_SL_SEN1045_REAL07_F",
+      "label": "none",
+      "group": "REAL07",
+      "range": [
+        40,
+        65
+      ]
+    },
+    {
+      "name": "NIA_SL_SEN1045_REAL08_F",
+      "label": "none",
+      "group": "REAL08",
+      "range": [
+        58,
+        90
+      ]
+    },
+    {
+      "name": "NIA_SL_SEN1045_REAL08_F",
+      "label": "none",
+      "group": "REAL08",
+      "range": [
+        58,
+        90
+      ]
+    },
+    {
+      "name": "NIA_SL_SEN1045_REAL08_F",
+      "label": "none",
+      "group": "REAL08",
+      "range": [
+        58,
+        90
+      ]
+    },
+    {
+      "name": "NIA_SL_SEN1045_REAL08_F",
+      "label": "none",
+      "group": "REAL08",
+      "range": [
+        58,
+        90
+      ]
+    },
+    {
+      "name": "NIA_SL_SEN1045_REAL09_F",
+      "label": "none",
+      "group": "REAL09",
+      "range": [
+        63,
+        90
+      ]
+    },
+    {
+      "name": "NIA_SL_SEN1045_REAL09_F",
+      "label": "none",
+      "group": "REAL09",
+      "range": [
+        63,
+        90
+      ]
+    },
+    {
+      "name": "NIA_SL_SEN1045_REAL09_F",
+      "label": "none",
+      "group": "REAL09",
+      "range": [
+        63,
+        90
+      ]
+    },
+    {
+      "name": "NIA_SL_SEN1045_REAL09_F",
+      "label": "none",
+      "group": "REAL09",
+      "range": [
+        63,
+        90
+      ]
+    },
+    {
+      "name": "NIA_SL_SEN1045_REAL10_F",
+      "label": "none",
+      "group": "REAL10",
+      "range": [
+        49,
+        89
+      ]
+    },
+    {
+      "name": "NIA_SL_SEN1045_REAL10_F",
+      "label": "none",
+      "group": "REAL10",
+      "range": [
+        49,
+        89
+      ]
+    },
+    {
+      "name": "NIA_SL_SEN1045_REAL11_F",
+      "label": "none",
+      "group": "REAL11",
+      "range": [
+        92,
+        123
+      ]
+    },
+    {
+      "name": "NIA_SL_SEN1045_REAL11_F",
+      "label": "none",
+      "group": "REAL11",
+      "range": [
+        92,
+        123
+      ]
+    },
+    {
+      "name": "NIA_SL_SEN1045_REAL11_F",
+      "label": "none",
+      "group": "REAL11",
+      "range": [
+        92,
+        123
+      ]
+    },
+    {
+      "name": "NIA_SL_SEN1045_REAL12_F",
+      "label": "none",
+      "group": "REAL12",
+      "range": [
+        64,
+        85
+      ]
+    },
+    {
+      "name": "NIA_SL_SEN1045_REAL12_F",
+      "label": "none",
+      "group": "REAL12",
+      "range": [
+        64,
+        85
+      ]
+    },
+    {
+      "name": "NIA_SL_SEN1045_REAL13_F",
+      "label": "none",
+      "group": "REAL13",
+      "range": [
+        49,
+        82
+      ]
+    },
+    {
+      "name": "NIA_SL_SEN1045_REAL13_F",
+      "label": "none",
+      "group": "REAL13",
+      "range": [
+        49,
+        82
+      ]
+    },
+    {
+      "name": "NIA_SL_SEN1045_REAL13_F",
+      "label": "none",
+      "group": "REAL13",
+      "range": [
+        49,
+        82
+      ]
+    },
+    {
+      "name": "NIA_SL_SEN1045_REAL13_F",
+      "label": "none",
+      "group": "REAL13",
+      "range": [
+        49,
+        82
+      ]
+    },
+    {
+      "name": "NIA_SL_SEN1045_REAL14_F",
+      "label": "none",
+      "group": "REAL14",
+      "range": [
+        61,
+        102
+      ]
+    },
+    {
+      "name": "NIA_SL_SEN1045_REAL14_F",
+      "label": "none",
+      "group": "REAL14",
+      "range": [
+        61,
+        102
+      ]
+    },
+    {
+      "name": "NIA_SL_SEN1045_REAL14_F",
+      "label": "none",
+      "group": "REAL14",
+      "range": [
+        61,
+        102
+      ]
+    },
+    {
+      "name": "NIA_SL_SEN1045_REAL14_F",
+      "label": "none",
+      "group": "REAL14",
+      "range": [
+        61,
+        102
+      ]
+    },
+    {
+      "name": "NIA_SL_SEN1045_REAL15_F",
+      "label": "none",
+      "group": "REAL15",
+      "range": [
+        46,
+        83
+      ]
+    },
+    {
+      "name": "NIA_SL_SEN1045_REAL15_F",
+      "label": "none",
+      "group": "REAL15",
+      "range": [
+        46,
+        83
+      ]
+    },
+    {
+      "name": "NIA_SL_SEN1045_REAL16_F",
+      "label": "none",
+      "group": "REAL16",
+      "range": [
+        39,
+        70
+      ]
+    },
+    {
+      "name": "NIA_SL_SEN1045_REAL16_F",
+      "label": "none",
+      "group": "REAL16",
+      "range": [
+        39,
+        70
+      ]
+    },
+    {
+      "name": "NIA_SL_SEN1045_REAL16_F",
+      "label": "none",
+      "group": "REAL16",
+      "range": [
+        39,
+        70
+      ]
+    },
+    {
+      "name": "NIA_SL_SEN1045_REAL16_F",
+      "label": "none",
+      "group": "REAL16",
+      "range": [
+        39,
+        70
+      ]
+    },
+    {
+      "name": "NIA_SL_SEN1045_REAL17_F",
+      "label": "none",
+      "group": "REAL17",
+      "range": [
+        50,
+        95
+      ]
+    },
+    {
+      "name": "NIA_SL_SEN1045_REAL17_F",
+      "label": "none",
+      "group": "REAL17",
+      "range": [
+        50,
+        95
+      ]
+    },
+    {
+      "name": "OWN_what_20261223_142644_REAL19_F",
+      "label": "none",
+      "group": "REAL19",
+      "range": [
+        0,
+        72
+      ]
+    },
+    {
+      "name": "OWN_what_20261223_142644_REAL19_F",
+      "label": "none",
+      "group": "REAL19",
+      "range": [
+        0,
+        72
+      ]
+    },
+    {
+      "name": "OWN_what_20261223_142653_REAL19_F",
+      "label": "none",
+      "group": "REAL19",
+      "range": [
+        0,
+        42
+      ]
+    },
+    {
+      "name": "OWN_what_20261223_142653_REAL19_F",
+      "label": "none",
+      "group": "REAL19",
+      "range": [
+        0,
+        42
+      ]
+    },
+    {
+      "name": "OWN_what_20261223_142700_REAL19_F",
+      "label": "none",
+      "group": "REAL19",
+      "range": [
+        0,
+        37
+      ]
+    },
+    {
+      "name": "OWN_what_20261223_142700_REAL19_F",
+      "label": "none",
+      "group": "REAL19",
+      "range": [
+        0,
+        37
+      ]
+    },
+    {
+      "name": "OWN_what_20261223_151319_REAL22_F",
+      "label": "none",
+      "group": "REAL22",
+      "range": [
+        0,
+        57
+      ]
+    },
+    {
+      "name": "OWN_what_20261223_151319_REAL22_F",
+      "label": "none",
+      "group": "REAL22",
+      "range": [
+        0,
+        57
+      ]
+    },
+    {
+      "name": "OWN_what_20261223_151333_REAL22_F",
+      "label": "none",
+      "group": "REAL22",
+      "range": [
+        0,
+        31
+      ]
+    },
+    {
+      "name": "OWN_what_20261223_151333_REAL22_F",
+      "label": "none",
+      "group": "REAL22",
+      "range": [
+        0,
+        31
+      ]
+    },
+    {
+      "name": "OWN_what_20261223_152624_REAL21_F",
+      "label": "none",
+      "group": "REAL21",
+      "range": [
+        0,
+        55
+      ]
+    },
+    {
+      "name": "OWN_what_20261223_152624_REAL21_F",
+      "label": "none",
+      "group": "REAL21",
+      "range": [
+        0,
+        55
+      ]
+    },
+    {
+      "name": "OWN_what_20261223_152642_REAL21_F",
+      "label": "none",
+      "group": "REAL21",
+      "range": [
+        0,
+        37
+      ]
+    },
+    {
+      "name": "OWN_what_20261223_152642_REAL21_F",
+      "label": "none",
+      "group": "REAL21",
+      "range": [
+        0,
+        37
+      ]
+    },
+    {
+      "name": "OWN_what_20261223_152658_REAL21_F",
+      "label": "none",
+      "group": "REAL21",
+      "range": [
+        0,
+        37
+      ]
+    },
+    {
+      "name": "OWN_what_20261223_152658_REAL21_F",
+      "label": "none",
+      "group": "REAL21",
+      "range": [
+        0,
+        37
+      ]
+    },
+    {
+      "name": "OWN_what_20261223_153707_REAL23_F",
+      "label": "none",
+      "group": "REAL23",
+      "range": [
+        0,
+        39
+      ]
+    },
+    {
+      "name": "OWN_what_20261223_153707_REAL23_F",
+      "label": "none",
+      "group": "REAL23",
+      "range": [
+        0,
+        39
+      ]
+    },
+    {
+      "name": "OWN_what_20261223_153717_REAL23_F",
+      "label": "none",
+      "group": "REAL23",
+      "range": [
+        0,
+        44
+      ]
+    },
+    {
+      "name": "OWN_what_20261223_153717_REAL23_F",
+      "label": "none",
+      "group": "REAL23",
+      "range": [
+        0,
+        44
+      ]
+    },
+    {
+      "name": "OWN_what_20261223_153726_REAL23_F",
+      "label": "none",
+      "group": "REAL23",
+      "range": [
+        0,
+        30
+      ]
+    },
+    {
+      "name": "OWN_what_20261223_153726_REAL23_F",
+      "label": "none",
+      "group": "REAL23",
+      "range": [
+        0,
+        30
+      ]
+    },
+    {
+      "name": "NIA_SL_SEN0336_REAL01_F",
+      "label": "none",
+      "group": "REAL01",
+      "range": [
+        49,
+        78
+      ]
+    },
+    {
+      "name": "NIA_SL_SEN0336_REAL01_F",
+      "label": "none",
+      "group": "REAL01",
+      "range": [
+        49,
+        78
+      ]
+    },
+    {
+      "name": "NIA_SL_SEN0336_REAL02_F",
+      "label": "none",
+      "group": "REAL02",
+      "range": [
+        54,
+        80
+      ]
+    },
+    {
+      "name": "NIA_SL_SEN0336_REAL02_F",
+      "label": "none",
+      "group": "REAL02",
+      "range": [
+        54,
+        80
+      ]
+    },
+    {
+      "name": "NIA_SL_SEN0336_REAL03_F",
+      "label": "none",
+      "group": "REAL03",
+      "range": [
+        43,
+        70
+      ]
+    },
+    {
+      "name": "NIA_SL_SEN0336_REAL03_F",
+      "label": "none",
+      "group": "REAL03",
+      "range": [
+        43,
+        70
+      ]
+    },
+    {
+      "name": "NIA_SL_SEN0336_REAL04_F",
+      "label": "none",
+      "group": "REAL04",
+      "range": [
+        48,
+        70
+      ]
+    },
+    {
+      "name": "NIA_SL_SEN0336_REAL04_F",
+      "label": "none",
+      "group": "REAL04",
+      "range": [
+        48,
+        70
+      ]
+    },
+    {
+      "name": "NIA_SL_SEN0336_REAL05_F",
+      "label": "none",
+      "group": "REAL05",
+      "range": [
+        50,
+        79
+      ]
+    },
+    {
+      "name": "NIA_SL_SEN0336_REAL05_F",
+      "label": "none",
+      "group": "REAL05",
+      "range": [
+        50,
+        79
+      ]
+    },
+    {
+      "name": "NIA_SL_SEN0336_REAL05_F",
+      "label": "none",
+      "group": "REAL05",
+      "range": [
+        50,
+        79
+      ]
+    },
+    {
+      "name": "NIA_SL_SEN0336_REAL05_F",
+      "label": "none",
+      "group": "REAL05",
+      "range": [
+        50,
+        79
+      ]
+    },
+    {
+      "name": "NIA_SL_SEN0336_REAL06_F",
+      "label": "none",
+      "group": "REAL06",
+      "range": [
+        46,
+        71
+      ]
+    },
+    {
+      "name": "NIA_SL_SEN0336_REAL06_F",
+      "label": "none",
+      "group": "REAL06",
+      "range": [
+        46,
+        71
+      ]
+    },
+    {
+      "name": "NIA_SL_SEN0336_REAL07_F",
+      "label": "none",
+      "group": "REAL07",
+      "range": [
+        35,
+        57
+      ]
+    },
+    {
+      "name": "NIA_SL_SEN0336_REAL07_F",
+      "label": "none",
+      "group": "REAL07",
+      "range": [
+        35,
+        57
+      ]
+    },
+    {
+      "name": "NIA_SL_SEN0336_REAL07_F",
+      "label": "none",
+      "group": "REAL07",
+      "range": [
+        35,
+        57
+      ]
+    },
+    {
+      "name": "NIA_SL_SEN0336_REAL07_F",
+      "label": "none",
+      "group": "REAL07",
+      "range": [
+        35,
+        57
+      ]
+    },
+    {
+      "name": "NIA_SL_SEN0336_REAL08_F",
+      "label": "none",
+      "group": "REAL08",
+      "range": [
+        37,
+        62
+      ]
+    },
+    {
+      "name": "NIA_SL_SEN0336_REAL08_F",
+      "label": "none",
+      "group": "REAL08",
+      "range": [
+        37,
+        62
+      ]
+    },
+    {
+      "name": "NIA_SL_SEN0336_REAL09_F",
+      "label": "none",
+      "group": "REAL09",
+      "range": [
+        60,
+        90
+      ]
+    },
+    {
+      "name": "NIA_SL_SEN0336_REAL09_F",
+      "label": "none",
+      "group": "REAL09",
+      "range": [
+        60,
+        90
+      ]
+    },
+    {
+      "name": "NIA_SL_SEN0336_REAL10_F",
+      "label": "none",
+      "group": "REAL10",
+      "range": [
+        51,
+        91
+      ]
+    },
+    {
+      "name": "NIA_SL_SEN0336_REAL10_F",
+      "label": "none",
+      "group": "REAL10",
+      "range": [
+        51,
+        91
+      ]
+    },
+    {
+      "name": "NIA_SL_SEN0336_REAL11_F",
+      "label": "none",
+      "group": "REAL11",
+      "range": [
+        22,
+        45
+      ]
+    },
+    {
+      "name": "NIA_SL_SEN0336_REAL11_F",
+      "label": "none",
+      "group": "REAL11",
+      "range": [
+        22,
+        45
+      ]
+    },
+    {
+      "name": "NIA_SL_SEN0336_REAL11_F",
+      "label": "none",
+      "group": "REAL11",
+      "range": [
+        22,
+        45
+      ]
+    },
+    {
+      "name": "NIA_SL_SEN0336_REAL11_F",
+      "label": "none",
+      "group": "REAL11",
+      "range": [
+        22,
+        45
+      ]
+    },
+    {
+      "name": "NIA_SL_SEN0336_REAL12_F",
+      "label": "none",
+      "group": "REAL12",
+      "range": [
+        56,
+        82
+      ]
+    },
+    {
+      "name": "NIA_SL_SEN0336_REAL12_F",
+      "label": "none",
+      "group": "REAL12",
+      "range": [
+        56,
+        82
+      ]
+    },
+    {
+      "name": "NIA_SL_SEN0336_REAL13_F",
+      "label": "none",
+      "group": "REAL13",
+      "range": [
+        43,
+        79
+      ]
+    },
+    {
+      "name": "NIA_SL_SEN0336_REAL14_F",
+      "label": "none",
+      "group": "REAL14",
+      "range": [
+        47,
+        80
+      ]
+    },
+    {
+      "name": "NIA_SL_SEN0336_REAL14_F",
+      "label": "none",
+      "group": "REAL14",
+      "range": [
+        47,
+        80
+      ]
+    },
+    {
+      "name": "NIA_SL_SEN0336_REAL14_F",
+      "label": "none",
+      "group": "REAL14",
+      "range": [
+        47,
+        80
+      ]
+    },
+    {
+      "name": "NIA_SL_SEN0336_REAL14_F",
+      "label": "none",
+      "group": "REAL14",
+      "range": [
+        47,
+        80
+      ]
+    },
+    {
+      "name": "NIA_SL_SEN0336_REAL15_F",
+      "label": "none",
+      "group": "REAL15",
+      "range": [
+        43,
+        85
+      ]
+    },
+    {
+      "name": "NIA_SL_SEN0336_REAL15_F",
+      "label": "none",
+      "group": "REAL15",
+      "range": [
+        43,
+        85
+      ]
+    },
+    {
+      "name": "NIA_SL_SEN0336_REAL16_F",
+      "label": "none",
+      "group": "REAL16",
+      "range": [
+        28,
+        64
+      ]
+    },
+    {
+      "name": "NIA_SL_SEN0336_REAL16_F",
+      "label": "none",
+      "group": "REAL16",
+      "range": [
+        28,
+        64
+      ]
+    },
+    {
+      "name": "NIA_SL_SEN0336_REAL16_F",
+      "label": "none",
+      "group": "REAL16",
+      "range": [
+        28,
+        64
+      ]
+    },
+    {
+      "name": "NIA_SL_SEN0336_REAL16_F",
+      "label": "none",
+      "group": "REAL16",
+      "range": [
+        28,
+        64
+      ]
+    },
+    {
+      "name": "NIA_SL_SEN0336_REAL17_F",
+      "label": "none",
+      "group": "REAL17",
+      "range": [
+        68,
+        94
+      ]
+    },
+    {
+      "name": "NIA_SL_SEN0336_REAL17_F",
+      "label": "none",
+      "group": "REAL17",
+      "range": [
+        68,
+        94
+      ]
+    },
+    {
+      "name": "NIA_SL_SEN0336_REAL18_F",
+      "label": "none",
+      "group": "REAL18",
+      "range": [
+        47,
+        72
+      ]
+    },
+    {
+      "name": "NIA_SL_SEN0336_REAL18_F",
+      "label": "none",
+      "group": "REAL18",
+      "range": [
+        47,
+        72
+      ]
+    },
+    {
+      "name": "OWN_name_20261223_150302_REAL19_F",
+      "label": "none",
+      "group": "REAL19",
+      "range": [
+        0,
+        31
+      ]
+    },
+    {
+      "name": "OWN_name_20261223_150302_REAL19_F",
+      "label": "none",
+      "group": "REAL19",
+      "range": [
+        0,
+        31
+      ]
+    },
+    {
+      "name": "OWN_name_20261223_150309_REAL19_F",
+      "label": "none",
+      "group": "REAL19",
+      "range": [
+        0,
+        30
+      ]
+    },
+    {
+      "name": "OWN_name_20261223_150309_REAL19_F",
+      "label": "none",
+      "group": "REAL19",
+      "range": [
+        0,
+        30
+      ]
+    },
+    {
+      "name": "OWN_name_20261223_150316_REAL19_F",
+      "label": "none",
+      "group": "REAL19",
+      "range": [
+        0,
+        31
+      ]
+    },
+    {
+      "name": "OWN_name_20261223_150316_REAL19_F",
+      "label": "none",
+      "group": "REAL19",
+      "range": [
+        0,
+        31
+      ]
+    },
+    {
+      "name": "OWN_name_20261223_151950_REAL22_F",
+      "label": "none",
+      "group": "REAL22",
+      "range": [
+        0,
+        36
+      ]
+    },
+    {
+      "name": "OWN_name_20261223_151950_REAL22_F",
+      "label": "none",
+      "group": "REAL22",
+      "range": [
+        0,
+        36
+      ]
+    },
+    {
+      "name": "OWN_name_20261223_153004_REAL21_F",
+      "label": "none",
+      "group": "REAL21",
+      "range": [
+        0,
+        30
+      ]
+    },
+    {
+      "name": "OWN_name_20261223_153004_REAL21_F",
+      "label": "none",
+      "group": "REAL21",
+      "range": [
+        0,
+        30
+      ]
+    },
+    {
+      "name": "OWN_name_20261223_153009_REAL21_F",
+      "label": "none",
+      "group": "REAL21",
+      "range": [
+        0,
+        30
+      ]
+    },
+    {
+      "name": "OWN_name_20261223_153009_REAL21_F",
+      "label": "none",
+      "group": "REAL21",
+      "range": [
+        0,
+        30
+      ]
+    },
+    {
+      "name": "OWN_name_20261223_153015_REAL21_F",
+      "label": "none",
+      "group": "REAL21",
+      "range": [
+        0,
+        34
+      ]
+    },
+    {
+      "name": "OWN_name_20261223_153015_REAL21_F",
+      "label": "none",
+      "group": "REAL21",
+      "range": [
+        0,
+        34
+      ]
+    },
+    {
+      "name": "OWN_yes_20261223_142711_REAL19_F",
+      "label": "none",
+      "group": "REAL19",
+      "range": [
+        0,
+        30
+      ]
+    },
+    {
+      "name": "OWN_yes_20261223_142711_REAL19_F",
+      "label": "none",
+      "group": "REAL19",
+      "range": [
+        0,
+        30
+      ]
+    },
+    {
+      "name": "OWN_yes_20261223_142718_REAL19_F",
+      "label": "none",
+      "group": "REAL19",
+      "range": [
+        0,
+        31
+      ]
+    },
+    {
+      "name": "OWN_yes_20261223_142718_REAL19_F",
+      "label": "none",
+      "group": "REAL19",
+      "range": [
+        0,
+        31
+      ]
+    },
+    {
+      "name": "OWN_yes_20261223_142726_REAL19_F",
+      "label": "none",
+      "group": "REAL19",
+      "range": [
+        0,
+        52
+      ]
+    },
+    {
+      "name": "OWN_yes_20261223_142726_REAL19_F",
+      "label": "none",
+      "group": "REAL19",
+      "range": [
+        0,
+        52
+      ]
+    },
+    {
+      "name": "OWN_yes_20261223_151428_REAL22_F",
+      "label": "none",
+      "group": "REAL22",
+      "range": [
+        0,
+        46
+      ]
+    },
+    {
+      "name": "OWN_yes_20261223_151428_REAL22_F",
+      "label": "none",
+      "group": "REAL22",
+      "range": [
+        0,
+        46
+      ]
+    },
+    {
+      "name": "OWN_yes_20261223_151514_REAL22_F",
+      "label": "none",
+      "group": "REAL22",
+      "range": [
+        0,
+        45
+      ]
+    },
+    {
+      "name": "OWN_yes_20261223_151514_REAL22_F",
+      "label": "none",
+      "group": "REAL22",
+      "range": [
+        0,
+        45
+      ]
+    },
+    {
+      "name": "OWN_yes_20261223_151539_REAL22_F",
+      "label": "none",
+      "group": "REAL22",
+      "range": [
+        0,
+        41
+      ]
+    },
+    {
+      "name": "OWN_yes_20261223_151539_REAL22_F",
+      "label": "none",
+      "group": "REAL22",
+      "range": [
+        0,
+        41
+      ]
+    },
+    {
+      "name": "OWN_yes_20261223_152750_REAL21_F",
+      "label": "none",
+      "group": "REAL21",
+      "range": [
+        0,
+        47
+      ]
+    },
+    {
+      "name": "OWN_yes_20261223_152750_REAL21_F",
+      "label": "none",
+      "group": "REAL21",
+      "range": [
+        0,
+        47
+      ]
+    },
+    {
+      "name": "OWN_yes_20261223_153819_REAL23_F",
+      "label": "none",
+      "group": "REAL23",
+      "range": [
+        0,
+        30
+      ]
+    },
+    {
+      "name": "OWN_yes_20261223_153819_REAL23_F",
+      "label": "none",
+      "group": "REAL23",
+      "range": [
+        0,
+        30
+      ]
+    },
+    {
+      "name": "NIA_SL_WORD1174_REAL01_F",
+      "label": "none",
+      "group": "REAL01",
+      "range": [
+        47,
+        83
+      ]
+    },
+    {
+      "name": "NIA_SL_WORD1174_REAL01_F",
+      "label": "none",
+      "group": "REAL01",
+      "range": [
+        47,
+        83
+      ]
+    },
+    {
+      "name": "NIA_SL_WORD1174_REAL06_F",
+      "label": "none",
+      "group": "REAL06",
+      "range": [
+        29,
+        82
+      ]
+    },
+    {
+      "name": "NIA_SL_WORD1174_REAL06_F",
+      "label": "none",
+      "group": "REAL06",
+      "range": [
+        29,
+        82
+      ]
+    },
+    {
+      "name": "NIA_SL_WORD1174_REAL09_F",
+      "label": "none",
+      "group": "REAL09",
+      "range": [
+        46,
+        67
+      ]
+    },
+    {
+      "name": "NIA_SL_WORD1174_REAL09_F",
+      "label": "none",
+      "group": "REAL09",
+      "range": [
+        46,
+        67
+      ]
+    },
+    {
+      "name": "NIA_SL_WORD1174_REAL12_F",
+      "label": "none",
+      "group": "REAL12",
+      "range": [
+        43,
+        62
+      ]
+    },
+    {
+      "name": "NIA_SL_WORD1174_REAL12_F",
+      "label": "none",
+      "group": "REAL12",
+      "range": [
+        43,
+        62
+      ]
+    },
+    {
+      "name": "NIA_SL_WORD1174_REAL15_F",
+      "label": "none",
+      "group": "REAL15",
+      "range": [
+        47,
+        77
+      ]
+    },
+    {
+      "name": "NIA_SL_WORD1174_REAL15_F",
+      "label": "none",
+      "group": "REAL15",
+      "range": [
+        47,
+        77
+      ]
+    },
+    {
+      "name": "NIA_SL_WORD1174_REAL17_F",
+      "label": "none",
+      "group": "REAL17",
+      "range": [
+        33,
+        68
+      ]
+    },
+    {
+      "name": "NIA_SL_WORD1174_REAL17_F",
+      "label": "none",
+      "group": "REAL17",
+      "range": [
+        33,
+        68
+      ]
+    },
+    {
+      "name": "NIA_SL_WORD1174_REAL17_F",
+      "label": "none",
+      "group": "REAL17",
+      "range": [
+        33,
+        68
+      ]
+    },
+    {
+      "name": "NIA_SL_WORD1174_REAL17_F",
+      "label": "none",
+      "group": "REAL17",
+      "range": [
+        33,
+        68
+      ]
+    },
+    {
+      "name": "OWN_you_20261223_142737_REAL19_F",
+      "label": "none",
+      "group": "REAL19",
+      "range": [
+        0,
+        36
+      ]
+    },
+    {
+      "name": "OWN_you_20261223_142737_REAL19_F",
+      "label": "none",
+      "group": "REAL19",
+      "range": [
+        0,
+        36
+      ]
+    },
+    {
+      "name": "OWN_you_20261223_142744_REAL19_F",
+      "label": "none",
+      "group": "REAL19",
+      "range": [
+        0,
+        40
+      ]
+    },
+    {
+      "name": "OWN_you_20261223_142744_REAL19_F",
+      "label": "none",
+      "group": "REAL19",
+      "range": [
+        0,
+        40
+      ]
+    },
+    {
+      "name": "OWN_you_20261223_142750_REAL19_F",
+      "label": "none",
+      "group": "REAL19",
+      "range": [
+        0,
+        35
+      ]
+    },
+    {
+      "name": "OWN_you_20261223_142750_REAL19_F",
+      "label": "none",
+      "group": "REAL19",
+      "range": [
+        0,
+        35
+      ]
+    },
+    {
+      "name": "OWN_you_20261223_151913_REAL22_F",
+      "label": "none",
+      "group": "REAL22",
+      "range": [
+        0,
+        73
+      ]
+    },
+    {
+      "name": "OWN_you_20261223_151913_REAL22_F",
+      "label": "none",
+      "group": "REAL22",
+      "range": [
+        0,
+        73
+      ]
+    },
+    {
+      "name": "OWN_you_20261223_151928_REAL22_F",
+      "label": "none",
+      "group": "REAL22",
+      "range": [
+        0,
+        30
+      ]
+    },
+    {
+      "name": "OWN_you_20261223_151928_REAL22_F",
+      "label": "none",
+      "group": "REAL22",
+      "range": [
+        0,
+        30
+      ]
+    },
+    {
+      "name": "OWN_you_20261223_152854_REAL21_F",
+      "label": "none",
+      "group": "REAL21",
+      "range": [
+        0,
+        33
+      ]
+    },
+    {
+      "name": "OWN_you_20261223_152854_REAL21_F",
+      "label": "none",
+      "group": "REAL21",
+      "range": [
+        0,
+        33
+      ]
+    },
+    {
+      "name": "OWN_you_20261223_152911_REAL21_F",
+      "label": "none",
+      "group": "REAL21",
+      "range": [
+        0,
+        30
+      ]
+    },
+    {
+      "name": "OWN_you_20261223_152911_REAL21_F",
+      "label": "none",
+      "group": "REAL21",
+      "range": [
+        0,
+        30
+      ]
+    },
+    {
+      "name": "OWN_you_20261223_152919_REAL21_F",
+      "label": "none",
+      "group": "REAL21",
+      "range": [
+        0,
+        30
+      ]
+    },
+    {
+      "name": "OWN_you_20261223_152919_REAL21_F",
+      "label": "none",
+      "group": "REAL21",
+      "range": [
+        0,
+        30
+      ]
+    },
+    {
+      "name": "OWN_you_20261223_153904_REAL23_F",
+      "label": "none",
+      "group": "REAL23",
+      "range": [
+        0,
+        46
+      ]
+    },
+    {
+      "name": "OWN_you_20261223_153904_REAL23_F",
+      "label": "none",
+      "group": "REAL23",
+      "range": [
+        0,
+        46
+      ]
+    },
+    {
+      "name": "OWN_you_20261223_153915_REAL23_F",
+      "label": "none",
+      "group": "REAL23",
+      "range": [
+        0,
+        18
+      ]
+    },
+    {
+      "name": "OWN_you_20261223_153915_REAL23_F",
+      "label": "none",
+      "group": "REAL23",
+      "range": [
+        0,
+        18
+      ]
+    },
+    {
+      "name": "OWN_you_20261223_153922_REAL23_F",
+      "label": "none",
+      "group": "REAL23",
+      "range": [
+        0,
+        57
+      ]
+    },
+    {
+      "name": "OWN_you_20261223_153922_REAL23_F",
+      "label": "none",
+      "group": "REAL23",
+      "range": [
+        0,
+        57
+      ]
+    },
+    {
+      "name": "NIA_SL_SEN0021_REAL01_F",
+      "label": "none",
+      "group": "REAL01",
+      "range": [
+        43,
+        78
+      ]
+    },
+    {
+      "name": "NIA_SL_SEN0021_REAL02_F",
+      "label": "none",
+      "group": "REAL02",
+      "range": [
+        53,
+        81
+      ]
+    },
+    {
+      "name": "NIA_SL_SEN0021_REAL02_F",
+      "label": "none",
+      "group": "REAL02",
+      "range": [
+        53,
+        81
+      ]
+    },
+    {
+      "name": "NIA_SL_SEN0021_REAL04_F",
+      "label": "none",
+      "group": "REAL04",
+      "range": [
+        39,
+        61
+      ]
+    },
+    {
+      "name": "NIA_SL_SEN0021_REAL04_F",
+      "label": "none",
+      "group": "REAL04",
+      "range": [
+        39,
+        61
+      ]
+    },
+    {
+      "name": "NIA_SL_SEN0021_REAL05_F",
+      "label": "none",
+      "group": "REAL05",
+      "range": [
+        53,
+        84
+      ]
+    },
+    {
+      "name": "NIA_SL_SEN0021_REAL05_F",
+      "label": "none",
+      "group": "REAL05",
+      "range": [
+        53,
+        84
+      ]
+    },
+    {
+      "name": "NIA_SL_SEN0021_REAL06_F",
+      "label": "none",
+      "group": "REAL06",
+      "range": [
+        66,
+        95
+      ]
+    },
+    {
+      "name": "NIA_SL_SEN0021_REAL06_F",
+      "label": "none",
+      "group": "REAL06",
+      "range": [
+        66,
+        95
+      ]
+    },
+    {
+      "name": "NIA_SL_SEN0021_REAL08_F",
+      "label": "none",
+      "group": "REAL08",
+      "range": [
+        37,
+        64
+      ]
+    },
+    {
+      "name": "NIA_SL_SEN0021_REAL11_F",
+      "label": "none",
+      "group": "REAL11",
+      "range": [
+        42,
+        72
+      ]
+    },
+    {
+      "name": "NIA_SL_SEN0021_REAL11_F",
+      "label": "none",
+      "group": "REAL11",
+      "range": [
+        42,
+        72
+      ]
+    },
+    {
+      "name": "NIA_SL_SEN0021_REAL11_F",
+      "label": "none",
+      "group": "REAL11",
+      "range": [
+        42,
+        72
+      ]
+    },
+    {
+      "name": "NIA_SL_SEN0021_REAL11_F",
+      "label": "none",
+      "group": "REAL11",
+      "range": [
+        42,
+        72
+      ]
+    },
+    {
+      "name": "NIA_SL_SEN0021_REAL13_F",
+      "label": "none",
+      "group": "REAL13",
+      "range": [
+        45,
+        68
+      ]
+    },
+    {
+      "name": "NIA_SL_SEN0021_REAL13_F",
+      "label": "none",
+      "group": "REAL13",
+      "range": [
+        45,
+        68
+      ]
+    },
+    {
+      "name": "NIA_SL_SEN0021_REAL14_F",
+      "label": "none",
+      "group": "REAL14",
+      "range": [
+        59,
+        81
+      ]
+    },
+    {
+      "name": "NIA_SL_SEN0021_REAL14_F",
+      "label": "none",
+      "group": "REAL14",
+      "range": [
+        59,
+        81
+      ]
+    },
+    {
+      "name": "NIA_SL_SEN0021_REAL14_F",
+      "label": "none",
+      "group": "REAL14",
+      "range": [
+        59,
+        81
+      ]
+    },
+    {
+      "name": "NIA_SL_SEN0021_REAL14_F",
+      "label": "none",
+      "group": "REAL14",
+      "range": [
+        59,
+        81
+      ]
+    },
+    {
+      "name": "NIA_SL_SEN0021_REAL15_F",
+      "label": "none",
+      "group": "REAL15",
+      "range": [
+        46,
+        71
+      ]
+    },
+    {
+      "name": "NIA_SL_SEN0021_REAL15_F",
+      "label": "none",
+      "group": "REAL15",
+      "range": [
+        46,
+        71
+      ]
+    },
+    {
+      "name": "NIA_SL_SEN0021_REAL15_F",
+      "label": "none",
+      "group": "REAL15",
+      "range": [
+        46,
+        71
+      ]
+    },
+    {
+      "name": "NIA_SL_SEN0021_REAL15_F",
+      "label": "none",
+      "group": "REAL15",
+      "range": [
+        46,
+        71
+      ]
+    },
+    {
+      "name": "NIA_SL_SEN0021_REAL16_F",
+      "label": "none",
+      "group": "REAL16",
+      "range": [
+        43,
+        69
+      ]
+    },
+    {
+      "name": "NIA_SL_SEN0021_REAL16_F",
+      "label": "none",
+      "group": "REAL16",
+      "range": [
+        43,
+        69
+      ]
+    },
+    {
+      "name": "NIA_SL_SEN0021_REAL17_F",
+      "label": "none",
+      "group": "REAL17",
+      "range": [
+        37,
+        62
+      ]
+    },
+    {
+      "name": "NIA_SL_SEN0021_REAL17_F",
+      "label": "none",
+      "group": "REAL17",
+      "range": [
+        37,
+        62
+      ]
+    },
+    {
+      "name": "NIA_SL_SEN0021_REAL18_F",
+      "label": "none",
+      "group": "REAL18",
+      "range": [
+        60,
+        83
+      ]
+    },
+    {
+      "name": "NIA_SL_SEN0021_REAL18_F",
+      "label": "none",
+      "group": "REAL18",
+      "range": [
+        60,
+        83
+      ]
+    }
+  ],
+  "folds": [
+    {
+      "group": "REAL01",
+      "train_count": 452,
+      "eval_count": 13,
+      "status": "evaluated",
+      "accuracy": 1.0
+    },
+    {
+      "group": "REAL02",
+      "train_count": 458,
+      "eval_count": 7,
+      "status": "evaluated",
+      "accuracy": 1.0
+    },
+    {
+      "group": "REAL03",
+      "train_count": 453,
+      "eval_count": 12,
+      "status": "evaluated",
+      "accuracy": 1.0
+    },
+    {
+      "group": "REAL04",
+      "train_count": 452,
+      "eval_count": 13,
+      "status": "evaluated",
+      "accuracy": 1.0
+    },
+    {
+      "group": "REAL05",
+      "train_count": 452,
+      "eval_count": 13,
+      "status": "evaluated",
+      "accuracy": 1.0
+    },
+    {
+      "group": "REAL06",
+      "train_count": 449,
+      "eval_count": 16,
+      "status": "evaluated",
+      "accuracy": 1.0
+    },
+    {
+      "group": "REAL07",
+      "train_count": 452,
+      "eval_count": 13,
+      "status": "evaluated",
+      "accuracy": 1.0
+    },
+    {
+      "group": "REAL08",
+      "train_count": 455,
+      "eval_count": 10,
+      "status": "evaluated",
+      "accuracy": 1.0
+    },
+    {
+      "group": "REAL09",
+      "train_count": 453,
+      "eval_count": 12,
+      "status": "evaluated",
+      "accuracy": 1.0
+    },
+    {
+      "group": "REAL10",
+      "train_count": 455,
+      "eval_count": 10,
+      "status": "evaluated",
+      "accuracy": 1.0
+    },
+    {
+      "group": "REAL11",
+      "train_count": 446,
+      "eval_count": 19,
+      "status": "evaluated",
+      "accuracy": 1.0
+    },
+    {
+      "group": "REAL12",
+      "train_count": 452,
+      "eval_count": 13,
+      "status": "evaluated",
+      "accuracy": 1.0
+    },
+    {
+      "group": "REAL13",
+      "train_count": 452,
+      "eval_count": 13,
+      "status": "evaluated",
+      "accuracy": 1.0
+    },
+    {
+      "group": "REAL14",
+      "train_count": 450,
+      "eval_count": 15,
+      "status": "evaluated",
+      "accuracy": 1.0
+    },
+    {
+      "group": "REAL15",
+      "train_count": 448,
+      "eval_count": 17,
+      "status": "evaluated",
+      "accuracy": 1.0
+    },
+    {
+      "group": "REAL16",
+      "train_count": 452,
+      "eval_count": 13,
+      "status": "evaluated",
+      "accuracy": 1.0
+    },
+    {
+      "group": "REAL17",
+      "train_count": 451,
+      "eval_count": 14,
+      "status": "evaluated",
+      "accuracy": 1.0
+    },
+    {
+      "group": "REAL18",
+      "train_count": 458,
+      "eval_count": 7,
+      "status": "evaluated",
+      "accuracy": 1.0
+    },
+    {
+      "group": "REAL19",
+      "train_count": 387,
+      "eval_count": 78,
+      "status": "evaluated",
+      "accuracy": 1.0
+    },
+    {
+      "group": "REAL20",
+      "train_count": 423,
+      "eval_count": 42,
+      "status": "evaluated",
+      "accuracy": 0.9285714285714286
+    },
+    {
+      "group": "REAL21",
+      "train_count": 426,
+      "eval_count": 39,
+      "status": "evaluated",
+      "accuracy": 0.9090909090909091
+    },
+    {
+      "group": "REAL22",
+      "train_count": 425,
+      "eval_count": 40,
+      "status": "evaluated",
+      "accuracy": 1.0
+    },
+    {
+      "group": "REAL23",
+      "train_count": 429,
+      "eval_count": 36,
+      "status": "evaluated",
+      "accuracy": 0.75
+    }
+  ],
+  "predictions": [
+    {
+      "name": "NIA_SL_SEN0336_REAL01_F",
+      "group": "REAL01",
+      "target": "what",
+      "prediction": "what",
+      "score": 0.9511
+    },
+    {
+      "name": "NIA_SL_SEN0337_REAL01_F",
+      "group": "REAL01",
+      "target": "name",
+      "prediction": "name",
+      "score": 0.93
+    },
+    {
+      "name": "NIA_SL_WORD1174_REAL01_F",
+      "group": "REAL01",
+      "target": "yes",
+      "prediction": "yes",
+      "score": 0.9551
+    },
+    {
+      "name": "NIA_SL_SEN0337_REAL01_F",
+      "group": "REAL01",
+      "target": "what",
+      "prediction": "what",
+      "score": 0.92
+    },
+    {
+      "name": "NIA_SL_SEN1045_REAL01_F",
+      "group": "REAL01",
+      "target": "none",
+      "prediction": "none",
+      "score": 0.6275,
+      "phase": "before"
+    },
+    {
+      "name": "NIA_SL_SEN1045_REAL01_F",
+      "group": "REAL01",
+      "target": "none",
+      "prediction": "none",
+      "score": 0.6416,
+      "phase": "after"
+    },
+    {
+      "name": "NIA_SL_SEN1045_REAL01_F",
+      "group": "REAL01",
+      "target": "none",
+      "prediction": "none",
+      "score": 0.6336,
+      "phase": "raise_hold"
+    },
+    {
+      "name": "NIA_SL_SEN1045_REAL01_F",
+      "group": "REAL01",
+      "target": "none",
+      "prediction": "none",
+      "score": 0.7645,
+      "phase": "raise_lower"
+    },
+    {
+      "name": "NIA_SL_SEN0336_REAL01_F",
+      "group": "REAL01",
+      "target": "none",
+      "prediction": "none",
+      "score": 0.634,
+      "phase": "before"
+    },
+    {
+      "name": "NIA_SL_SEN0336_REAL01_F",
+      "group": "REAL01",
+      "target": "none",
+      "prediction": "none",
+      "score": 0.8241,
+      "phase": "after"
+    },
+    {
+      "name": "NIA_SL_WORD1174_REAL01_F",
+      "group": "REAL01",
+      "target": "none",
+      "prediction": "none",
+      "score": 0.446,
+      "phase": "before"
+    },
+    {
+      "name": "NIA_SL_WORD1174_REAL01_F",
+      "group": "REAL01",
+      "target": "none",
+      "prediction": "none",
+      "score": 0.8471,
+      "phase": "after"
+    },
+    {
+      "name": "NIA_SL_SEN0021_REAL01_F",
+      "group": "REAL01",
+      "target": "none",
+      "prediction": "none",
+      "score": 0.5216,
+      "phase": "before"
+    },
+    {
+      "name": "NIA_SL_SEN0336_REAL02_F",
+      "group": "REAL02",
+      "target": "what",
+      "prediction": "what",
+      "score": 0.7771
+    },
+    {
+      "name": "NIA_SL_SEN0337_REAL02_F",
+      "group": "REAL02",
+      "target": "name",
+      "prediction": "name",
+      "score": 0.9156
+    },
+    {
+      "name": "NIA_SL_SEN0337_REAL02_F",
+      "group": "REAL02",
+      "target": "what",
+      "prediction": "what",
+      "score": 0.5172
+    },
+    {
+      "name": "NIA_SL_SEN0336_REAL02_F",
+      "group": "REAL02",
+      "target": "none",
+      "prediction": "none",
+      "score": 0.6178,
+      "phase": "before"
+    },
+    {
+      "name": "NIA_SL_SEN0336_REAL02_F",
+      "group": "REAL02",
+      "target": "none",
+      "prediction": "none",
+      "score": 0.7218,
+      "phase": "after"
+    },
+    {
+      "name": "NIA_SL_SEN0021_REAL02_F",
+      "group": "REAL02",
+      "target": "none",
+      "prediction": "none",
+      "score": 0.5889,
+      "phase": "before"
+    },
+    {
+      "name": "NIA_SL_SEN0021_REAL02_F",
+      "group": "REAL02",
+      "target": "none",
+      "prediction": "none",
+      "score": 0.7514,
+      "phase": "after"
+    },
+    {
+      "name": "NIA_SL_SEN0354_REAL03_F",
+      "group": "REAL03",
+      "target": "hello",
+      "prediction": "hello",
+      "score": 0.7245
+    },
+    {
+      "name": "NIA_SL_SEN0336_REAL03_F",
+      "group": "REAL03",
+      "target": "what",
+      "prediction": "what",
+      "score": 0.9076
+    },
+    {
+      "name": "NIA_SL_SEN0337_REAL03_F",
+      "group": "REAL03",
+      "target": "name",
+      "prediction": "name",
+      "score": 0.9401
+    },
+    {
+      "name": "NIA_SL_SEN0337_REAL03_F",
+      "group": "REAL03",
+      "target": "what",
+      "prediction": "what",
+      "score": 0.9101
+    },
+    {
+      "name": "NIA_SL_SEN0354_REAL03_F",
+      "group": "REAL03",
+      "target": "none",
+      "prediction": "none",
+      "score": 0.6021,
+      "phase": "before"
+    },
+    {
+      "name": "NIA_SL_SEN0354_REAL03_F",
+      "group": "REAL03",
+      "target": "none",
+      "prediction": "none",
+      "score": 0.6583,
+      "phase": "after"
+    },
+    {
+      "name": "NIA_SL_SEN1045_REAL03_F",
+      "group": "REAL03",
+      "target": "none",
+      "prediction": "none",
+      "score": 0.6415,
+      "phase": "before"
+    },
+    {
+      "name": "NIA_SL_SEN1045_REAL03_F",
+      "group": "REAL03",
+      "target": "none",
+      "prediction": "none",
+      "score": 0.6497,
+      "phase": "after"
+    },
+    {
+      "name": "NIA_SL_SEN1045_REAL03_F",
+      "group": "REAL03",
+      "target": "none",
+      "prediction": "none",
+      "score": 0.3778,
+      "phase": "raise_hold"
+    },
+    {
+      "name": "NIA_SL_SEN1045_REAL03_F",
+      "group": "REAL03",
+      "target": "none",
+      "prediction": "none",
+      "score": 0.6564,
+      "phase": "raise_lower"
+    },
+    {
+      "name": "NIA_SL_SEN0336_REAL03_F",
+      "group": "REAL03",
+      "target": "none",
+      "prediction": "none",
+      "score": 0.539,
+      "phase": "before"
+    },
+    {
+      "name": "NIA_SL_SEN0336_REAL03_F",
+      "group": "REAL03",
+      "target": "none",
+      "prediction": "none",
+      "score": 0.8218,
+      "phase": "after"
+    },
+    {
+      "name": "NIA_SL_SEN0354_REAL04_F",
+      "group": "REAL04",
+      "target": "hello",
+      "prediction": "hello",
+      "score": 0.9176
+    },
+    {
+      "name": "NIA_SL_SEN0336_REAL04_F",
+      "group": "REAL04",
+      "target": "what",
+      "prediction": "what",
+      "score": 0.6702
+    },
+    {
+      "name": "NIA_SL_SEN0337_REAL04_F",
+      "group": "REAL04",
+      "target": "name",
+      "prediction": "name",
+      "score": 0.9525
+    },
+    {
+      "name": "NIA_SL_SEN0337_REAL04_F",
+      "group": "REAL04",
+      "target": "what",
+      "prediction": "what",
+      "score": 0.66
+    },
+    {
+      "name": "NIA_SL_SEN0354_REAL04_F",
+      "group": "REAL04",
+      "target": "none",
+      "prediction": "none",
+      "score": 0.599,
+      "phase": "before"
+    },
+    {
+      "name": "NIA_SL_SEN0354_REAL04_F",
+      "group": "REAL04",
+      "target": "none",
+      "prediction": "none",
+      "score": 0.6208,
+      "phase": "after"
+    },
+    {
+      "name": "NIA_SL_SEN1045_REAL04_F",
+      "group": "REAL04",
+      "target": "none",
+      "prediction": "none",
+      "score": 0.6459,
+      "phase": "before"
+    },
+    {
+      "name": "NIA_SL_SEN1045_REAL04_F",
+      "group": "REAL04",
+      "target": "none",
+      "prediction": "none",
+      "score": 0.5586,
+      "phase": "raise_hold"
+    },
+    {
+      "name": "NIA_SL_SEN1045_REAL04_F",
+      "group": "REAL04",
+      "target": "none",
+      "prediction": "none",
+      "score": 0.7248,
+      "phase": "raise_lower"
+    },
+    {
+      "name": "NIA_SL_SEN0336_REAL04_F",
+      "group": "REAL04",
+      "target": "none",
+      "prediction": "none",
+      "score": 0.5245,
+      "phase": "before"
+    },
+    {
+      "name": "NIA_SL_SEN0336_REAL04_F",
+      "group": "REAL04",
+      "target": "none",
+      "prediction": "none",
+      "score": 0.8306,
+      "phase": "after"
+    },
+    {
+      "name": "NIA_SL_SEN0021_REAL04_F",
+      "group": "REAL04",
+      "target": "none",
+      "prediction": "none",
+      "score": 0.4282,
+      "phase": "before"
+    },
+    {
+      "name": "NIA_SL_SEN0021_REAL04_F",
+      "group": "REAL04",
+      "target": "none",
+      "prediction": "none",
+      "score": 0.6419,
+      "phase": "after"
+    },
+    {
+      "name": "NIA_SL_SEN0336_REAL05_F",
+      "group": "REAL05",
+      "target": "what",
+      "prediction": "what",
+      "score": 0.9208
+    },
+    {
+      "name": "NIA_SL_SEN0337_REAL05_F",
+      "group": "REAL05",
+      "target": "name",
+      "prediction": "name",
+      "score": 0.9304
+    },
+    {
+      "name": "NIA_SL_SEN0337_REAL05_F",
+      "group": "REAL05",
+      "target": "what",
+      "prediction": "what",
+      "score": 0.928
+    },
+    {
+      "name": "NIA_SL_SEN1045_REAL05_F",
+      "group": "REAL05",
+      "target": "none",
+      "prediction": "none",
+      "score": 0.6151,
+      "phase": "before"
+    },
+    {
+      "name": "NIA_SL_SEN1045_REAL05_F",
+      "group": "REAL05",
+      "target": "none",
+      "prediction": "none",
+      "score": 0.7835,
+      "phase": "after"
+    },
+    {
+      "name": "NIA_SL_SEN1045_REAL05_F",
+      "group": "REAL05",
+      "target": "none",
+      "prediction": "none",
+      "score": 0.639,
+      "phase": "raise_hold"
+    },
+    {
+      "name": "NIA_SL_SEN1045_REAL05_F",
+      "group": "REAL05",
+      "target": "none",
+      "prediction": "none",
+      "score": 0.7565,
+      "phase": "raise_lower"
+    },
+    {
+      "name": "NIA_SL_SEN0336_REAL05_F",
+      "group": "REAL05",
+      "target": "none",
+      "prediction": "none",
+      "score": 0.6262,
+      "phase": "before"
+    },
+    {
+      "name": "NIA_SL_SEN0336_REAL05_F",
+      "group": "REAL05",
+      "target": "none",
+      "prediction": "none",
+      "score": 0.8417,
+      "phase": "after"
+    },
+    {
+      "name": "NIA_SL_SEN0336_REAL05_F",
+      "group": "REAL05",
+      "target": "none",
+      "prediction": "what",
+      "score": 0.9135,
+      "phase": "raise_hold"
+    },
+    {
+      "name": "NIA_SL_SEN0336_REAL05_F",
+      "group": "REAL05",
+      "target": "none",
+      "prediction": "what",
+      "score": 0.8236,
+      "phase": "raise_lower"
+    },
+    {
+      "name": "NIA_SL_SEN0021_REAL05_F",
+      "group": "REAL05",
+      "target": "none",
+      "prediction": "none",
+      "score": 0.5005,
+      "phase": "before"
+    },
+    {
+      "name": "NIA_SL_SEN0021_REAL05_F",
+      "group": "REAL05",
+      "target": "none",
+      "prediction": "none",
+      "score": 0.8207,
+      "phase": "after"
+    },
+    {
+      "name": "NIA_SL_SEN0354_REAL06_F",
+      "group": "REAL06",
+      "target": "hello",
+      "prediction": "hello",
+      "score": 0.9214
+    },
+    {
+      "name": "NIA_SL_SEN0336_REAL06_F",
+      "group": "REAL06",
+      "target": "what",
+      "prediction": "what",
+      "score": 0.751
+    },
+    {
+      "name": "NIA_SL_SEN0337_REAL06_F",
+      "group": "REAL06",
+      "target": "name",
+      "prediction": "name",
+      "score": 0.8998
+    },
+    {
+      "name": "NIA_SL_WORD1174_REAL06_F",
+      "group": "REAL06",
+      "target": "yes",
+      "prediction": "yes",
+      "score": 0.7368
+    },
+    {
+      "name": "NIA_SL_SEN0337_REAL06_F",
+      "group": "REAL06",
+      "target": "what",
+      "prediction": "what",
+      "score": 0.8571
+    },
+    {
+      "name": "NIA_SL_SEN0354_REAL06_F",
+      "group": "REAL06",
+      "target": "none",
+      "prediction": "none",
+      "score": 0.5556,
+      "phase": "before"
+    },
+    {
+      "name": "NIA_SL_SEN0354_REAL06_F",
+      "group": "REAL06",
+      "target": "none",
+      "prediction": "none",
+      "score": 0.6297,
+      "phase": "after"
+    },
+    {
+      "name": "NIA_SL_SEN1045_REAL06_F",
+      "group": "REAL06",
+      "target": "none",
+      "prediction": "none",
+      "score": 0.7104,
+      "phase": "after"
+    },
+    {
+      "name": "NIA_SL_SEN1045_REAL06_F",
+      "group": "REAL06",
+      "target": "none",
+      "prediction": "none",
+      "score": 0.7129,
+      "phase": "raise_hold"
+    },
+    {
+      "name": "NIA_SL_SEN1045_REAL06_F",
+      "group": "REAL06",
+      "target": "none",
+      "prediction": "none",
+      "score": 0.79,
+      "phase": "raise_lower"
+    },
+    {
+      "name": "NIA_SL_SEN0336_REAL06_F",
+      "group": "REAL06",
+      "target": "none",
+      "prediction": "none",
+      "score": 0.5351,
+      "phase": "before"
+    },
+    {
+      "name": "NIA_SL_SEN0336_REAL06_F",
+      "group": "REAL06",
+      "target": "none",
+      "prediction": "none",
+      "score": 0.7783,
+      "phase": "after"
+    },
+    {
+      "name": "NIA_SL_WORD1174_REAL06_F",
+      "group": "REAL06",
+      "target": "none",
+      "prediction": "what",
+      "score": 0.8086,
+      "phase": "raise_hold"
+    },
+    {
+      "name": "NIA_SL_WORD1174_REAL06_F",
+      "group": "REAL06",
+      "target": "none",
+      "prediction": "none",
+      "score": 0.738,
+      "phase": "raise_lower"
+    },
+    {
+      "name": "NIA_SL_SEN0021_REAL06_F",
+      "group": "REAL06",
+      "target": "none",
+      "prediction": "none",
+      "score": 0.5714,
+      "phase": "before"
+    },
+    {
+      "name": "NIA_SL_SEN0021_REAL06_F",
+      "group": "REAL06",
+      "target": "none",
+      "prediction": "none",
+      "score": 0.7248,
+      "phase": "after"
+    },
+    {
+      "name": "NIA_SL_SEN0354_REAL07_F",
+      "group": "REAL07",
+      "target": "hello",
+      "prediction": "hello",
+      "score": 0.8413
+    },
+    {
+      "name": "NIA_SL_SEN0336_REAL07_F",
+      "group": "REAL07",
+      "target": "what",
+      "prediction": "what",
+      "score": 0.9309
+    },
+    {
+      "name": "NIA_SL_SEN0337_REAL07_F",
+      "group": "REAL07",
+      "target": "what",
+      "prediction": "what",
+      "score": 0.9011
+    },
+    {
+      "name": "NIA_SL_SEN0354_REAL07_F",
+      "group": "REAL07",
+      "target": "none",
+      "prediction": "none",
+      "score": 0.6287,
+      "phase": "before"
+    },
+    {
+      "name": "NIA_SL_SEN0354_REAL07_F",
+      "group": "REAL07",
+      "target": "none",
+      "prediction": "none",
+      "score": 0.6586,
+      "phase": "after"
+    },
+    {
+      "name": "NIA_SL_SEN1045_REAL07_F",
+      "group": "REAL07",
+      "target": "none",
+      "prediction": "none",
+      "score": 0.6501,
+      "phase": "before"
+    },
+    {
+      "name": "NIA_SL_SEN1045_REAL07_F",
+      "group": "REAL07",
+      "target": "none",
+      "prediction": "none",
+      "score": 0.6576,
+      "phase": "after"
+    },
+    {
+      "name": "NIA_SL_SEN1045_REAL07_F",
+      "group": "REAL07",
+      "target": "none",
+      "prediction": "none",
+      "score": 0.5873,
+      "phase": "raise_hold"
+    },
+    {
+      "name": "NIA_SL_SEN1045_REAL07_F",
+      "group": "REAL07",
+      "target": "none",
+      "prediction": "none",
+      "score": 0.6975,
+      "phase": "raise_lower"
+    },
+    {
+      "name": "NIA_SL_SEN0336_REAL07_F",
+      "group": "REAL07",
+      "target": "none",
+      "prediction": "none",
+      "score": 0.6496,
+      "phase": "before"
+    },
+    {
+      "name": "NIA_SL_SEN0336_REAL07_F",
+      "group": "REAL07",
+      "target": "none",
+      "prediction": "none",
+      "score": 0.8073,
+      "phase": "after"
+    },
+    {
+      "name": "NIA_SL_SEN0336_REAL07_F",
+      "group": "REAL07",
+      "target": "none",
+      "prediction": "what",
+      "score": 0.8448,
+      "phase": "raise_hold"
+    },
+    {
+      "name": "NIA_SL_SEN0336_REAL07_F",
+      "group": "REAL07",
+      "target": "none",
+      "prediction": "what",
+      "score": 0.7277,
+      "phase": "raise_lower"
+    },
+    {
+      "name": "NIA_SL_SEN0336_REAL08_F",
+      "group": "REAL08",
+      "target": "what",
+      "prediction": "what",
+      "score": 0.8877
+    },
+    {
+      "name": "NIA_SL_SEN0337_REAL08_F",
+      "group": "REAL08",
+      "target": "name",
+      "prediction": "name",
+      "score": 0.5911
+    },
+    {
+      "name": "NIA_SL_SEN0337_REAL08_F",
+      "group": "REAL08",
+      "target": "what",
+      "prediction": "what",
+      "score": 0.8746
+    },
+    {
+      "name": "NIA_SL_SEN1045_REAL08_F",
+      "group": "REAL08",
+      "target": "none",
+      "prediction": "none",
+      "score": 0.635,
+      "phase": "before"
+    },
+    {
+      "name": "NIA_SL_SEN1045_REAL08_F",
+      "group": "REAL08",
+      "target": "none",
+      "prediction": "none",
+      "score": 0.6694,
+      "phase": "after"
+    },
+    {
+      "name": "NIA_SL_SEN1045_REAL08_F",
+      "group": "REAL08",
+      "target": "none",
+      "prediction": "none",
+      "score": 0.7355,
+      "phase": "raise_hold"
+    },
+    {
+      "name": "NIA_SL_SEN1045_REAL08_F",
+      "group": "REAL08",
+      "target": "none",
+      "prediction": "none",
+      "score": 0.8467,
+      "phase": "raise_lower"
+    },
+    {
+      "name": "NIA_SL_SEN0336_REAL08_F",
+      "group": "REAL08",
+      "target": "none",
+      "prediction": "none",
+      "score": 0.5679,
+      "phase": "before"
+    },
+    {
+      "name": "NIA_SL_SEN0336_REAL08_F",
+      "group": "REAL08",
+      "target": "none",
+      "prediction": "none",
+      "score": 0.7938,
+      "phase": "after"
+    },
+    {
+      "name": "NIA_SL_SEN0021_REAL08_F",
+      "group": "REAL08",
+      "target": "none",
+      "prediction": "none",
+      "score": 0.5545,
+      "phase": "before"
+    },
+    {
+      "name": "NIA_SL_SEN0336_REAL09_F",
+      "group": "REAL09",
+      "target": "what",
+      "prediction": "what",
+      "score": 0.934
+    },
+    {
+      "name": "NIA_SL_SEN0337_REAL09_F",
+      "group": "REAL09",
+      "target": "name",
+      "prediction": "name",
+      "score": 0.9559
+    },
+    {
+      "name": "NIA_SL_WORD1174_REAL09_F",
+      "group": "REAL09",
+      "target": "yes",
+      "prediction": "yes",
+      "score": 0.9447
+    },
+    {
+      "name": "NIA_SL_SEN0337_REAL09_F",
+      "group": "REAL09",
+      "target": "what",
+      "prediction": "what",
+      "score": 0.8915
+    },
+    {
+      "name": "NIA_SL_SEN1045_REAL09_F",
+      "group": "REAL09",
+      "target": "none",
+      "prediction": "none",
+      "score": 0.6297,
+      "phase": "before"
+    },
+    {
+      "name": "NIA_SL_SEN1045_REAL09_F",
+      "group": "REAL09",
+      "target": "none",
+      "prediction": "none",
+      "score": 0.7786,
+      "phase": "after"
+    },
+    {
+      "name": "NIA_SL_SEN1045_REAL09_F",
+      "group": "REAL09",
+      "target": "none",
+      "prediction": "what",
+      "score": 0.7558,
+      "phase": "raise_hold"
+    },
+    {
+      "name": "NIA_SL_SEN1045_REAL09_F",
+      "group": "REAL09",
+      "target": "none",
+      "prediction": "what",
+      "score": 0.584,
+      "phase": "raise_lower"
+    },
+    {
+      "name": "NIA_SL_SEN0336_REAL09_F",
+      "group": "REAL09",
+      "target": "none",
+      "prediction": "none",
+      "score": 0.5691,
+      "phase": "before"
+    },
+    {
+      "name": "NIA_SL_SEN0336_REAL09_F",
+      "group": "REAL09",
+      "target": "none",
+      "prediction": "none",
+      "score": 0.8333,
+      "phase": "after"
+    },
+    {
+      "name": "NIA_SL_WORD1174_REAL09_F",
+      "group": "REAL09",
+      "target": "none",
+      "prediction": "yes",
+      "score": 0.3674,
+      "phase": "before"
+    },
+    {
+      "name": "NIA_SL_WORD1174_REAL09_F",
+      "group": "REAL09",
+      "target": "none",
+      "prediction": "none",
+      "score": 0.8437,
+      "phase": "after"
+    },
+    {
+      "name": "NIA_SL_SEN0354_REAL10_F",
+      "group": "REAL10",
+      "target": "hello",
+      "prediction": "hello",
+      "score": 0.6673
+    },
+    {
+      "name": "NIA_SL_SEN0336_REAL10_F",
+      "group": "REAL10",
+      "target": "what",
+      "prediction": "what",
+      "score": 0.821
+    },
+    {
+      "name": "NIA_SL_SEN0337_REAL10_F",
+      "group": "REAL10",
+      "target": "name",
+      "prediction": "name",
+      "score": 0.9245
+    },
+    {
+      "name": "NIA_SL_SEN0337_REAL10_F",
+      "group": "REAL10",
+      "target": "what",
+      "prediction": "what",
+      "score": 0.9354
+    },
+    {
+      "name": "NIA_SL_SEN0354_REAL10_F",
+      "group": "REAL10",
+      "target": "none",
+      "prediction": "none",
+      "score": 0.6607,
+      "phase": "raise_hold"
+    },
+    {
+      "name": "NIA_SL_SEN0354_REAL10_F",
+      "group": "REAL10",
+      "target": "none",
+      "prediction": "none",
+      "score": 0.8169,
+      "phase": "raise_lower"
+    },
+    {
+      "name": "NIA_SL_SEN1045_REAL10_F",
+      "group": "REAL10",
+      "target": "none",
+      "prediction": "none",
+      "score": 0.6362,
+      "phase": "before"
+    },
+    {
+      "name": "NIA_SL_SEN1045_REAL10_F",
+      "group": "REAL10",
+      "target": "none",
+      "prediction": "none",
+      "score": 0.7612,
+      "phase": "after"
+    },
+    {
+      "name": "NIA_SL_SEN0336_REAL10_F",
+      "group": "REAL10",
+      "target": "none",
+      "prediction": "none",
+      "score": 0.6292,
+      "phase": "before"
+    },
+    {
+      "name": "NIA_SL_SEN0336_REAL10_F",
+      "group": "REAL10",
+      "target": "none",
+      "prediction": "none",
+      "score": 0.6766,
+      "phase": "after"
+    },
+    {
+      "name": "NIA_SL_SEN0354_REAL11_F",
+      "group": "REAL11",
+      "target": "hello",
+      "prediction": "hello",
+      "score": 0.7904
+    },
+    {
+      "name": "NIA_SL_SEN0336_REAL11_F",
+      "group": "REAL11",
+      "target": "what",
+      "prediction": "what",
+      "score": 0.6521
+    },
+    {
+      "name": "NIA_SL_SEN0337_REAL11_F",
+      "group": "REAL11",
+      "target": "name",
+      "prediction": "name",
+      "score": 0.8938
+    },
+    {
+      "name": "NIA_SL_SEN0337_REAL11_F",
+      "group": "REAL11",
+      "target": "what",
+      "prediction": "what",
+      "score": 0.8439
+    },
+    {
+      "name": "NIA_SL_SEN0354_REAL11_F",
+      "group": "REAL11",
+      "target": "none",
+      "prediction": "none",
+      "score": 0.6428,
+      "phase": "before"
+    },
+    {
+      "name": "NIA_SL_SEN0354_REAL11_F",
+      "group": "REAL11",
+      "target": "none",
+      "prediction": "none",
+      "score": 0.7212,
+      "phase": "after"
+    },
+    {
+      "name": "NIA_SL_SEN0354_REAL11_F",
+      "group": "REAL11",
+      "target": "none",
+      "prediction": "none",
+      "score": 0.6629,
+      "phase": "raise_hold"
+    },
+    {
+      "name": "NIA_SL_SEN0354_REAL11_F",
+      "group": "REAL11",
+      "target": "none",
+      "prediction": "none",
+      "score": 0.6813,
+      "phase": "raise_lower"
+    },
+    {
+      "name": "NIA_SL_SEN1045_REAL11_F",
+      "group": "REAL11",
+      "target": "none",
+      "prediction": "none",
+      "score": 0.8233,
+      "phase": "after"
+    },
+    {
+      "name": "NIA_SL_SEN1045_REAL11_F",
+      "group": "REAL11",
+      "target": "none",
+      "prediction": "what",
+      "score": 0.4062,
+      "phase": "raise_hold"
+    },
+    {
+      "name": "NIA_SL_SEN1045_REAL11_F",
+      "group": "REAL11",
+      "target": "none",
+      "prediction": "none",
+      "score": 0.6846,
+      "phase": "raise_lower"
+    },
+    {
+      "name": "NIA_SL_SEN0336_REAL11_F",
+      "group": "REAL11",
+      "target": "none",
+      "prediction": "none",
+      "score": 0.625,
+      "phase": "before"
+    },
+    {
+      "name": "NIA_SL_SEN0336_REAL11_F",
+      "group": "REAL11",
+      "target": "none",
+      "prediction": "none",
+      "score": 0.7969,
+      "phase": "after"
+    },
+    {
+      "name": "NIA_SL_SEN0336_REAL11_F",
+      "group": "REAL11",
+      "target": "none",
+      "prediction": "what",
+      "score": 0.5876,
+      "phase": "raise_hold"
+    },
+    {
+      "name": "NIA_SL_SEN0336_REAL11_F",
+      "group": "REAL11",
+      "target": "none",
+      "prediction": "what",
+      "score": 0.4422,
+      "phase": "raise_lower"
+    },
+    {
+      "name": "NIA_SL_SEN0021_REAL11_F",
+      "group": "REAL11",
+      "target": "none",
+      "prediction": "none",
+      "score": 0.6409,
+      "phase": "before"
+    },
+    {
+      "name": "NIA_SL_SEN0021_REAL11_F",
+      "group": "REAL11",
+      "target": "none",
+      "prediction": "none",
+      "score": 0.637,
+      "phase": "after"
+    },
+    {
+      "name": "NIA_SL_SEN0021_REAL11_F",
+      "group": "REAL11",
+      "target": "none",
+      "prediction": "none",
+      "score": 0.4821,
+      "phase": "raise_hold"
+    },
+    {
+      "name": "NIA_SL_SEN0021_REAL11_F",
+      "group": "REAL11",
+      "target": "none",
+      "prediction": "none",
+      "score": 0.6212,
+      "phase": "raise_lower"
+    },
+    {
+      "name": "NIA_SL_SEN0354_REAL12_F",
+      "group": "REAL12",
+      "target": "hello",
+      "prediction": "hello",
+      "score": 0.7028
+    },
+    {
+      "name": "NIA_SL_SEN0336_REAL12_F",
+      "group": "REAL12",
+      "target": "what",
+      "prediction": "what",
+      "score": 0.9483
+    },
+    {
+      "name": "NIA_SL_SEN0337_REAL12_F",
+      "group": "REAL12",
+      "target": "name",
+      "prediction": "name",
+      "score": 0.9572
+    },
+    {
+      "name": "NIA_SL_WORD1174_REAL12_F",
+      "group": "REAL12",
+      "target": "yes",
+      "prediction": "yes",
+      "score": 0.8836
+    },
+    {
+      "name": "NIA_SL_SEN0337_REAL12_F",
+      "group": "REAL12",
+      "target": "what",
+      "prediction": "what",
+      "score": 0.9073
+    },
+    {
+      "name": "NIA_SL_SEN0354_REAL12_F",
+      "group": "REAL12",
+      "target": "none",
+      "prediction": "none",
+      "score": 0.5993,
+      "phase": "before"
+    },
+    {
+      "name": "NIA_SL_SEN0354_REAL12_F",
+      "group": "REAL12",
+      "target": "none",
+      "prediction": "none",
+      "score": 0.6526,
+      "phase": "after"
+    },
+    {
+      "name": "NIA_SL_SEN1045_REAL12_F",
+      "group": "REAL12",
+      "target": "none",
+      "prediction": "none",
+      "score": 0.6344,
+      "phase": "before"
+    },
+    {
+      "name": "NIA_SL_SEN1045_REAL12_F",
+      "group": "REAL12",
+      "target": "none",
+      "prediction": "none",
+      "score": 0.7566,
+      "phase": "after"
+    },
+    {
+      "name": "NIA_SL_SEN0336_REAL12_F",
+      "group": "REAL12",
+      "target": "none",
+      "prediction": "none",
+      "score": 0.4886,
+      "phase": "before"
+    },
+    {
+      "name": "NIA_SL_SEN0336_REAL12_F",
+      "group": "REAL12",
+      "target": "none",
+      "prediction": "none",
+      "score": 0.6963,
+      "phase": "after"
+    },
+    {
+      "name": "NIA_SL_WORD1174_REAL12_F",
+      "group": "REAL12",
+      "target": "none",
+      "prediction": "none",
+      "score": 0.3303,
+      "phase": "before"
+    },
+    {
+      "name": "NIA_SL_WORD1174_REAL12_F",
+      "group": "REAL12",
+      "target": "none",
+      "prediction": "none",
+      "score": 0.8381,
+      "phase": "after"
+    },
+    {
+      "name": "NIA_SL_SEN0354_REAL13_F",
+      "group": "REAL13",
+      "target": "hello",
+      "prediction": "hello",
+      "score": 0.7318
+    },
+    {
+      "name": "NIA_SL_SEN0336_REAL13_F",
+      "group": "REAL13",
+      "target": "what",
+      "prediction": "what",
+      "score": 0.503
+    },
+    {
+      "name": "NIA_SL_SEN0337_REAL13_F",
+      "group": "REAL13",
+      "target": "what",
+      "prediction": "what",
+      "score": 0.8015
+    },
+    {
+      "name": "NIA_SL_SEN0354_REAL13_F",
+      "group": "REAL13",
+      "target": "none",
+      "prediction": "none",
+      "score": 0.6369,
+      "phase": "before"
+    },
+    {
+      "name": "NIA_SL_SEN0354_REAL13_F",
+      "group": "REAL13",
+      "target": "none",
+      "prediction": "none",
+      "score": 0.5091,
+      "phase": "raise_hold"
+    },
+    {
+      "name": "NIA_SL_SEN0354_REAL13_F",
+      "group": "REAL13",
+      "target": "none",
+      "prediction": "none",
+      "score": 0.5767,
+      "phase": "raise_lower"
+    },
+    {
+      "name": "NIA_SL_SEN1045_REAL13_F",
+      "group": "REAL13",
+      "target": "none",
+      "prediction": "none",
+      "score": 0.5882,
+      "phase": "before"
+    },
+    {
+      "name": "NIA_SL_SEN1045_REAL13_F",
+      "group": "REAL13",
+      "target": "none",
+      "prediction": "none",
+      "score": 0.7664,
+      "phase": "after"
+    },
+    {
+      "name": "NIA_SL_SEN1045_REAL13_F",
+      "group": "REAL13",
+      "target": "none",
+      "prediction": "none",
+      "score": 0.4875,
+      "phase": "raise_hold"
+    },
+    {
+      "name": "NIA_SL_SEN1045_REAL13_F",
+      "group": "REAL13",
+      "target": "none",
+      "prediction": "none",
+      "score": 0.5657,
+      "phase": "raise_lower"
+    },
+    {
+      "name": "NIA_SL_SEN0336_REAL13_F",
+      "group": "REAL13",
+      "target": "none",
+      "prediction": "none",
+      "score": 0.6476,
+      "phase": "before"
+    },
+    {
+      "name": "NIA_SL_SEN0021_REAL13_F",
+      "group": "REAL13",
+      "target": "none",
+      "prediction": "none",
+      "score": 0.4903,
+      "phase": "before"
+    },
+    {
+      "name": "NIA_SL_SEN0021_REAL13_F",
+      "group": "REAL13",
+      "target": "none",
+      "prediction": "none",
+      "score": 0.7526,
+      "phase": "after"
+    },
+    {
+      "name": "NIA_SL_SEN0336_REAL14_F",
+      "group": "REAL14",
+      "target": "what",
+      "prediction": "what",
+      "score": 0.8905
+    },
+    {
+      "name": "NIA_SL_SEN0337_REAL14_F",
+      "group": "REAL14",
+      "target": "name",
+      "prediction": "name",
+      "score": 0.9579
+    },
+    {
+      "name": "NIA_SL_SEN0337_REAL14_F",
+      "group": "REAL14",
+      "target": "what",
+      "prediction": "what",
+      "score": 0.746
+    },
+    {
+      "name": "NIA_SL_SEN1045_REAL14_F",
+      "group": "REAL14",
+      "target": "none",
+      "prediction": "none",
+      "score": 0.6473,
+      "phase": "before"
+    },
+    {
+      "name": "NIA_SL_SEN1045_REAL14_F",
+      "group": "REAL14",
+      "target": "none",
+      "prediction": "none",
+      "score": 0.7342,
+      "phase": "after"
+    },
+    {
+      "name": "NIA_SL_SEN1045_REAL14_F",
+      "group": "REAL14",
+      "target": "none",
+      "prediction": "name",
+      "score": 0.709,
+      "phase": "raise_hold"
+    },
+    {
+      "name": "NIA_SL_SEN1045_REAL14_F",
+      "group": "REAL14",
+      "target": "none",
+      "prediction": "none",
+      "score": 0.463,
+      "phase": "raise_lower"
+    },
+    {
+      "name": "NIA_SL_SEN0336_REAL14_F",
+      "group": "REAL14",
+      "target": "none",
+      "prediction": "none",
+      "score": 0.6037,
+      "phase": "before"
+    },
+    {
+      "name": "NIA_SL_SEN0336_REAL14_F",
+      "group": "REAL14",
+      "target": "none",
+      "prediction": "none",
+      "score": 0.8294,
+      "phase": "after"
+    },
+    {
+      "name": "NIA_SL_SEN0336_REAL14_F",
+      "group": "REAL14",
+      "target": "none",
+      "prediction": "what",
+      "score": 0.9444,
+      "phase": "raise_hold"
+    },
+    {
+      "name": "NIA_SL_SEN0336_REAL14_F",
+      "group": "REAL14",
+      "target": "none",
+      "prediction": "what",
+      "score": 0.8659,
+      "phase": "raise_lower"
+    },
+    {
+      "name": "NIA_SL_SEN0021_REAL14_F",
+      "group": "REAL14",
+      "target": "none",
+      "prediction": "none",
+      "score": 0.6162,
+      "phase": "before"
+    },
+    {
+      "name": "NIA_SL_SEN0021_REAL14_F",
+      "group": "REAL14",
+      "target": "none",
+      "prediction": "none",
+      "score": 0.7971,
+      "phase": "after"
+    },
+    {
+      "name": "NIA_SL_SEN0021_REAL14_F",
+      "group": "REAL14",
+      "target": "none",
+      "prediction": "yes",
+      "score": 0.3101,
+      "phase": "raise_hold"
+    },
+    {
+      "name": "NIA_SL_SEN0021_REAL14_F",
+      "group": "REAL14",
+      "target": "none",
+      "prediction": "none",
+      "score": 0.3172,
+      "phase": "raise_lower"
+    },
+    {
+      "name": "NIA_SL_SEN0354_REAL15_F",
+      "group": "REAL15",
+      "target": "hello",
+      "prediction": "hello",
+      "score": 0.9378
+    },
+    {
+      "name": "NIA_SL_SEN0336_REAL15_F",
+      "group": "REAL15",
+      "target": "what",
+      "prediction": "what",
+      "score": 0.9447
+    },
+    {
+      "name": "NIA_SL_SEN0337_REAL15_F",
+      "group": "REAL15",
+      "target": "name",
+      "prediction": "name",
+      "score": 0.9328
+    },
+    {
+      "name": "NIA_SL_WORD1174_REAL15_F",
+      "group": "REAL15",
+      "target": "yes",
+      "prediction": "yes",
+      "score": 0.8998
+    },
+    {
+      "name": "NIA_SL_SEN0337_REAL15_F",
+      "group": "REAL15",
+      "target": "what",
+      "prediction": "what",
+      "score": 0.9377
+    },
+    {
+      "name": "NIA_SL_SEN0354_REAL15_F",
+      "group": "REAL15",
+      "target": "none",
+      "prediction": "none",
+      "score": 0.5907,
+      "phase": "before"
+    },
+    {
+      "name": "NIA_SL_SEN0354_REAL15_F",
+      "group": "REAL15",
+      "target": "none",
+      "prediction": "none",
+      "score": 0.6411,
+      "phase": "after"
+    },
+    {
+      "name": "NIA_SL_SEN1045_REAL15_F",
+      "group": "REAL15",
+      "target": "none",
+      "prediction": "none",
+      "score": 0.6206,
+      "phase": "before"
+    },
+    {
+      "name": "NIA_SL_SEN1045_REAL15_F",
+      "group": "REAL15",
+      "target": "none",
+      "prediction": "none",
+      "score": 0.8151,
+      "phase": "after"
+    },
+    {
+      "name": "NIA_SL_SEN0336_REAL15_F",
+      "group": "REAL15",
+      "target": "none",
+      "prediction": "none",
+      "score": 0.5182,
+      "phase": "before"
+    },
+    {
+      "name": "NIA_SL_SEN0336_REAL15_F",
+      "group": "REAL15",
+      "target": "none",
+      "prediction": "none",
+      "score": 0.8074,
+      "phase": "after"
+    },
+    {
+      "name": "NIA_SL_WORD1174_REAL15_F",
+      "group": "REAL15",
+      "target": "none",
+      "prediction": "none",
+      "score": 0.4761,
+      "phase": "before"
+    },
+    {
+      "name": "NIA_SL_WORD1174_REAL15_F",
+      "group": "REAL15",
+      "target": "none",
+      "prediction": "none",
+      "score": 0.8766,
+      "phase": "after"
+    },
+    {
+      "name": "NIA_SL_SEN0021_REAL15_F",
+      "group": "REAL15",
+      "target": "none",
+      "prediction": "none",
+      "score": 0.6029,
+      "phase": "before"
+    },
+    {
+      "name": "NIA_SL_SEN0021_REAL15_F",
+      "group": "REAL15",
+      "target": "none",
+      "prediction": "none",
+      "score": 0.6981,
+      "phase": "after"
+    },
+    {
+      "name": "NIA_SL_SEN0021_REAL15_F",
+      "group": "REAL15",
+      "target": "none",
+      "prediction": "yes",
+      "score": 0.3529,
+      "phase": "raise_hold"
+    },
+    {
+      "name": "NIA_SL_SEN0021_REAL15_F",
+      "group": "REAL15",
+      "target": "none",
+      "prediction": "none",
+      "score": 0.4197,
+      "phase": "raise_lower"
+    },
+    {
+      "name": "NIA_SL_SEN0336_REAL16_F",
+      "group": "REAL16",
+      "target": "what",
+      "prediction": "what",
+      "score": 0.939
+    },
+    {
+      "name": "NIA_SL_SEN0337_REAL16_F",
+      "group": "REAL16",
+      "target": "name",
+      "prediction": "name",
+      "score": 0.8291
+    },
+    {
+      "name": "NIA_SL_SEN0337_REAL16_F",
+      "group": "REAL16",
+      "target": "what",
+      "prediction": "what",
+      "score": 0.899
+    },
+    {
+      "name": "NIA_SL_SEN1045_REAL16_F",
+      "group": "REAL16",
+      "target": "none",
+      "prediction": "none",
+      "score": 0.6605,
+      "phase": "before"
+    },
+    {
+      "name": "NIA_SL_SEN1045_REAL16_F",
+      "group": "REAL16",
+      "target": "none",
+      "prediction": "none",
+      "score": 0.8027,
+      "phase": "after"
+    },
+    {
+      "name": "NIA_SL_SEN1045_REAL16_F",
+      "group": "REAL16",
+      "target": "none",
+      "prediction": "none",
+      "score": 0.5434,
+      "phase": "raise_hold"
+    },
+    {
+      "name": "NIA_SL_SEN1045_REAL16_F",
+      "group": "REAL16",
+      "target": "none",
+      "prediction": "none",
+      "score": 0.6144,
+      "phase": "raise_lower"
+    },
+    {
+      "name": "NIA_SL_SEN0336_REAL16_F",
+      "group": "REAL16",
+      "target": "none",
+      "prediction": "none",
+      "score": 0.6114,
+      "phase": "before"
+    },
+    {
+      "name": "NIA_SL_SEN0336_REAL16_F",
+      "group": "REAL16",
+      "target": "none",
+      "prediction": "none",
+      "score": 0.7719,
+      "phase": "after"
+    },
+    {
+      "name": "NIA_SL_SEN0336_REAL16_F",
+      "group": "REAL16",
+      "target": "none",
+      "prediction": "what",
+      "score": 0.9337,
+      "phase": "raise_hold"
+    },
+    {
+      "name": "NIA_SL_SEN0336_REAL16_F",
+      "group": "REAL16",
+      "target": "none",
+      "prediction": "what",
+      "score": 0.8615,
+      "phase": "raise_lower"
+    },
+    {
+      "name": "NIA_SL_SEN0021_REAL16_F",
+      "group": "REAL16",
+      "target": "none",
+      "prediction": "none",
+      "score": 0.455,
+      "phase": "before"
+    },
+    {
+      "name": "NIA_SL_SEN0021_REAL16_F",
+      "group": "REAL16",
+      "target": "none",
+      "prediction": "none",
+      "score": 0.7865,
+      "phase": "after"
+    },
+    {
+      "name": "NIA_SL_SEN0336_REAL17_F",
+      "group": "REAL17",
+      "target": "what",
+      "prediction": "what",
+      "score": 0.9658
+    },
+    {
+      "name": "NIA_SL_SEN0337_REAL17_F",
+      "group": "REAL17",
+      "target": "name",
+      "prediction": "name",
+      "score": 0.896
+    },
+    {
+      "name": "NIA_SL_WORD1174_REAL17_F",
+      "group": "REAL17",
+      "target": "yes",
+      "prediction": "yes",
+      "score": 0.9671
+    },
+    {
+      "name": "NIA_SL_SEN0337_REAL17_F",
+      "group": "REAL17",
+      "target": "what",
+      "prediction": "what",
+      "score": 0.9746
+    },
+    {
+      "name": "NIA_SL_SEN1045_REAL17_F",
+      "group": "REAL17",
+      "target": "none",
+      "prediction": "none",
+      "score": 0.8071,
+      "phase": "raise_hold"
+    },
+    {
+      "name": "NIA_SL_SEN1045_REAL17_F",
+      "group": "REAL17",
+      "target": "none",
+      "prediction": "none",
+      "score": 0.8576,
+      "phase": "raise_lower"
+    },
+    {
+      "name": "NIA_SL_SEN0336_REAL17_F",
+      "group": "REAL17",
+      "target": "none",
+      "prediction": "none",
+      "score": 0.5977,
+      "phase": "before"
+    },
+    {
+      "name": "NIA_SL_SEN0336_REAL17_F",
+      "group": "REAL17",
+      "target": "none",
+      "prediction": "none",
+      "score": 0.8149,
+      "phase": "after"
+    },
+    {
+      "name": "NIA_SL_WORD1174_REAL17_F",
+      "group": "REAL17",
+      "target": "none",
+      "prediction": "none",
+      "score": 0.5814,
+      "phase": "before"
+    },
+    {
+      "name": "NIA_SL_WORD1174_REAL17_F",
+      "group": "REAL17",
+      "target": "none",
+      "prediction": "none",
+      "score": 0.7279,
+      "phase": "after"
+    },
+    {
+      "name": "NIA_SL_WORD1174_REAL17_F",
+      "group": "REAL17",
+      "target": "none",
+      "prediction": "yes",
+      "score": 0.9263,
+      "phase": "raise_hold"
+    },
+    {
+      "name": "NIA_SL_WORD1174_REAL17_F",
+      "group": "REAL17",
+      "target": "none",
+      "prediction": "yes",
+      "score": 0.9208,
+      "phase": "raise_lower"
+    },
+    {
+      "name": "NIA_SL_SEN0021_REAL17_F",
+      "group": "REAL17",
+      "target": "none",
+      "prediction": "none",
+      "score": 0.5259,
+      "phase": "before"
+    },
+    {
+      "name": "NIA_SL_SEN0021_REAL17_F",
+      "group": "REAL17",
+      "target": "none",
+      "prediction": "none",
+      "score": 0.7478,
+      "phase": "after"
+    },
+    {
+      "name": "NIA_SL_SEN0336_REAL18_F",
+      "group": "REAL18",
+      "target": "what",
+      "prediction": "what",
+      "score": 0.871
+    },
+    {
+      "name": "NIA_SL_SEN0337_REAL18_F",
+      "group": "REAL18",
+      "target": "name",
+      "prediction": "name",
+      "score": 0.9239
+    },
+    {
+      "name": "NIA_SL_SEN0337_REAL18_F",
+      "group": "REAL18",
+      "target": "what",
+      "prediction": "what",
+      "score": 0.9304
+    },
+    {
+      "name": "NIA_SL_SEN0336_REAL18_F",
+      "group": "REAL18",
+      "target": "none",
+      "prediction": "none",
+      "score": 0.5481,
+      "phase": "before"
+    },
+    {
+      "name": "NIA_SL_SEN0336_REAL18_F",
+      "group": "REAL18",
+      "target": "none",
+      "prediction": "none",
+      "score": 0.826,
+      "phase": "after"
+    },
+    {
+      "name": "NIA_SL_SEN0021_REAL18_F",
+      "group": "REAL18",
+      "target": "none",
+      "prediction": "none",
+      "score": 0.5266,
+      "phase": "before"
+    },
+    {
+      "name": "NIA_SL_SEN0021_REAL18_F",
+      "group": "REAL18",
+      "target": "none",
+      "prediction": "none",
+      "score": 0.7689,
+      "phase": "after"
+    },
+    {
+      "name": "OWN_hello_20261214_154038_REAL19_F",
+      "group": "REAL19",
+      "target": "hello",
+      "prediction": "hello",
+      "score": 0.9535
+    },
+    {
+      "name": "OWN_hello_20261214_154043_REAL19_F",
+      "group": "REAL19",
+      "target": "hello",
+      "prediction": "hello",
+      "score": 0.9208
+    },
+    {
+      "name": "OWN_hello_20261214_154047_REAL19_F",
+      "group": "REAL19",
+      "target": "hello",
+      "prediction": "hello",
+      "score": 0.9684
+    },
+    {
+      "name": "OWN_hello_20261214_154052_REAL19_F",
+      "group": "REAL19",
+      "target": "hello",
+      "prediction": "hello",
+      "score": 0.9043
+    },
+    {
+      "name": "OWN_hello_20261214_154058_REAL19_F",
+      "group": "REAL19",
+      "target": "hello",
+      "prediction": "hello",
+      "score": 0.9902
+    },
+    {
+      "name": "OWN_hello_20261214_154103_REAL19_F",
+      "group": "REAL19",
+      "target": "hello",
+      "prediction": "hello",
+      "score": 0.9655
+    },
+    {
+      "name": "OWN_hello_20261223_142401_REAL19_F",
+      "group": "REAL19",
+      "target": "hello",
+      "prediction": "hello",
+      "score": 0.8851
+    },
+    {
+      "name": "OWN_hello_20261223_142413_REAL19_F",
+      "group": "REAL19",
+      "target": "hello",
+      "prediction": "hello",
+      "score": 0.8825
+    },
+    {
+      "name": "OWN_hello_20261223_142424_REAL19_F",
+      "group": "REAL19",
+      "target": "hello",
+      "prediction": "hello",
+      "score": 0.8353
+    },
+    {
+      "name": "OWN_no_20261214_154204_REAL19_F",
+      "group": "REAL19",
+      "target": "no",
+      "prediction": "no",
+      "score": 0.829
+    },
+    {
+      "name": "OWN_no_20261214_154207_REAL19_F",
+      "group": "REAL19",
+      "target": "no",
+      "prediction": "no",
+      "score": 0.6194
+    },
+    {
+      "name": "OWN_no_20261214_154211_REAL19_F",
+      "group": "REAL19",
+      "target": "no",
+      "prediction": "no",
+      "score": 0.6135
+    },
+    {
+      "name": "OWN_no_20261214_154215_REAL19_F",
+      "group": "REAL19",
+      "target": "no",
+      "prediction": "no",
+      "score": 0.7333
+    },
+    {
+      "name": "OWN_no_20261214_154219_REAL19_F",
+      "group": "REAL19",
+      "target": "no",
+      "prediction": "no",
+      "score": 0.5615
+    },
+    {
+      "name": "OWN_no_20261223_142534_REAL19_F",
+      "group": "REAL19",
+      "target": "no",
+      "prediction": "no",
+      "score": 0.6864
+    },
+    {
+      "name": "OWN_no_20261223_142605_REAL19_F",
+      "group": "REAL19",
+      "target": "no",
+      "prediction": "no",
+      "score": 0.901
+    },
+    {
+      "name": "OWN_no_20261223_142612_REAL19_F",
+      "group": "REAL19",
+      "target": "no",
+      "prediction": "no",
+      "score": 0.974
+    },
+    {
+      "name": "OWN_what_20261223_142644_REAL19_F",
+      "group": "REAL19",
+      "target": "what",
+      "prediction": "what",
+      "score": 0.8778
+    },
+    {
+      "name": "OWN_what_20261223_142653_REAL19_F",
+      "group": "REAL19",
+      "target": "what",
+      "prediction": "what",
+      "score": 0.6962
+    },
+    {
+      "name": "OWN_what_20261223_142700_REAL19_F",
+      "group": "REAL19",
+      "target": "what",
+      "prediction": "what",
+      "score": 0.7681
+    },
+    {
+      "name": "OWN_name_20261223_150302_REAL19_F",
+      "group": "REAL19",
+      "target": "name",
+      "prediction": "name",
+      "score": 0.9365
+    },
+    {
+      "name": "OWN_name_20261223_150309_REAL19_F",
+      "group": "REAL19",
+      "target": "name",
+      "prediction": "name",
+      "score": 0.9622
+    },
+    {
+      "name": "OWN_name_20261223_150316_REAL19_F",
+      "group": "REAL19",
+      "target": "name",
+      "prediction": "name",
+      "score": 0.9501
+    },
+    {
+      "name": "OWN_yes_20261223_142711_REAL19_F",
+      "group": "REAL19",
+      "target": "yes",
+      "prediction": "yes",
+      "score": 0.933
+    },
+    {
+      "name": "OWN_yes_20261223_142718_REAL19_F",
+      "group": "REAL19",
+      "target": "yes",
+      "prediction": "yes",
+      "score": 0.8999
+    },
+    {
+      "name": "OWN_yes_20261223_142726_REAL19_F",
+      "group": "REAL19",
+      "target": "yes",
+      "prediction": "yes",
+      "score": 0.9169
+    },
+    {
+      "name": "OWN_hello_20261214_154038_REAL19_F",
+      "group": "REAL19",
+      "target": "none",
+      "prediction": "hello",
+      "score": 0.3895,
+      "phase": "raise_hold"
+    },
+    {
+      "name": "OWN_hello_20261214_154038_REAL19_F",
+      "group": "REAL19",
+      "target": "none",
+      "prediction": "hello",
+      "score": 0.4634,
+      "phase": "raise_lower"
+    },
+    {
+      "name": "OWN_hello_20261214_154043_REAL19_F",
+      "group": "REAL19",
+      "target": "none",
+      "prediction": "hello",
+      "score": 0.6405,
+      "phase": "raise_hold"
+    },
+    {
+      "name": "OWN_hello_20261214_154043_REAL19_F",
+      "group": "REAL19",
+      "target": "none",
+      "prediction": "hello",
+      "score": 0.797,
+      "phase": "raise_lower"
+    },
+    {
+      "name": "OWN_hello_20261214_154047_REAL19_F",
+      "group": "REAL19",
+      "target": "none",
+      "prediction": "hello",
+      "score": 0.4274,
+      "phase": "raise_hold"
+    },
+    {
+      "name": "OWN_hello_20261214_154047_REAL19_F",
+      "group": "REAL19",
+      "target": "none",
+      "prediction": "none",
+      "score": 0.5268,
+      "phase": "raise_lower"
+    },
+    {
+      "name": "OWN_hello_20261214_154052_REAL19_F",
+      "group": "REAL19",
+      "target": "none",
+      "prediction": "hello",
+      "score": 0.5059,
+      "phase": "raise_hold"
+    },
+    {
+      "name": "OWN_hello_20261214_154052_REAL19_F",
+      "group": "REAL19",
+      "target": "none",
+      "prediction": "hello",
+      "score": 0.7364,
+      "phase": "raise_lower"
+    },
+    {
+      "name": "OWN_hello_20261214_154058_REAL19_F",
+      "group": "REAL19",
+      "target": "none",
+      "prediction": "hello",
+      "score": 0.2837,
+      "phase": "raise_hold"
+    },
+    {
+      "name": "OWN_hello_20261214_154058_REAL19_F",
+      "group": "REAL19",
+      "target": "none",
+      "prediction": "none",
+      "score": 0.3102,
+      "phase": "raise_lower"
+    },
+    {
+      "name": "OWN_hello_20261214_154103_REAL19_F",
+      "group": "REAL19",
+      "target": "none",
+      "prediction": "hello",
+      "score": 0.8493,
+      "phase": "raise_hold"
+    },
+    {
+      "name": "OWN_hello_20261214_154103_REAL19_F",
+      "group": "REAL19",
+      "target": "none",
+      "prediction": "none",
+      "score": 0.5296,
+      "phase": "raise_lower"
+    },
+    {
+      "name": "OWN_hello_20261223_142401_REAL19_F",
+      "group": "REAL19",
+      "target": "none",
+      "prediction": "hello",
+      "score": 0.4735,
+      "phase": "raise_hold"
+    },
+    {
+      "name": "OWN_hello_20261223_142401_REAL19_F",
+      "group": "REAL19",
+      "target": "none",
+      "prediction": "none",
+      "score": 0.4166,
+      "phase": "raise_lower"
+    },
+    {
+      "name": "OWN_hello_20261223_142413_REAL19_F",
+      "group": "REAL19",
+      "target": "none",
+      "prediction": "hello",
+      "score": 0.5673,
+      "phase": "raise_hold"
+    },
+    {
+      "name": "OWN_hello_20261223_142413_REAL19_F",
+      "group": "REAL19",
+      "target": "none",
+      "prediction": "hello",
+      "score": 0.5521,
+      "phase": "raise_lower"
+    },
+    {
+      "name": "OWN_hello_20261223_142424_REAL19_F",
+      "group": "REAL19",
+      "target": "none",
+      "prediction": "none",
+      "score": 0.532,
+      "phase": "raise_hold"
+    },
+    {
+      "name": "OWN_hello_20261223_142424_REAL19_F",
+      "group": "REAL19",
+      "target": "none",
+      "prediction": "none",
+      "score": 0.5488,
+      "phase": "raise_lower"
+    },
+    {
+      "name": "OWN_no_20261214_154207_REAL19_F",
+      "group": "REAL19",
+      "target": "none",
+      "prediction": "no",
+      "score": 0.8858,
+      "phase": "raise_hold"
+    },
+    {
+      "name": "OWN_no_20261214_154207_REAL19_F",
+      "group": "REAL19",
+      "target": "none",
+      "prediction": "no",
+      "score": 0.4804,
+      "phase": "raise_lower"
+    },
+    {
+      "name": "OWN_no_20261214_154215_REAL19_F",
+      "group": "REAL19",
+      "target": "none",
+      "prediction": "none",
+      "score": 0.3397,
+      "phase": "raise_hold"
+    },
+    {
+      "name": "OWN_no_20261214_154215_REAL19_F",
+      "group": "REAL19",
+      "target": "none",
+      "prediction": "none",
+      "score": 0.6737,
+      "phase": "raise_lower"
+    },
+    {
+      "name": "OWN_no_20261223_142534_REAL19_F",
+      "group": "REAL19",
+      "target": "none",
+      "prediction": "none",
+      "score": 0.5664,
+      "phase": "raise_hold"
+    },
+    {
+      "name": "OWN_no_20261223_142534_REAL19_F",
+      "group": "REAL19",
+      "target": "none",
+      "prediction": "none",
+      "score": 0.5797,
+      "phase": "raise_lower"
+    },
+    {
+      "name": "OWN_no_20261223_142605_REAL19_F",
+      "group": "REAL19",
+      "target": "none",
+      "prediction": "hello",
+      "score": 0.4507,
+      "phase": "raise_hold"
+    },
+    {
+      "name": "OWN_no_20261223_142605_REAL19_F",
+      "group": "REAL19",
+      "target": "none",
+      "prediction": "hello",
+      "score": 0.408,
+      "phase": "raise_lower"
+    },
+    {
+      "name": "OWN_no_20261223_142612_REAL19_F",
+      "group": "REAL19",
+      "target": "none",
+      "prediction": "no",
+      "score": 0.4258,
+      "phase": "raise_hold"
+    },
+    {
+      "name": "OWN_no_20261223_142612_REAL19_F",
+      "group": "REAL19",
+      "target": "none",
+      "prediction": "none",
+      "score": 0.652,
+      "phase": "raise_lower"
+    },
+    {
+      "name": "OWN_what_20261223_142644_REAL19_F",
+      "group": "REAL19",
+      "target": "none",
+      "prediction": "none",
+      "score": 0.5203,
+      "phase": "raise_hold"
+    },
+    {
+      "name": "OWN_what_20261223_142644_REAL19_F",
+      "group": "REAL19",
+      "target": "none",
+      "prediction": "none",
+      "score": 0.667,
+      "phase": "raise_lower"
+    },
+    {
+      "name": "OWN_what_20261223_142653_REAL19_F",
+      "group": "REAL19",
+      "target": "none",
+      "prediction": "none",
+      "score": 0.5961,
+      "phase": "raise_hold"
+    },
+    {
+      "name": "OWN_what_20261223_142653_REAL19_F",
+      "group": "REAL19",
+      "target": "none",
+      "prediction": "none",
+      "score": 0.7429,
+      "phase": "raise_lower"
+    },
+    {
+      "name": "OWN_what_20261223_142700_REAL19_F",
+      "group": "REAL19",
+      "target": "none",
+      "prediction": "none",
+      "score": 0.3972,
+      "phase": "raise_hold"
+    },
+    {
+      "name": "OWN_what_20261223_142700_REAL19_F",
+      "group": "REAL19",
+      "target": "none",
+      "prediction": "none",
+      "score": 0.7556,
+      "phase": "raise_lower"
+    },
+    {
+      "name": "OWN_name_20261223_150302_REAL19_F",
+      "group": "REAL19",
+      "target": "none",
+      "prediction": "name",
+      "score": 0.7237,
+      "phase": "raise_hold"
+    },
+    {
+      "name": "OWN_name_20261223_150302_REAL19_F",
+      "group": "REAL19",
+      "target": "none",
+      "prediction": "none",
+      "score": 0.4597,
+      "phase": "raise_lower"
+    },
+    {
+      "name": "OWN_name_20261223_150309_REAL19_F",
+      "group": "REAL19",
+      "target": "none",
+      "prediction": "name",
+      "score": 0.8775,
+      "phase": "raise_hold"
+    },
+    {
+      "name": "OWN_name_20261223_150309_REAL19_F",
+      "group": "REAL19",
+      "target": "none",
+      "prediction": "name",
+      "score": 0.6412,
+      "phase": "raise_lower"
+    },
+    {
+      "name": "OWN_name_20261223_150316_REAL19_F",
+      "group": "REAL19",
+      "target": "none",
+      "prediction": "name",
+      "score": 0.9244,
+      "phase": "raise_hold"
+    },
+    {
+      "name": "OWN_name_20261223_150316_REAL19_F",
+      "group": "REAL19",
+      "target": "none",
+      "prediction": "name",
+      "score": 0.7502,
+      "phase": "raise_lower"
+    },
+    {
+      "name": "OWN_yes_20261223_142711_REAL19_F",
+      "group": "REAL19",
+      "target": "none",
+      "prediction": "yes",
+      "score": 0.7887,
+      "phase": "raise_hold"
+    },
+    {
+      "name": "OWN_yes_20261223_142711_REAL19_F",
+      "group": "REAL19",
+      "target": "none",
+      "prediction": "yes",
+      "score": 0.4679,
+      "phase": "raise_lower"
+    },
+    {
+      "name": "OWN_yes_20261223_142718_REAL19_F",
+      "group": "REAL19",
+      "target": "none",
+      "prediction": "yes",
+      "score": 0.3416,
+      "phase": "raise_hold"
+    },
+    {
+      "name": "OWN_yes_20261223_142718_REAL19_F",
+      "group": "REAL19",
+      "target": "none",
+      "prediction": "none",
+      "score": 0.6952,
+      "phase": "raise_lower"
+    },
+    {
+      "name": "OWN_yes_20261223_142726_REAL19_F",
+      "group": "REAL19",
+      "target": "none",
+      "prediction": "yes",
+      "score": 0.8113,
+      "phase": "raise_hold"
+    },
+    {
+      "name": "OWN_yes_20261223_142726_REAL19_F",
+      "group": "REAL19",
+      "target": "none",
+      "prediction": "none",
+      "score": 0.5112,
+      "phase": "raise_lower"
+    },
+    {
+      "name": "OWN_you_20261223_142737_REAL19_F",
+      "group": "REAL19",
+      "target": "none",
+      "prediction": "yes",
+      "score": 0.4229,
+      "phase": "raise_hold"
+    },
+    {
+      "name": "OWN_you_20261223_142737_REAL19_F",
+      "group": "REAL19",
+      "target": "none",
+      "prediction": "none",
+      "score": 0.4445,
+      "phase": "raise_lower"
+    },
+    {
+      "name": "OWN_you_20261223_142744_REAL19_F",
+      "group": "REAL19",
+      "target": "none",
+      "prediction": "none",
+      "score": 0.6135,
+      "phase": "raise_hold"
+    },
+    {
+      "name": "OWN_you_20261223_142744_REAL19_F",
+      "group": "REAL19",
+      "target": "none",
+      "prediction": "none",
+      "score": 0.7978,
+      "phase": "raise_lower"
+    },
+    {
+      "name": "OWN_you_20261223_142750_REAL19_F",
+      "group": "REAL19",
+      "target": "none",
+      "prediction": "none",
+      "score": 0.5747,
+      "phase": "raise_hold"
+    },
+    {
+      "name": "OWN_you_20261223_142750_REAL19_F",
+      "group": "REAL19",
+      "target": "none",
+      "prediction": "none",
+      "score": 0.6147,
+      "phase": "raise_lower"
+    },
+    {
+      "name": "OWN_hello_20261208_133536_REAL20_F",
+      "group": "REAL20",
+      "target": "hello",
+      "prediction": "hello",
+      "score": 0.9425
+    },
+    {
+      "name": "OWN_hello_20261208_133544_REAL20_F",
+      "group": "REAL20",
+      "target": "hello",
+      "prediction": "hello",
+      "score": 0.9348
+    },
+    {
+      "name": "OWN_hello_20261208_133553_REAL20_F",
+      "group": "REAL20",
+      "target": "hello",
+      "prediction": "hello",
+      "score": 0.9451
+    },
+    {
+      "name": "OWN_hello_20261208_134202_REAL20_F",
+      "group": "REAL20",
+      "target": "hello",
+      "prediction": "hello",
+      "score": 0.9877
+    },
+    {
+      "name": "OWN_hello_20261214_152450_REAL20_F",
+      "group": "REAL20",
+      "target": "hello",
+      "prediction": "hello",
+      "score": 0.8604
+    },
+    {
+      "name": "OWN_hello_20261214_152458_REAL20_F",
+      "group": "REAL20",
+      "target": "hello",
+      "prediction": "hello",
+      "score": 0.8709
+    },
+    {
+      "name": "OWN_hello_20261214_152505_REAL20_F",
+      "group": "REAL20",
+      "target": "hello",
+      "prediction": "hello",
+      "score": 0.8856
+    },
+    {
+      "name": "OWN_hello_20261214_152513_REAL20_F",
+      "group": "REAL20",
+      "target": "hello",
+      "prediction": "hello",
+      "score": 0.9729
+    },
+    {
+      "name": "OWN_hello_20261214_152520_REAL20_F",
+      "group": "REAL20",
+      "target": "hello",
+      "prediction": "hello",
+      "score": 0.8958
+    },
+    {
+      "name": "OWN_no_20261214_152248_REAL20_F",
+      "group": "REAL20",
+      "target": "no",
+      "prediction": "no",
+      "score": 0.7331
+    },
+    {
+      "name": "OWN_no_20261214_152257_REAL20_F",
+      "group": "REAL20",
+      "target": "no",
+      "prediction": "no",
+      "score": 0.8825
+    },
+    {
+      "name": "OWN_no_20261214_152323_REAL20_F",
+      "group": "REAL20",
+      "target": "no",
+      "prediction": "hello",
+      "score": 0.4039
+    },
+    {
+      "name": "OWN_no_20261214_152332_REAL20_F",
+      "group": "REAL20",
+      "target": "no",
+      "prediction": "no",
+      "score": 0.5827
+    },
+    {
+      "name": "OWN_no_20261214_152357_REAL20_F",
+      "group": "REAL20",
+      "target": "no",
+      "prediction": "no",
+      "score": 0.4192
+    },
+    {
+      "name": "OWN_hello_20261208_133536_REAL20_F",
+      "group": "REAL20",
+      "target": "none",
+      "prediction": "none",
+      "score": 0.3837,
+      "phase": "raise_hold"
+    },
+    {
+      "name": "OWN_hello_20261208_133536_REAL20_F",
+      "group": "REAL20",
+      "target": "none",
+      "prediction": "none",
+      "score": 0.5797,
+      "phase": "raise_lower"
+    },
+    {
+      "name": "OWN_hello_20261208_133544_REAL20_F",
+      "group": "REAL20",
+      "target": "none",
+      "prediction": "none",
+      "score": 0.4258,
+      "phase": "raise_hold"
+    },
+    {
+      "name": "OWN_hello_20261208_133544_REAL20_F",
+      "group": "REAL20",
+      "target": "none",
+      "prediction": "none",
+      "score": 0.6301,
+      "phase": "raise_lower"
+    },
+    {
+      "name": "OWN_hello_20261208_133553_REAL20_F",
+      "group": "REAL20",
+      "target": "none",
+      "prediction": "none",
+      "score": 0.4206,
+      "phase": "raise_hold"
+    },
+    {
+      "name": "OWN_hello_20261208_133553_REAL20_F",
+      "group": "REAL20",
+      "target": "none",
+      "prediction": "none",
+      "score": 0.5006,
+      "phase": "raise_lower"
+    },
+    {
+      "name": "OWN_hello_20261208_134202_REAL20_F",
+      "group": "REAL20",
+      "target": "none",
+      "prediction": "none",
+      "score": 0.3141,
+      "phase": "raise_hold"
+    },
+    {
+      "name": "OWN_hello_20261208_134202_REAL20_F",
+      "group": "REAL20",
+      "target": "none",
+      "prediction": "none",
+      "score": 0.3941,
+      "phase": "raise_lower"
+    },
+    {
+      "name": "OWN_hello_20261214_152450_REAL20_F",
+      "group": "REAL20",
+      "target": "none",
+      "prediction": "none",
+      "score": 0.392,
+      "phase": "raise_hold"
+    },
+    {
+      "name": "OWN_hello_20261214_152450_REAL20_F",
+      "group": "REAL20",
+      "target": "none",
+      "prediction": "none",
+      "score": 0.5283,
+      "phase": "raise_lower"
+    },
+    {
+      "name": "OWN_hello_20261214_152458_REAL20_F",
+      "group": "REAL20",
+      "target": "none",
+      "prediction": "yes",
+      "score": 0.7862,
+      "phase": "raise_hold"
+    },
+    {
+      "name": "OWN_hello_20261214_152458_REAL20_F",
+      "group": "REAL20",
+      "target": "none",
+      "prediction": "yes",
+      "score": 0.3835,
+      "phase": "raise_lower"
+    },
+    {
+      "name": "OWN_hello_20261214_152505_REAL20_F",
+      "group": "REAL20",
+      "target": "none",
+      "prediction": "yes",
+      "score": 0.379,
+      "phase": "raise_hold"
+    },
+    {
+      "name": "OWN_hello_20261214_152505_REAL20_F",
+      "group": "REAL20",
+      "target": "none",
+      "prediction": "none",
+      "score": 0.3932,
+      "phase": "raise_lower"
+    },
+    {
+      "name": "OWN_hello_20261214_152513_REAL20_F",
+      "group": "REAL20",
+      "target": "none",
+      "prediction": "hello",
+      "score": 0.5741,
+      "phase": "raise_hold"
+    },
+    {
+      "name": "OWN_hello_20261214_152513_REAL20_F",
+      "group": "REAL20",
+      "target": "none",
+      "prediction": "none",
+      "score": 0.4484,
+      "phase": "raise_lower"
+    },
+    {
+      "name": "OWN_hello_20261214_152520_REAL20_F",
+      "group": "REAL20",
+      "target": "none",
+      "prediction": "yes",
+      "score": 0.6733,
+      "phase": "raise_hold"
+    },
+    {
+      "name": "OWN_hello_20261214_152520_REAL20_F",
+      "group": "REAL20",
+      "target": "none",
+      "prediction": "yes",
+      "score": 0.376,
+      "phase": "raise_lower"
+    },
+    {
+      "name": "OWN_no_20261214_152248_REAL20_F",
+      "group": "REAL20",
+      "target": "none",
+      "prediction": "none",
+      "score": 0.4508,
+      "phase": "raise_hold"
+    },
+    {
+      "name": "OWN_no_20261214_152248_REAL20_F",
+      "group": "REAL20",
+      "target": "none",
+      "prediction": "none",
+      "score": 0.5672,
+      "phase": "raise_lower"
+    },
+    {
+      "name": "OWN_no_20261214_152257_REAL20_F",
+      "group": "REAL20",
+      "target": "none",
+      "prediction": "none",
+      "score": 0.5047,
+      "phase": "raise_hold"
+    },
+    {
+      "name": "OWN_no_20261214_152257_REAL20_F",
+      "group": "REAL20",
+      "target": "none",
+      "prediction": "none",
+      "score": 0.6209,
+      "phase": "raise_lower"
+    },
+    {
+      "name": "OWN_no_20261214_152323_REAL20_F",
+      "group": "REAL20",
+      "target": "none",
+      "prediction": "none",
+      "score": 0.4153,
+      "phase": "raise_hold"
+    },
+    {
+      "name": "OWN_no_20261214_152323_REAL20_F",
+      "group": "REAL20",
+      "target": "none",
+      "prediction": "none",
+      "score": 0.5053,
+      "phase": "raise_lower"
+    },
+    {
+      "name": "OWN_no_20261214_152332_REAL20_F",
+      "group": "REAL20",
+      "target": "none",
+      "prediction": "none",
+      "score": 0.4388,
+      "phase": "raise_hold"
+    },
+    {
+      "name": "OWN_no_20261214_152332_REAL20_F",
+      "group": "REAL20",
+      "target": "none",
+      "prediction": "none",
+      "score": 0.5798,
+      "phase": "raise_lower"
+    },
+    {
+      "name": "OWN_no_20261214_152357_REAL20_F",
+      "group": "REAL20",
+      "target": "none",
+      "prediction": "none",
+      "score": 0.3417,
+      "phase": "raise_hold"
+    },
+    {
+      "name": "OWN_no_20261214_152357_REAL20_F",
+      "group": "REAL20",
+      "target": "none",
+      "prediction": "none",
+      "score": 0.4042,
+      "phase": "raise_lower"
+    },
+    {
+      "name": "OWN_hello_20261223_152211_REAL21_F",
+      "group": "REAL21",
+      "target": "hello",
+      "prediction": "hello",
+      "score": 0.4723
+    },
+    {
+      "name": "OWN_hello_20261223_152319_REAL21_F",
+      "group": "REAL21",
+      "target": "hello",
+      "prediction": "hello",
+      "score": 0.8769
+    },
+    {
+      "name": "OWN_hello_20261223_152334_REAL21_F",
+      "group": "REAL21",
+      "target": "hello",
+      "prediction": "none",
+      "score": 0.5243
+    },
+    {
+      "name": "OWN_no_20261223_152505_REAL21_F",
+      "group": "REAL21",
+      "target": "no",
+      "prediction": "no",
+      "score": 0.9728
+    },
+    {
+      "name": "OWN_what_20261223_152624_REAL21_F",
+      "group": "REAL21",
+      "target": "what",
+      "prediction": "what",
+      "score": 0.8618
+    },
+    {
+      "name": "OWN_what_20261223_152642_REAL21_F",
+      "group": "REAL21",
+      "target": "what",
+      "prediction": "what",
+      "score": 0.8454
+    },
+    {
+      "name": "OWN_what_20261223_152658_REAL21_F",
+      "group": "REAL21",
+      "target": "what",
+      "prediction": "what",
+      "score": 0.754
+    },
+    {
+      "name": "OWN_name_20261223_153004_REAL21_F",
+      "group": "REAL21",
+      "target": "name",
+      "prediction": "name",
+      "score": 0.8485
+    },
+    {
+      "name": "OWN_name_20261223_153009_REAL21_F",
+      "group": "REAL21",
+      "target": "name",
+      "prediction": "name",
+      "score": 0.8741
+    },
+    {
+      "name": "OWN_name_20261223_153015_REAL21_F",
+      "group": "REAL21",
+      "target": "name",
+      "prediction": "name",
+      "score": 0.8454
+    },
+    {
+      "name": "OWN_yes_20261223_152750_REAL21_F",
+      "group": "REAL21",
+      "target": "yes",
+      "prediction": "yes",
+      "score": 0.6348
+    },
+    {
+      "name": "OWN_hello_20261223_152211_REAL21_F",
+      "group": "REAL21",
+      "target": "none",
+      "prediction": "none",
+      "score": 0.6706,
+      "phase": "raise_hold"
+    },
+    {
+      "name": "OWN_hello_20261223_152211_REAL21_F",
+      "group": "REAL21",
+      "target": "none",
+      "prediction": "none",
+      "score": 0.6959,
+      "phase": "raise_lower"
+    },
+    {
+      "name": "OWN_hello_20261223_152319_REAL21_F",
+      "group": "REAL21",
+      "target": "none",
+      "prediction": "none",
+      "score": 0.4883,
+      "phase": "raise_hold"
+    },
+    {
+      "name": "OWN_hello_20261223_152319_REAL21_F",
+      "group": "REAL21",
+      "target": "none",
+      "prediction": "none",
+      "score": 0.6381,
+      "phase": "raise_lower"
+    },
+    {
+      "name": "OWN_hello_20261223_152334_REAL21_F",
+      "group": "REAL21",
+      "target": "none",
+      "prediction": "none",
+      "score": 0.5401,
+      "phase": "raise_hold"
+    },
+    {
+      "name": "OWN_hello_20261223_152334_REAL21_F",
+      "group": "REAL21",
+      "target": "none",
+      "prediction": "none",
+      "score": 0.67,
+      "phase": "raise_lower"
+    },
+    {
+      "name": "OWN_no_20261223_152505_REAL21_F",
+      "group": "REAL21",
+      "target": "none",
+      "prediction": "none",
+      "score": 0.5244,
+      "phase": "raise_hold"
+    },
+    {
+      "name": "OWN_no_20261223_152505_REAL21_F",
+      "group": "REAL21",
+      "target": "none",
+      "prediction": "none",
+      "score": 0.7604,
+      "phase": "raise_lower"
+    },
+    {
+      "name": "OWN_what_20261223_152624_REAL21_F",
+      "group": "REAL21",
+      "target": "none",
+      "prediction": "none",
+      "score": 0.3588,
+      "phase": "raise_hold"
+    },
+    {
+      "name": "OWN_what_20261223_152624_REAL21_F",
+      "group": "REAL21",
+      "target": "none",
+      "prediction": "none",
+      "score": 0.7274,
+      "phase": "raise_lower"
+    },
+    {
+      "name": "OWN_what_20261223_152642_REAL21_F",
+      "group": "REAL21",
+      "target": "none",
+      "prediction": "what",
+      "score": 0.7946,
+      "phase": "raise_hold"
+    },
+    {
+      "name": "OWN_what_20261223_152642_REAL21_F",
+      "group": "REAL21",
+      "target": "none",
+      "prediction": "none",
+      "score": 0.7006,
+      "phase": "raise_lower"
+    },
+    {
+      "name": "OWN_what_20261223_152658_REAL21_F",
+      "group": "REAL21",
+      "target": "none",
+      "prediction": "none",
+      "score": 0.6091,
+      "phase": "raise_hold"
+    },
+    {
+      "name": "OWN_what_20261223_152658_REAL21_F",
+      "group": "REAL21",
+      "target": "none",
+      "prediction": "none",
+      "score": 0.8109,
+      "phase": "raise_lower"
+    },
+    {
+      "name": "OWN_name_20261223_153004_REAL21_F",
+      "group": "REAL21",
+      "target": "none",
+      "prediction": "name",
+      "score": 0.4285,
+      "phase": "raise_hold"
+    },
+    {
+      "name": "OWN_name_20261223_153004_REAL21_F",
+      "group": "REAL21",
+      "target": "none",
+      "prediction": "none",
+      "score": 0.7633,
+      "phase": "raise_lower"
+    },
+    {
+      "name": "OWN_name_20261223_153009_REAL21_F",
+      "group": "REAL21",
+      "target": "none",
+      "prediction": "name",
+      "score": 0.4617,
+      "phase": "raise_hold"
+    },
+    {
+      "name": "OWN_name_20261223_153009_REAL21_F",
+      "group": "REAL21",
+      "target": "none",
+      "prediction": "none",
+      "score": 0.6553,
+      "phase": "raise_lower"
+    },
+    {
+      "name": "OWN_name_20261223_153015_REAL21_F",
+      "group": "REAL21",
+      "target": "none",
+      "prediction": "none",
+      "score": 0.4832,
+      "phase": "raise_hold"
+    },
+    {
+      "name": "OWN_name_20261223_153015_REAL21_F",
+      "group": "REAL21",
+      "target": "none",
+      "prediction": "none",
+      "score": 0.735,
+      "phase": "raise_lower"
+    },
+    {
+      "name": "OWN_yes_20261223_152750_REAL21_F",
+      "group": "REAL21",
+      "target": "none",
+      "prediction": "none",
+      "score": 0.6497,
+      "phase": "raise_hold"
+    },
+    {
+      "name": "OWN_yes_20261223_152750_REAL21_F",
+      "group": "REAL21",
+      "target": "none",
+      "prediction": "none",
+      "score": 0.7344,
+      "phase": "raise_lower"
+    },
+    {
+      "name": "OWN_you_20261223_152854_REAL21_F",
+      "group": "REAL21",
+      "target": "none",
+      "prediction": "none",
+      "score": 0.5677,
+      "phase": "raise_hold"
+    },
+    {
+      "name": "OWN_you_20261223_152854_REAL21_F",
+      "group": "REAL21",
+      "target": "none",
+      "prediction": "none",
+      "score": 0.577,
+      "phase": "raise_lower"
+    },
+    {
+      "name": "OWN_you_20261223_152911_REAL21_F",
+      "group": "REAL21",
+      "target": "none",
+      "prediction": "none",
+      "score": 0.5958,
+      "phase": "raise_hold"
+    },
+    {
+      "name": "OWN_you_20261223_152911_REAL21_F",
+      "group": "REAL21",
+      "target": "none",
+      "prediction": "none",
+      "score": 0.7108,
+      "phase": "raise_lower"
+    },
+    {
+      "name": "OWN_you_20261223_152919_REAL21_F",
+      "group": "REAL21",
+      "target": "none",
+      "prediction": "none",
+      "score": 0.4728,
+      "phase": "raise_hold"
+    },
+    {
+      "name": "OWN_you_20261223_152919_REAL21_F",
+      "group": "REAL21",
+      "target": "none",
+      "prediction": "none",
+      "score": 0.5676,
+      "phase": "raise_lower"
+    },
+    {
+      "name": "OWN_hello_20261223_150843_REAL22_F",
+      "group": "REAL22",
+      "target": "hello",
+      "prediction": "hello",
+      "score": 0.9044
+    },
+    {
+      "name": "OWN_hello_20261223_150902_REAL22_F",
+      "group": "REAL22",
+      "target": "hello",
+      "prediction": "hello",
+      "score": 0.7342
+    },
+    {
+      "name": "OWN_hello_20261223_150917_REAL22_F",
+      "group": "REAL22",
+      "target": "hello",
+      "prediction": "hello",
+      "score": 0.5286
+    },
+    {
+      "name": "OWN_no_20261223_151145_REAL22_F",
+      "group": "REAL22",
+      "target": "no",
+      "prediction": "no",
+      "score": 0.9347
+    },
+    {
+      "name": "OWN_no_20261223_151156_REAL22_F",
+      "group": "REAL22",
+      "target": "no",
+      "prediction": "no",
+      "score": 0.844
+    },
+    {
+      "name": "OWN_no_20261223_151205_REAL22_F",
+      "group": "REAL22",
+      "target": "no",
+      "prediction": "no",
+      "score": 0.9489
+    },
+    {
+      "name": "OWN_what_20261223_151319_REAL22_F",
+      "group": "REAL22",
+      "target": "what",
+      "prediction": "what",
+      "score": 0.7518
+    },
+    {
+      "name": "OWN_what_20261223_151333_REAL22_F",
+      "group": "REAL22",
+      "target": "what",
+      "prediction": "what",
+      "score": 0.7711
+    },
+    {
+      "name": "OWN_name_20261223_151950_REAL22_F",
+      "group": "REAL22",
+      "target": "name",
+      "prediction": "name",
+      "score": 0.947
+    },
+    {
+      "name": "OWN_yes_20261223_151428_REAL22_F",
+      "group": "REAL22",
+      "target": "yes",
+      "prediction": "yes",
+      "score": 0.8311
+    },
+    {
+      "name": "OWN_yes_20261223_151514_REAL22_F",
+      "group": "REAL22",
+      "target": "yes",
+      "prediction": "yes",
+      "score": 0.5833
+    },
+    {
+      "name": "OWN_yes_20261223_151539_REAL22_F",
+      "group": "REAL22",
+      "target": "yes",
+      "prediction": "yes",
+      "score": 0.8337
+    },
+    {
+      "name": "OWN_hello_20261223_150843_REAL22_F",
+      "group": "REAL22",
+      "target": "none",
+      "prediction": "none",
+      "score": 0.7589,
+      "phase": "raise_hold"
+    },
+    {
+      "name": "OWN_hello_20261223_150843_REAL22_F",
+      "group": "REAL22",
+      "target": "none",
+      "prediction": "none",
+      "score": 0.6981,
+      "phase": "raise_lower"
+    },
+    {
+      "name": "OWN_hello_20261223_150902_REAL22_F",
+      "group": "REAL22",
+      "target": "none",
+      "prediction": "none",
+      "score": 0.5689,
+      "phase": "raise_hold"
+    },
+    {
+      "name": "OWN_hello_20261223_150902_REAL22_F",
+      "group": "REAL22",
+      "target": "none",
+      "prediction": "none",
+      "score": 0.6896,
+      "phase": "raise_lower"
+    },
+    {
+      "name": "OWN_hello_20261223_150917_REAL22_F",
+      "group": "REAL22",
+      "target": "none",
+      "prediction": "none",
+      "score": 0.6721,
+      "phase": "raise_hold"
+    },
+    {
+      "name": "OWN_hello_20261223_150917_REAL22_F",
+      "group": "REAL22",
+      "target": "none",
+      "prediction": "none",
+      "score": 0.6779,
+      "phase": "raise_lower"
+    },
+    {
+      "name": "OWN_no_20261223_151145_REAL22_F",
+      "group": "REAL22",
+      "target": "none",
+      "prediction": "no",
+      "score": 0.9305,
+      "phase": "raise_hold"
+    },
+    {
+      "name": "OWN_no_20261223_151145_REAL22_F",
+      "group": "REAL22",
+      "target": "none",
+      "prediction": "no",
+      "score": 0.7194,
+      "phase": "raise_lower"
+    },
+    {
+      "name": "OWN_no_20261223_151156_REAL22_F",
+      "group": "REAL22",
+      "target": "none",
+      "prediction": "none",
+      "score": 0.5615,
+      "phase": "raise_hold"
+    },
+    {
+      "name": "OWN_no_20261223_151156_REAL22_F",
+      "group": "REAL22",
+      "target": "none",
+      "prediction": "none",
+      "score": 0.6007,
+      "phase": "raise_lower"
+    },
+    {
+      "name": "OWN_no_20261223_151205_REAL22_F",
+      "group": "REAL22",
+      "target": "none",
+      "prediction": "none",
+      "score": 0.5661,
+      "phase": "raise_hold"
+    },
+    {
+      "name": "OWN_no_20261223_151205_REAL22_F",
+      "group": "REAL22",
+      "target": "none",
+      "prediction": "none",
+      "score": 0.6176,
+      "phase": "raise_lower"
+    },
+    {
+      "name": "OWN_what_20261223_151319_REAL22_F",
+      "group": "REAL22",
+      "target": "none",
+      "prediction": "none",
+      "score": 0.7517,
+      "phase": "raise_hold"
+    },
+    {
+      "name": "OWN_what_20261223_151319_REAL22_F",
+      "group": "REAL22",
+      "target": "none",
+      "prediction": "none",
+      "score": 0.8054,
+      "phase": "raise_lower"
+    },
+    {
+      "name": "OWN_what_20261223_151333_REAL22_F",
+      "group": "REAL22",
+      "target": "none",
+      "prediction": "none",
+      "score": 0.803,
+      "phase": "raise_hold"
+    },
+    {
+      "name": "OWN_what_20261223_151333_REAL22_F",
+      "group": "REAL22",
+      "target": "none",
+      "prediction": "none",
+      "score": 0.7937,
+      "phase": "raise_lower"
+    },
+    {
+      "name": "OWN_name_20261223_151950_REAL22_F",
+      "group": "REAL22",
+      "target": "none",
+      "prediction": "name",
+      "score": 0.8349,
+      "phase": "raise_hold"
+    },
+    {
+      "name": "OWN_name_20261223_151950_REAL22_F",
+      "group": "REAL22",
+      "target": "none",
+      "prediction": "none",
+      "score": 0.4549,
+      "phase": "raise_lower"
+    },
+    {
+      "name": "OWN_yes_20261223_151428_REAL22_F",
+      "group": "REAL22",
+      "target": "none",
+      "prediction": "none",
+      "score": 0.4865,
+      "phase": "raise_hold"
+    },
+    {
+      "name": "OWN_yes_20261223_151428_REAL22_F",
+      "group": "REAL22",
+      "target": "none",
+      "prediction": "none",
+      "score": 0.868,
+      "phase": "raise_lower"
+    },
+    {
+      "name": "OWN_yes_20261223_151514_REAL22_F",
+      "group": "REAL22",
+      "target": "none",
+      "prediction": "none",
+      "score": 0.6283,
+      "phase": "raise_hold"
+    },
+    {
+      "name": "OWN_yes_20261223_151514_REAL22_F",
+      "group": "REAL22",
+      "target": "none",
+      "prediction": "none",
+      "score": 0.7472,
+      "phase": "raise_lower"
+    },
+    {
+      "name": "OWN_yes_20261223_151539_REAL22_F",
+      "group": "REAL22",
+      "target": "none",
+      "prediction": "none",
+      "score": 0.4132,
+      "phase": "raise_hold"
+    },
+    {
+      "name": "OWN_yes_20261223_151539_REAL22_F",
+      "group": "REAL22",
+      "target": "none",
+      "prediction": "none",
+      "score": 0.7706,
+      "phase": "raise_lower"
+    },
+    {
+      "name": "OWN_you_20261223_151913_REAL22_F",
+      "group": "REAL22",
+      "target": "none",
+      "prediction": "none",
+      "score": 0.5724,
+      "phase": "raise_hold"
+    },
+    {
+      "name": "OWN_you_20261223_151913_REAL22_F",
+      "group": "REAL22",
+      "target": "none",
+      "prediction": "none",
+      "score": 0.7631,
+      "phase": "raise_lower"
+    },
+    {
+      "name": "OWN_you_20261223_151928_REAL22_F",
+      "group": "REAL22",
+      "target": "none",
+      "prediction": "none",
+      "score": 0.4915,
+      "phase": "raise_hold"
+    },
+    {
+      "name": "OWN_you_20261223_151928_REAL22_F",
+      "group": "REAL22",
+      "target": "none",
+      "prediction": "none",
+      "score": 0.7412,
+      "phase": "raise_lower"
+    },
+    {
+      "name": "OWN_hello_20261223_153426_REAL23_F",
+      "group": "REAL23",
+      "target": "hello",
+      "prediction": "none",
+      "score": 0.6838
+    },
+    {
+      "name": "OWN_hello_20261223_153510_REAL23_F",
+      "group": "REAL23",
+      "target": "hello",
+      "prediction": "hello",
+      "score": 0.5521
+    },
+    {
+      "name": "OWN_hello_20261223_153523_REAL23_F",
+      "group": "REAL23",
+      "target": "hello",
+      "prediction": "hello",
+      "score": 0.6777
+    },
+    {
+      "name": "OWN_no_20261223_153557_REAL23_F",
+      "group": "REAL23",
+      "target": "no",
+      "prediction": "no",
+      "score": 0.9275
+    },
+    {
+      "name": "OWN_no_20261223_153609_REAL23_F",
+      "group": "REAL23",
+      "target": "no",
+      "prediction": "no",
+      "score": 0.4312
+    },
+    {
+      "name": "OWN_no_20261223_153634_REAL23_F",
+      "group": "REAL23",
+      "target": "no",
+      "prediction": "no",
+      "score": 0.5593
+    },
+    {
+      "name": "OWN_what_20261223_153707_REAL23_F",
+      "group": "REAL23",
+      "target": "what",
+      "prediction": "what",
+      "score": 0.5123
+    },
+    {
+      "name": "OWN_what_20261223_153717_REAL23_F",
+      "group": "REAL23",
+      "target": "what",
+      "prediction": "what",
+      "score": 0.481
+    },
+    {
+      "name": "OWN_what_20261223_153726_REAL23_F",
+      "group": "REAL23",
+      "target": "what",
+      "prediction": "none",
+      "score": 0.4798
+    },
+    {
+      "name": "OWN_yes_20261223_153800_REAL23_F",
+      "group": "REAL23",
+      "target": "yes",
+      "prediction": "yes",
+      "score": 0.6375
+    },
+    {
+      "name": "OWN_yes_20261223_153819_REAL23_F",
+      "group": "REAL23",
+      "target": "yes",
+      "prediction": "name",
+      "score": 0.375
+    },
+    {
+      "name": "OWN_yes_20261223_153827_REAL23_F",
+      "group": "REAL23",
+      "target": "yes",
+      "prediction": "yes",
+      "score": 0.842
+    },
+    {
+      "name": "OWN_hello_20261223_153426_REAL23_F",
+      "group": "REAL23",
+      "target": "none",
+      "prediction": "none",
+      "score": 0.6859,
+      "phase": "raise_hold"
+    },
+    {
+      "name": "OWN_hello_20261223_153426_REAL23_F",
+      "group": "REAL23",
+      "target": "none",
+      "prediction": "none",
+      "score": 0.5962,
+      "phase": "raise_lower"
+    },
+    {
+      "name": "OWN_hello_20261223_153510_REAL23_F",
+      "group": "REAL23",
+      "target": "none",
+      "prediction": "none",
+      "score": 0.6069,
+      "phase": "raise_hold"
+    },
+    {
+      "name": "OWN_hello_20261223_153510_REAL23_F",
+      "group": "REAL23",
+      "target": "none",
+      "prediction": "none",
+      "score": 0.7133,
+      "phase": "raise_lower"
+    },
+    {
+      "name": "OWN_hello_20261223_153523_REAL23_F",
+      "group": "REAL23",
+      "target": "none",
+      "prediction": "no",
+      "score": 0.3391,
+      "phase": "raise_hold"
+    },
+    {
+      "name": "OWN_hello_20261223_153523_REAL23_F",
+      "group": "REAL23",
+      "target": "none",
+      "prediction": "none",
+      "score": 0.5759,
+      "phase": "raise_lower"
+    },
+    {
+      "name": "OWN_no_20261223_153609_REAL23_F",
+      "group": "REAL23",
+      "target": "none",
+      "prediction": "none",
+      "score": 0.4991,
+      "phase": "raise_hold"
+    },
+    {
+      "name": "OWN_no_20261223_153609_REAL23_F",
+      "group": "REAL23",
+      "target": "none",
+      "prediction": "none",
+      "score": 0.5785,
+      "phase": "raise_lower"
+    },
+    {
+      "name": "OWN_no_20261223_153634_REAL23_F",
+      "group": "REAL23",
+      "target": "none",
+      "prediction": "none",
+      "score": 0.4248,
+      "phase": "raise_hold"
+    },
+    {
+      "name": "OWN_no_20261223_153634_REAL23_F",
+      "group": "REAL23",
+      "target": "none",
+      "prediction": "none",
+      "score": 0.5819,
+      "phase": "raise_lower"
+    },
+    {
+      "name": "OWN_what_20261223_153707_REAL23_F",
+      "group": "REAL23",
+      "target": "none",
+      "prediction": "none",
+      "score": 0.7658,
+      "phase": "raise_hold"
+    },
+    {
+      "name": "OWN_what_20261223_153707_REAL23_F",
+      "group": "REAL23",
+      "target": "none",
+      "prediction": "none",
+      "score": 0.877,
+      "phase": "raise_lower"
+    },
+    {
+      "name": "OWN_what_20261223_153717_REAL23_F",
+      "group": "REAL23",
+      "target": "none",
+      "prediction": "none",
+      "score": 0.795,
+      "phase": "raise_hold"
+    },
+    {
+      "name": "OWN_what_20261223_153717_REAL23_F",
+      "group": "REAL23",
+      "target": "none",
+      "prediction": "none",
+      "score": 0.8729,
+      "phase": "raise_lower"
+    },
+    {
+      "name": "OWN_what_20261223_153726_REAL23_F",
+      "group": "REAL23",
+      "target": "none",
+      "prediction": "none",
+      "score": 0.8014,
+      "phase": "raise_hold"
+    },
+    {
+      "name": "OWN_what_20261223_153726_REAL23_F",
+      "group": "REAL23",
+      "target": "none",
+      "prediction": "none",
+      "score": 0.8773,
+      "phase": "raise_lower"
+    },
+    {
+      "name": "OWN_yes_20261223_153819_REAL23_F",
+      "group": "REAL23",
+      "target": "none",
+      "prediction": "none",
+      "score": 0.7774,
+      "phase": "raise_hold"
+    },
+    {
+      "name": "OWN_yes_20261223_153819_REAL23_F",
+      "group": "REAL23",
+      "target": "none",
+      "prediction": "none",
+      "score": 0.8078,
+      "phase": "raise_lower"
+    },
+    {
+      "name": "OWN_you_20261223_153904_REAL23_F",
+      "group": "REAL23",
+      "target": "none",
+      "prediction": "none",
+      "score": 0.8084,
+      "phase": "raise_hold"
+    },
+    {
+      "name": "OWN_you_20261223_153904_REAL23_F",
+      "group": "REAL23",
+      "target": "none",
+      "prediction": "none",
+      "score": 0.8479,
+      "phase": "raise_lower"
+    },
+    {
+      "name": "OWN_you_20261223_153915_REAL23_F",
+      "group": "REAL23",
+      "target": "none",
+      "prediction": "what",
+      "score": 0.3813,
+      "phase": "raise_hold"
+    },
+    {
+      "name": "OWN_you_20261223_153915_REAL23_F",
+      "group": "REAL23",
+      "target": "none",
+      "prediction": "none",
+      "score": 0.6921,
+      "phase": "raise_lower"
+    },
+    {
+      "name": "OWN_you_20261223_153922_REAL23_F",
+      "group": "REAL23",
+      "target": "none",
+      "prediction": "none",
+      "score": 0.7489,
+      "phase": "raise_hold"
+    },
+    {
+      "name": "OWN_you_20261223_153922_REAL23_F",
+      "group": "REAL23",
+      "target": "none",
+      "prediction": "none",
+      "score": 0.81,
+      "phase": "raise_lower"
+    }
+  ],
+  "evaluated_count": 142,
+  "total_count": 142,
+  "accuracy_evaluated_only": 0.9647887323943662,
+  "threshold": 0.5,
+  "accuracy_with_threshold": 0.9366197183098591,
+  "none": {
+    "count": 323,
+    "rejected": 0.8854489164086687
+  },
+  "classification_report": {
+    "hello": {
+      "precision": 0.68,
+      "recall": 0.9444444444444444,
+      "f1-score": 0.7906976744186046,
+      "support": 36.0
+    },
+    "no": {
+      "precision": 0.76,
+      "recall": 0.95,
+      "f1-score": 0.8444444444444444,
+      "support": 20.0
+    },
+    "what": {
+      "precision": 0.7419354838709677,
+      "recall": 0.9787234042553191,
+      "f1-score": 0.8440366972477065,
+      "support": 47.0
+    },
+    "name": {
+      "precision": 0.696969696969697,
+      "recall": 1.0,
+      "f1-score": 0.8214285714285714,
+      "support": 23.0
+    },
+    "yes": {
+      "precision": 0.5,
+      "recall": 0.9375,
+      "f1-score": 0.6521739130434783,
+      "support": 16.0
+    },
+    "none": {
+      "precision": 0.9886792452830189,
+      "recall": 0.8111455108359134,
+      "f1-score": 0.891156462585034,
+      "support": 323.0
+    },
+    "accuracy": 0.8580645161290322,
+    "macro avg": {
+      "precision": 0.7279307376872807,
+      "recall": 0.9369688932559462,
+      "f1-score": 0.8073229605279733,
+      "support": 465.0
+    },
+    "weighted avg": {
+      "precision": 0.8987627247282873,
+      "recall": 0.8580645161290322,
+      "f1-score": 0.8649352840970315,
+      "support": 465.0
+    }
+  },
+  "confusion_matrix": [
+    [
+      34,
+      0,
+      0,
+      0,
+      0,
+      2
+    ],
+    [
+      1,
+      19,
+      0,
+      0,
+      0,
+      0
+    ],
+    [
+      0,
+      0,
+      46,
+      0,
+      0,
+      1
+    ],
+    [
+      0,
+      0,
+      0,
+      23,
+      0,
+      0
+    ],
+    [
+      0,
+      0,
+      0,
+      1,
+      15,
+      0
+    ],
+    [
+      15,
+      6,
+      16,
+      9,
+      15,
+      262
+    ]
+  ]
+}
