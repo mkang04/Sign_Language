@@ -74,7 +74,7 @@ tools/
 │   ├── prepare_reference.py      🔵  NIA OpenPose 정면 키포인트 → 정답 템플릿 (output/keypoints/)
 │   ├── add_reference.py          🔵  직접 촬영한 영상을 정답 템플릿으로 추가 (references/)
 │   ├── import_live.py            🔵  live_demo 기록 중 정답을 누른 것만 정답 템플릿으로 옮김 (references/)
-│   ├── extract_examples.py       🔵  촬영 예제 영상에서 키포인트만 추출 (output/example_evaluate/keypoint/)
+│   ├── evaluate_examples.py      🔵  촬영 예제 영상 추출 및 평가 (--extract-only로 추출만 실행)
 │   ├── check_background.py       🟡  준비·마무리 동작 거절 효과 검증
 │   ├── evaluate_recognizer.py    🟡  수어자 한 명씩 빼고 인식 정확도 측정 (recognize_dtw --check와 비슷한 역할)
 │   ├── review_ranges.py          🟡  수어자 5명의 동작 구간을 영상으로 확인
