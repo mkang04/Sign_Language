@@ -151,20 +151,22 @@ class KslModelTests(unittest.TestCase):
         os.utime(path, (1e9 - age, 1e9 - age))
         return path
 
-    def test_finds_ksl_models_newest_first_and_nothing_else(self):
-        self.model("models", "ksl_cnn_v1", age=50)
-        self.model("models", "ksl_cnn_v2", age=10)
-        self.model("output", "check", "ksl_cnn_baseline", age=30)
-        self.model("output", "check", "cnn_five_mixed", age=20)                   # any folder with cnn in it
+    def test_finds_ksl_models_in_number_order_and_nothing_else(self):
+        for name in ("ksl_10_c", "ksl_02_a", "ksl_03_b", "ksl_extra"):
+            self.model("models", name)
+        self.model("output", "check", "ksl_cnn_baseline")                         # experiments are not listed
         self.model("models", "en_v3")                                             # ASL
         os.makedirs(os.path.join(self.root, "models", "ksl_empty"))               # training not finished
-        self.assertEqual(list(L.find_ksl_models(self.root)), ["ksl_cnn_v2", "cnn_five_mixed", "ksl_cnn_baseline", "ksl_cnn_v1"])
+        self.assertEqual(list(L.find_ksl_models(self.root)), ["ksl_02_a", "ksl_03_b", "ksl_10_c", "ksl_extra"])
+        self.assertEqual([L.model_label(n) for n in ("ksl", "ksl_02_a", "ksl_extra")],
+                         ["KSL 1 · DTW (학습 없음)", "KSL 2 · a", "KSL ksl_extra"])
 
     def test_start_model(self):
-        with patch.object(L, "find_ksl_models", return_value={"ksl_cnn_v1": "x"}):
-            self.assertEqual([L.start_model(a) for a in ([], ["--asl"], ["--ksl-model", "ksl_cnn_v1"],
-                                                         ["--ksl-model", "dtw"])], ["ksl", "asl", "ksl_cnn_v1", "ksl"])
-            for wrong in (["--ksl-model", "none"], ["--ksl-model"]):
+        with patch.object(L, "find_ksl_models", return_value={"ksl_02_a": "x", "ksl_03_b": "x", "ksl_03_c": "x"}):
+            self.assertEqual([L.start_model(a) for a in ([], ["--asl"])], ["ksl", "asl"])
+            self.assertEqual([L.start_model(["--ksl-model", v]) for v in ("dtw", "1", "2", "ksl_02_a", "c")],
+                             ["ksl", "ksl", "ksl_02_a", "ksl_02_a", "ksl_03_c"])
+            for wrong in (["--ksl-model", "none"], ["--ksl-model"], ["--ksl-model", "3"]):     # 3: two of them
                 with self.assertRaises(SystemExit):
                     L.start_model(wrong)
 
@@ -176,6 +178,12 @@ class KslModelTests(unittest.TestCase):
         self.assertFalse(L.cnn_result({"label": "name", "probs": probs}, "ksl_cnn_v1", .8)["recognized"])
         none = L.cnn_result({"label": None, "reason": "no_valid_hand_features"}, "ksl_cnn_v1", .5)
         self.assertEqual((none["label"], none["recognized"]), (None, False))
+
+    def test_not_a_sign_is_never_recognized(self):
+        probs = {"hello": .02, "no": .02, "what": .02, "name": .02, "yes": .02, "none": .9}
+        r = L.cnn_result({"label": "none", "probs": probs}, "ksl_cnn_v1", .5)
+        self.assertEqual((r["label"], r["asl"], r["recognized"]), ("none", L.NOT_SIGN, False))
+        self.assertEqual(list(r["probs"])[-1], "none")
 
     def test_broken_model_is_reported_not_raised_as_something_else(self):
         path = self.model("models", "ksl_broken")

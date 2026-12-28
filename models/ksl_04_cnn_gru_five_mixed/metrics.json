@@ -1,0 +1,3398 @@
+{
+  "arch": "cnn_gru",
+  "nia_only": false,
+  "labels": [
+    "hello",
+    "no",
+    "what",
+    "name",
+    "yes"
+  ],
+  "epochs": 100,
+  "seed": 0,
+  "feature_version": "dtw_features_v1",
+  "channels": 32,
+  "evaluation": "leave-one-group-out; fixed epochs, no model selection or independent test",
+  "limitations": [
+    "OWN recordings without signer IDs excluded",
+    "Skipped folds and zero-support classes are not evaluated",
+    "Closed-set five-word baseline; no none class or calibrated rejection",
+    "Reference clips only; no webcam or feedback integration"
+  ],
+  "samples": [
+    {
+      "name": "OWN_hello_20261208_133536_REAL20_F",
+      "label": "hello",
+      "group": "REAL20",
+      "range": [
+        0,
+        77
+      ]
+    },
+    {
+      "name": "OWN_hello_20261208_133544_REAL20_F",
+      "label": "hello",
+      "group": "REAL20",
+      "range": [
+        0,
+        74
+      ]
+    },
+    {
+      "name": "OWN_hello_20261208_133553_REAL20_F",
+      "label": "hello",
+      "group": "REAL20",
+      "range": [
+        0,
+        57
+      ]
+    },
+    {
+      "name": "OWN_hello_20261208_134202_REAL20_F",
+      "label": "hello",
+      "group": "REAL20",
+      "range": [
+        0,
+        82
+      ]
+    },
+    {
+      "name": "OWN_hello_20261214_152450_REAL20_F",
+      "label": "hello",
+      "group": "REAL20",
+      "range": [
+        0,
+        51
+      ]
+    },
+    {
+      "name": "OWN_hello_20261214_152458_REAL20_F",
+      "label": "hello",
+      "group": "REAL20",
+      "range": [
+        0,
+        57
+      ]
+    },
+    {
+      "name": "OWN_hello_20261214_152505_REAL20_F",
+      "label": "hello",
+      "group": "REAL20",
+      "range": [
+        0,
+        60
+      ]
+    },
+    {
+      "name": "OWN_hello_20261214_152513_REAL20_F",
+      "label": "hello",
+      "group": "REAL20",
+      "range": [
+        0,
+        61
+      ]
+    },
+    {
+      "name": "OWN_hello_20261214_152520_REAL20_F",
+      "label": "hello",
+      "group": "REAL20",
+      "range": [
+        0,
+        53
+      ]
+    },
+    {
+      "name": "OWN_hello_20261214_154038_REAL19_F",
+      "label": "hello",
+      "group": "REAL19",
+      "range": [
+        0,
+        19
+      ]
+    },
+    {
+      "name": "OWN_hello_20261214_154043_REAL19_F",
+      "label": "hello",
+      "group": "REAL19",
+      "range": [
+        0,
+        16
+      ]
+    },
+    {
+      "name": "OWN_hello_20261214_154047_REAL19_F",
+      "label": "hello",
+      "group": "REAL19",
+      "range": [
+        0,
+        19
+      ]
+    },
+    {
+      "name": "OWN_hello_20261214_154052_REAL19_F",
+      "label": "hello",
+      "group": "REAL19",
+      "range": [
+        0,
+        20
+      ]
+    },
+    {
+      "name": "OWN_hello_20261214_154058_REAL19_F",
+      "label": "hello",
+      "group": "REAL19",
+      "range": [
+        0,
+        21
+      ]
+    },
+    {
+      "name": "OWN_hello_20261214_154103_REAL19_F",
+      "label": "hello",
+      "group": "REAL19",
+      "range": [
+        0,
+        20
+      ]
+    },
+    {
+      "name": "OWN_hello_20261223_142401_REAL19_F",
+      "label": "hello",
+      "group": "REAL19",
+      "range": [
+        0,
+        77
+      ]
+    },
+    {
+      "name": "OWN_hello_20261223_142413_REAL19_F",
+      "label": "hello",
+      "group": "REAL19",
+      "range": [
+        0,
+        51
+      ]
+    },
+    {
+      "name": "OWN_hello_20261223_142424_REAL19_F",
+      "label": "hello",
+      "group": "REAL19",
+      "range": [
+        0,
+        58
+      ]
+    },
+    {
+      "name": "OWN_hello_20261223_150843_REAL22_F",
+      "label": "hello",
+      "group": "REAL22",
+      "range": [
+        0,
+        84
+      ]
+    },
+    {
+      "name": "OWN_hello_20261223_150902_REAL22_F",
+      "label": "hello",
+      "group": "REAL22",
+      "range": [
+        0,
+        88
+      ]
+    },
+    {
+      "name": "OWN_hello_20261223_150917_REAL22_F",
+      "label": "hello",
+      "group": "REAL22",
+      "range": [
+        0,
+        71
+      ]
+    },
+    {
+      "name": "OWN_hello_20261223_152211_REAL21_F",
+      "label": "hello",
+      "group": "REAL21",
+      "range": [
+        0,
+        69
+      ]
+    },
+    {
+      "name": "OWN_hello_20261223_152319_REAL21_F",
+      "label": "hello",
+      "group": "REAL21",
+      "range": [
+        0,
+        91
+      ]
+    },
+    {
+      "name": "OWN_hello_20261223_152334_REAL21_F",
+      "label": "hello",
+      "group": "REAL21",
+      "range": [
+        0,
+        30
+      ]
+    },
+    {
+      "name": "OWN_hello_20261223_153426_REAL23_F",
+      "label": "hello",
+      "group": "REAL23",
+      "range": [
+        0,
+        41
+      ]
+    },
+    {
+      "name": "OWN_hello_20261223_153510_REAL23_F",
+      "label": "hello",
+      "group": "REAL23",
+      "range": [
+        0,
+        75
+      ]
+    },
+    {
+      "name": "OWN_hello_20261223_153523_REAL23_F",
+      "label": "hello",
+      "group": "REAL23",
+      "range": [
+        0,
+        78
+      ]
+    },
+    {
+      "name": "NIA_SL_SEN0354_REAL03_F",
+      "label": "hello",
+      "group": "REAL03",
+      "range": [
+        40,
+        78
+      ]
+    },
+    {
+      "name": "NIA_SL_SEN0354_REAL04_F",
+      "label": "hello",
+      "group": "REAL04",
+      "range": [
+        44,
+        81
+      ]
+    },
+    {
+      "name": "NIA_SL_SEN0354_REAL06_F",
+      "label": "hello",
+      "group": "REAL06",
+      "range": [
+        44,
+        85
+      ]
+    },
+    {
+      "name": "NIA_SL_SEN0354_REAL07_F",
+      "label": "hello",
+      "group": "REAL07",
+      "range": [
+        26,
+        55
+      ]
+    },
+    {
+      "name": "NIA_SL_SEN0354_REAL10_F",
+      "label": "hello",
+      "group": "REAL10",
+      "range": [
+        55,
+        105
+      ]
+    },
+    {
+      "name": "NIA_SL_SEN0354_REAL11_F",
+      "label": "hello",
+      "group": "REAL11",
+      "range": [
+        37,
+        73
+      ]
+    },
+    {
+      "name": "NIA_SL_SEN0354_REAL12_F",
+      "label": "hello",
+      "group": "REAL12",
+      "range": [
+        28,
+        59
+      ]
+    },
+    {
+      "name": "NIA_SL_SEN0354_REAL13_F",
+      "label": "hello",
+      "group": "REAL13",
+      "range": [
+        60,
+        95
+      ]
+    },
+    {
+      "name": "NIA_SL_SEN0354_REAL15_F",
+      "label": "hello",
+      "group": "REAL15",
+      "range": [
+        57,
+        100
+      ]
+    },
+    {
+      "name": "OWN_no_20261214_152248_REAL20_F",
+      "label": "no",
+      "group": "REAL20",
+      "range": [
+        0,
+        31
+      ]
+    },
+    {
+      "name": "OWN_no_20261214_152257_REAL20_F",
+      "label": "no",
+      "group": "REAL20",
+      "range": [
+        0,
+        34
+      ]
+    },
+    {
+      "name": "OWN_no_20261214_152323_REAL20_F",
+      "label": "no",
+      "group": "REAL20",
+      "range": [
+        0,
+        59
+      ]
+    },
+    {
+      "name": "OWN_no_20261214_152332_REAL20_F",
+      "label": "no",
+      "group": "REAL20",
+      "range": [
+        0,
+        36
+      ]
+    },
+    {
+      "name": "OWN_no_20261214_152357_REAL20_F",
+      "label": "no",
+      "group": "REAL20",
+      "range": [
+        0,
+        30
+      ]
+    },
+    {
+      "name": "OWN_no_20261214_154204_REAL19_F",
+      "label": "no",
+      "group": "REAL19",
+      "range": [
+        0,
+        15
+      ]
+    },
+    {
+      "name": "OWN_no_20261214_154207_REAL19_F",
+      "label": "no",
+      "group": "REAL19",
+      "range": [
+        0,
+        17
+      ]
+    },
+    {
+      "name": "OWN_no_20261214_154211_REAL19_F",
+      "label": "no",
+      "group": "REAL19",
+      "range": [
+        0,
+        18
+      ]
+    },
+    {
+      "name": "OWN_no_20261214_154215_REAL19_F",
+      "label": "no",
+      "group": "REAL19",
+      "range": [
+        0,
+        14
+      ]
+    },
+    {
+      "name": "OWN_no_20261214_154219_REAL19_F",
+      "label": "no",
+      "group": "REAL19",
+      "range": [
+        0,
+        11
+      ]
+    },
+    {
+      "name": "OWN_no_20261223_142534_REAL19_F",
+      "label": "no",
+      "group": "REAL19",
+      "range": [
+        0,
+        30
+      ]
+    },
+    {
+      "name": "OWN_no_20261223_142605_REAL19_F",
+      "label": "no",
+      "group": "REAL19",
+      "range": [
+        0,
+        39
+      ]
+    },
+    {
+      "name": "OWN_no_20261223_142612_REAL19_F",
+      "label": "no",
+      "group": "REAL19",
+      "range": [
+        0,
+        64
+      ]
+    },
+    {
+      "name": "OWN_no_20261223_151145_REAL22_F",
+      "label": "no",
+      "group": "REAL22",
+      "range": [
+        0,
+        44
+      ]
+    },
+    {
+      "name": "OWN_no_20261223_151156_REAL22_F",
+      "label": "no",
+      "group": "REAL22",
+      "range": [
+        0,
+        32
+      ]
+    },
+    {
+      "name": "OWN_no_20261223_151205_REAL22_F",
+      "label": "no",
+      "group": "REAL22",
+      "range": [
+        0,
+        39
+      ]
+    },
+    {
+      "name": "OWN_no_20261223_152505_REAL21_F",
+      "label": "no",
+      "group": "REAL21",
+      "range": [
+        0,
+        37
+      ]
+    },
+    {
+      "name": "OWN_no_20261223_153557_REAL23_F",
+      "label": "no",
+      "group": "REAL23",
+      "range": [
+        0,
+        44
+      ]
+    },
+    {
+      "name": "OWN_no_20261223_153609_REAL23_F",
+      "label": "no",
+      "group": "REAL23",
+      "range": [
+        0,
+        30
+      ]
+    },
+    {
+      "name": "OWN_no_20261223_153634_REAL23_F",
+      "label": "no",
+      "group": "REAL23",
+      "range": [
+        0,
+        30
+      ]
+    },
+    {
+      "name": "OWN_what_20261223_142644_REAL19_F",
+      "label": "what",
+      "group": "REAL19",
+      "range": [
+        0,
+        72
+      ]
+    },
+    {
+      "name": "OWN_what_20261223_142653_REAL19_F",
+      "label": "what",
+      "group": "REAL19",
+      "range": [
+        0,
+        42
+      ]
+    },
+    {
+      "name": "OWN_what_20261223_142700_REAL19_F",
+      "label": "what",
+      "group": "REAL19",
+      "range": [
+        0,
+        37
+      ]
+    },
+    {
+      "name": "OWN_what_20261223_151319_REAL22_F",
+      "label": "what",
+      "group": "REAL22",
+      "range": [
+        0,
+        57
+      ]
+    },
+    {
+      "name": "OWN_what_20261223_151333_REAL22_F",
+      "label": "what",
+      "group": "REAL22",
+      "range": [
+        0,
+        31
+      ]
+    },
+    {
+      "name": "OWN_what_20261223_152624_REAL21_F",
+      "label": "what",
+      "group": "REAL21",
+      "range": [
+        0,
+        55
+      ]
+    },
+    {
+      "name": "OWN_what_20261223_152642_REAL21_F",
+      "label": "what",
+      "group": "REAL21",
+      "range": [
+        0,
+        37
+      ]
+    },
+    {
+      "name": "OWN_what_20261223_152658_REAL21_F",
+      "label": "what",
+      "group": "REAL21",
+      "range": [
+        0,
+        37
+      ]
+    },
+    {
+      "name": "OWN_what_20261223_153707_REAL23_F",
+      "label": "what",
+      "group": "REAL23",
+      "range": [
+        0,
+        39
+      ]
+    },
+    {
+      "name": "OWN_what_20261223_153717_REAL23_F",
+      "label": "what",
+      "group": "REAL23",
+      "range": [
+        0,
+        44
+      ]
+    },
+    {
+      "name": "OWN_what_20261223_153726_REAL23_F",
+      "label": "what",
+      "group": "REAL23",
+      "range": [
+        0,
+        30
+      ]
+    },
+    {
+      "name": "NIA_SL_SEN0336_REAL01_F",
+      "label": "what",
+      "group": "REAL01",
+      "range": [
+        49,
+        78
+      ]
+    },
+    {
+      "name": "NIA_SL_SEN0336_REAL02_F",
+      "label": "what",
+      "group": "REAL02",
+      "range": [
+        54,
+        80
+      ]
+    },
+    {
+      "name": "NIA_SL_SEN0336_REAL03_F",
+      "label": "what",
+      "group": "REAL03",
+      "range": [
+        43,
+        70
+      ]
+    },
+    {
+      "name": "NIA_SL_SEN0336_REAL04_F",
+      "label": "what",
+      "group": "REAL04",
+      "range": [
+        48,
+        70
+      ]
+    },
+    {
+      "name": "NIA_SL_SEN0336_REAL05_F",
+      "label": "what",
+      "group": "REAL05",
+      "range": [
+        56,
+        74
+      ]
+    },
+    {
+      "name": "NIA_SL_SEN0336_REAL06_F",
+      "label": "what",
+      "group": "REAL06",
+      "range": [
+        46,
+        71
+      ]
+    },
+    {
+      "name": "NIA_SL_SEN0336_REAL07_F",
+      "label": "what",
+      "group": "REAL07",
+      "range": [
+        35,
+        57
+      ]
+    },
+    {
+      "name": "NIA_SL_SEN0336_REAL08_F",
+      "label": "what",
+      "group": "REAL08",
+      "range": [
+        37,
+        62
+      ]
+    },
+    {
+      "name": "NIA_SL_SEN0336_REAL09_F",
+      "label": "what",
+      "group": "REAL09",
+      "range": [
+        60,
+        90
+      ]
+    },
+    {
+      "name": "NIA_SL_SEN0336_REAL10_F",
+      "label": "what",
+      "group": "REAL10",
+      "range": [
+        51,
+        91
+      ]
+    },
+    {
+      "name": "NIA_SL_SEN0336_REAL11_F",
+      "label": "what",
+      "group": "REAL11",
+      "range": [
+        22,
+        45
+      ]
+    },
+    {
+      "name": "NIA_SL_SEN0336_REAL12_F",
+      "label": "what",
+      "group": "REAL12",
+      "range": [
+        56,
+        82
+      ]
+    },
+    {
+      "name": "NIA_SL_SEN0336_REAL13_F",
+      "label": "what",
+      "group": "REAL13",
+      "range": [
+        43,
+        79
+      ]
+    },
+    {
+      "name": "NIA_SL_SEN0336_REAL14_F",
+      "label": "what",
+      "group": "REAL14",
+      "range": [
+        47,
+        80
+      ]
+    },
+    {
+      "name": "NIA_SL_SEN0336_REAL15_F",
+      "label": "what",
+      "group": "REAL15",
+      "range": [
+        43,
+        85
+      ]
+    },
+    {
+      "name": "NIA_SL_SEN0336_REAL16_F",
+      "label": "what",
+      "group": "REAL16",
+      "range": [
+        28,
+        64
+      ]
+    },
+    {
+      "name": "NIA_SL_SEN0336_REAL17_F",
+      "label": "what",
+      "group": "REAL17",
+      "range": [
+        68,
+        94
+      ]
+    },
+    {
+      "name": "NIA_SL_SEN0336_REAL18_F",
+      "label": "what",
+      "group": "REAL18",
+      "range": [
+        47,
+        72
+      ]
+    },
+    {
+      "name": "NIA_SL_SEN0337_REAL01_F",
+      "label": "name",
+      "group": "REAL01",
+      "range": [
+        50,
+        64
+      ]
+    },
+    {
+      "name": "NIA_SL_SEN0337_REAL02_F",
+      "label": "name",
+      "group": "REAL02",
+      "range": [
+        45,
+        61
+      ]
+    },
+    {
+      "name": "NIA_SL_SEN0337_REAL03_F",
+      "label": "name",
+      "group": "REAL03",
+      "range": [
+        41,
+        55
+      ]
+    },
+    {
+      "name": "NIA_SL_SEN0337_REAL04_F",
+      "label": "name",
+      "group": "REAL04",
+      "range": [
+        52,
+        66
+      ]
+    },
+    {
+      "name": "NIA_SL_SEN0337_REAL05_F",
+      "label": "name",
+      "group": "REAL05",
+      "range": [
+        36,
+        58
+      ]
+    },
+    {
+      "name": "NIA_SL_SEN0337_REAL06_F",
+      "label": "name",
+      "group": "REAL06",
+      "range": [
+        46,
+        68
+      ]
+    },
+    {
+      "name": "NIA_SL_SEN0337_REAL08_F",
+      "label": "name",
+      "group": "REAL08",
+      "range": [
+        50,
+        66
+      ]
+    },
+    {
+      "name": "NIA_SL_SEN0337_REAL09_F",
+      "label": "name",
+      "group": "REAL09",
+      "range": [
+        66,
+        78
+      ]
+    },
+    {
+      "name": "NIA_SL_SEN0337_REAL10_F",
+      "label": "name",
+      "group": "REAL10",
+      "range": [
+        69,
+        91
+      ]
+    },
+    {
+      "name": "NIA_SL_SEN0337_REAL11_F",
+      "label": "name",
+      "group": "REAL11",
+      "range": [
+        42,
+        55
+      ]
+    },
+    {
+      "name": "NIA_SL_SEN0337_REAL12_F",
+      "label": "name",
+      "group": "REAL12",
+      "range": [
+        47,
+        62
+      ]
+    },
+    {
+      "name": "NIA_SL_SEN0337_REAL14_F",
+      "label": "name",
+      "group": "REAL14",
+      "range": [
+        63,
+        78
+      ]
+    },
+    {
+      "name": "NIA_SL_SEN0337_REAL15_F",
+      "label": "name",
+      "group": "REAL15",
+      "range": [
+        64,
+        85
+      ]
+    },
+    {
+      "name": "NIA_SL_SEN0337_REAL16_F",
+      "label": "name",
+      "group": "REAL16",
+      "range": [
+        32,
+        46
+      ]
+    },
+    {
+      "name": "NIA_SL_SEN0337_REAL17_F",
+      "label": "name",
+      "group": "REAL17",
+      "range": [
+        68,
+        83
+      ]
+    },
+    {
+      "name": "NIA_SL_SEN0337_REAL18_F",
+      "label": "name",
+      "group": "REAL18",
+      "range": [
+        52,
+        70
+      ]
+    },
+    {
+      "name": "OWN_name_20261223_150302_REAL19_F",
+      "label": "name",
+      "group": "REAL19",
+      "range": [
+        0,
+        31
+      ]
+    },
+    {
+      "name": "OWN_name_20261223_150309_REAL19_F",
+      "label": "name",
+      "group": "REAL19",
+      "range": [
+        0,
+        30
+      ]
+    },
+    {
+      "name": "OWN_name_20261223_150316_REAL19_F",
+      "label": "name",
+      "group": "REAL19",
+      "range": [
+        0,
+        31
+      ]
+    },
+    {
+      "name": "OWN_name_20261223_151950_REAL22_F",
+      "label": "name",
+      "group": "REAL22",
+      "range": [
+        0,
+        36
+      ]
+    },
+    {
+      "name": "OWN_name_20261223_153004_REAL21_F",
+      "label": "name",
+      "group": "REAL21",
+      "range": [
+        0,
+        30
+      ]
+    },
+    {
+      "name": "OWN_name_20261223_153009_REAL21_F",
+      "label": "name",
+      "group": "REAL21",
+      "range": [
+        0,
+        30
+      ]
+    },
+    {
+      "name": "OWN_name_20261223_153015_REAL21_F",
+      "label": "name",
+      "group": "REAL21",
+      "range": [
+        0,
+        34
+      ]
+    },
+    {
+      "name": "OWN_yes_20261223_142711_REAL19_F",
+      "label": "yes",
+      "group": "REAL19",
+      "range": [
+        0,
+        30
+      ]
+    },
+    {
+      "name": "OWN_yes_20261223_142718_REAL19_F",
+      "label": "yes",
+      "group": "REAL19",
+      "range": [
+        0,
+        31
+      ]
+    },
+    {
+      "name": "OWN_yes_20261223_142726_REAL19_F",
+      "label": "yes",
+      "group": "REAL19",
+      "range": [
+        0,
+        52
+      ]
+    },
+    {
+      "name": "OWN_yes_20261223_151428_REAL22_F",
+      "label": "yes",
+      "group": "REAL22",
+      "range": [
+        0,
+        46
+      ]
+    },
+    {
+      "name": "OWN_yes_20261223_151514_REAL22_F",
+      "label": "yes",
+      "group": "REAL22",
+      "range": [
+        0,
+        45
+      ]
+    },
+    {
+      "name": "OWN_yes_20261223_151539_REAL22_F",
+      "label": "yes",
+      "group": "REAL22",
+      "range": [
+        0,
+        41
+      ]
+    },
+    {
+      "name": "OWN_yes_20261223_152750_REAL21_F",
+      "label": "yes",
+      "group": "REAL21",
+      "range": [
+        0,
+        47
+      ]
+    },
+    {
+      "name": "OWN_yes_20261223_153800_REAL23_F",
+      "label": "yes",
+      "group": "REAL23",
+      "range": [
+        0,
+        15
+      ]
+    },
+    {
+      "name": "OWN_yes_20261223_153819_REAL23_F",
+      "label": "yes",
+      "group": "REAL23",
+      "range": [
+        0,
+        30
+      ]
+    },
+    {
+      "name": "OWN_yes_20261223_153827_REAL23_F",
+      "label": "yes",
+      "group": "REAL23",
+      "range": [
+        0,
+        30
+      ]
+    },
+    {
+      "name": "NIA_SL_WORD1174_REAL01_F",
+      "label": "yes",
+      "group": "REAL01",
+      "range": [
+        49,
+        76
+      ]
+    },
+    {
+      "name": "NIA_SL_WORD1174_REAL06_F",
+      "label": "yes",
+      "group": "REAL06",
+      "range": [
+        40,
+        64
+      ]
+    },
+    {
+      "name": "NIA_SL_WORD1174_REAL09_F",
+      "label": "yes",
+      "group": "REAL09",
+      "range": [
+        46,
+        67
+      ]
+    },
+    {
+      "name": "NIA_SL_WORD1174_REAL12_F",
+      "label": "yes",
+      "group": "REAL12",
+      "range": [
+        43,
+        62
+      ]
+    },
+    {
+      "name": "NIA_SL_WORD1174_REAL15_F",
+      "label": "yes",
+      "group": "REAL15",
+      "range": [
+        47,
+        77
+      ]
+    },
+    {
+      "name": "NIA_SL_WORD1174_REAL17_F",
+      "label": "yes",
+      "group": "REAL17",
+      "range": [
+        33,
+        61
+      ]
+    },
+    {
+      "name": "NIA_SL_SEN0337_REAL01_F",
+      "label": "what",
+      "group": "REAL01",
+      "range": [
+        65,
+        95
+      ]
+    },
+    {
+      "name": "NIA_SL_SEN0337_REAL02_F",
+      "label": "what",
+      "group": "REAL02",
+      "range": [
+        63,
+        90
+      ]
+    },
+    {
+      "name": "NIA_SL_SEN0337_REAL03_F",
+      "label": "what",
+      "group": "REAL03",
+      "range": [
+        56,
+        85
+      ]
+    },
+    {
+      "name": "NIA_SL_SEN0337_REAL04_F",
+      "label": "what",
+      "group": "REAL04",
+      "range": [
+        66,
+        91
+      ]
+    },
+    {
+      "name": "NIA_SL_SEN0337_REAL05_F",
+      "label": "what",
+      "group": "REAL05",
+      "range": [
+        56,
+        83
+      ]
+    },
+    {
+      "name": "NIA_SL_SEN0337_REAL06_F",
+      "label": "what",
+      "group": "REAL06",
+      "range": [
+        67,
+        93
+      ]
+    },
+    {
+      "name": "NIA_SL_SEN0337_REAL07_F",
+      "label": "what",
+      "group": "REAL07",
+      "range": [
+        58,
+        78
+      ]
+    },
+    {
+      "name": "NIA_SL_SEN0337_REAL08_F",
+      "label": "what",
+      "group": "REAL08",
+      "range": [
+        67,
+        95
+      ]
+    },
+    {
+      "name": "NIA_SL_SEN0337_REAL09_F",
+      "label": "what",
+      "group": "REAL09",
+      "range": [
+        78,
+        112
+      ]
+    },
+    {
+      "name": "NIA_SL_SEN0337_REAL10_F",
+      "label": "what",
+      "group": "REAL10",
+      "range": [
+        91,
+        126
+      ]
+    },
+    {
+      "name": "NIA_SL_SEN0337_REAL11_F",
+      "label": "what",
+      "group": "REAL11",
+      "range": [
+        53,
+        83
+      ]
+    },
+    {
+      "name": "NIA_SL_SEN0337_REAL12_F",
+      "label": "what",
+      "group": "REAL12",
+      "range": [
+        64,
+        88
+      ]
+    },
+    {
+      "name": "NIA_SL_SEN0337_REAL13_F",
+      "label": "what",
+      "group": "REAL13",
+      "range": [
+        76,
+        106
+      ]
+    },
+    {
+      "name": "NIA_SL_SEN0337_REAL14_F",
+      "label": "what",
+      "group": "REAL14",
+      "range": [
+        77,
+        109
+      ]
+    },
+    {
+      "name": "NIA_SL_SEN0337_REAL15_F",
+      "label": "what",
+      "group": "REAL15",
+      "range": [
+        83,
+        124
+      ]
+    },
+    {
+      "name": "NIA_SL_SEN0337_REAL16_F",
+      "label": "what",
+      "group": "REAL16",
+      "range": [
+        46,
+        76
+      ]
+    },
+    {
+      "name": "NIA_SL_SEN0337_REAL17_F",
+      "label": "what",
+      "group": "REAL17",
+      "range": [
+        82,
+        115
+      ]
+    },
+    {
+      "name": "NIA_SL_SEN0337_REAL18_F",
+      "label": "what",
+      "group": "REAL18",
+      "range": [
+        69,
+        100
+      ]
+    }
+  ],
+  "folds": [
+    {
+      "group": "REAL01",
+      "train_count": 138,
+      "eval_count": 4,
+      "status": "evaluated",
+      "accuracy": 1.0
+    },
+    {
+      "group": "REAL02",
+      "train_count": 139,
+      "eval_count": 3,
+      "status": "evaluated",
+      "accuracy": 1.0
+    },
+    {
+      "group": "REAL03",
+      "train_count": 138,
+      "eval_count": 4,
+      "status": "evaluated",
+      "accuracy": 1.0
+    },
+    {
+      "group": "REAL04",
+      "train_count": 138,
+      "eval_count": 4,
+      "status": "evaluated",
+      "accuracy": 0.75
+    },
+    {
+      "group": "REAL05",
+      "train_count": 139,
+      "eval_count": 3,
+      "status": "evaluated",
+      "accuracy": 1.0
+    },
+    {
+      "group": "REAL06",
+      "train_count": 137,
+      "eval_count": 5,
+      "status": "evaluated",
+      "accuracy": 1.0
+    },
+    {
+      "group": "REAL07",
+      "train_count": 139,
+      "eval_count": 3,
+      "status": "evaluated",
+      "accuracy": 1.0
+    },
+    {
+      "group": "REAL08",
+      "train_count": 139,
+      "eval_count": 3,
+      "status": "evaluated",
+      "accuracy": 1.0
+    },
+    {
+      "group": "REAL09",
+      "train_count": 138,
+      "eval_count": 4,
+      "status": "evaluated",
+      "accuracy": 1.0
+    },
+    {
+      "group": "REAL10",
+      "train_count": 138,
+      "eval_count": 4,
+      "status": "evaluated",
+      "accuracy": 1.0
+    },
+    {
+      "group": "REAL11",
+      "train_count": 138,
+      "eval_count": 4,
+      "status": "evaluated",
+      "accuracy": 1.0
+    },
+    {
+      "group": "REAL12",
+      "train_count": 137,
+      "eval_count": 5,
+      "status": "evaluated",
+      "accuracy": 1.0
+    },
+    {
+      "group": "REAL13",
+      "train_count": 139,
+      "eval_count": 3,
+      "status": "evaluated",
+      "accuracy": 1.0
+    },
+    {
+      "group": "REAL14",
+      "train_count": 139,
+      "eval_count": 3,
+      "status": "evaluated",
+      "accuracy": 0.6666666666666666
+    },
+    {
+      "group": "REAL15",
+      "train_count": 137,
+      "eval_count": 5,
+      "status": "evaluated",
+      "accuracy": 1.0
+    },
+    {
+      "group": "REAL16",
+      "train_count": 139,
+      "eval_count": 3,
+      "status": "evaluated",
+      "accuracy": 1.0
+    },
+    {
+      "group": "REAL17",
+      "train_count": 138,
+      "eval_count": 4,
+      "status": "evaluated",
+      "accuracy": 1.0
+    },
+    {
+      "group": "REAL18",
+      "train_count": 139,
+      "eval_count": 3,
+      "status": "evaluated",
+      "accuracy": 1.0
+    },
+    {
+      "group": "REAL19",
+      "train_count": 116,
+      "eval_count": 26,
+      "status": "evaluated",
+      "accuracy": 0.9615384615384616
+    },
+    {
+      "group": "REAL20",
+      "train_count": 128,
+      "eval_count": 14,
+      "status": "evaluated",
+      "accuracy": 1.0
+    },
+    {
+      "group": "REAL21",
+      "train_count": 131,
+      "eval_count": 11,
+      "status": "evaluated",
+      "accuracy": 0.9090909090909091
+    },
+    {
+      "group": "REAL22",
+      "train_count": 130,
+      "eval_count": 12,
+      "status": "evaluated",
+      "accuracy": 0.9166666666666666
+    },
+    {
+      "group": "REAL23",
+      "train_count": 130,
+      "eval_count": 12,
+      "status": "evaluated",
+      "accuracy": 0.9166666666666666
+    }
+  ],
+  "predictions": [
+    {
+      "name": "NIA_SL_SEN0336_REAL01_F",
+      "group": "REAL01",
+      "target": "what",
+      "prediction": "what",
+      "probs": {
+        "hello": 0.002519047586247325,
+        "no": 0.0016332949744537473,
+        "what": 0.9923749566078186,
+        "name": 0.0009150633704848588,
+        "yes": 0.002557690953835845
+      }
+    },
+    {
+      "name": "NIA_SL_SEN0337_REAL01_F",
+      "group": "REAL01",
+      "target": "name",
+      "prediction": "name",
+      "probs": {
+        "hello": 0.0011731295380741358,
+        "no": 0.0013744840398430824,
+        "what": 0.0006553235580213368,
+        "name": 0.9952875375747681,
+        "yes": 0.0015095738926902413
+      }
+    },
+    {
+      "name": "NIA_SL_WORD1174_REAL01_F",
+      "group": "REAL01",
+      "target": "yes",
+      "prediction": "yes",
+      "probs": {
+        "hello": 0.0002957271644845605,
+        "no": 0.0004847619857173413,
+        "what": 0.0010126873385161161,
+        "name": 0.0014349461998790503,
+        "yes": 0.9967718720436096
+      }
+    },
+    {
+      "name": "NIA_SL_SEN0337_REAL01_F",
+      "group": "REAL01",
+      "target": "what",
+      "prediction": "what",
+      "probs": {
+        "hello": 0.0026175586972385645,
+        "no": 0.00167251902166754,
+        "what": 0.9920766353607178,
+        "name": 0.0010051924036815763,
+        "yes": 0.0026280656456947327
+      }
+    },
+    {
+      "name": "NIA_SL_SEN0336_REAL02_F",
+      "group": "REAL02",
+      "target": "what",
+      "prediction": "what",
+      "probs": {
+        "hello": 0.0024428728502243757,
+        "no": 0.002496455330401659,
+        "what": 0.9911985993385315,
+        "name": 0.0014053358463570476,
+        "yes": 0.0024567306973040104
+      }
+    },
+    {
+      "name": "NIA_SL_SEN0337_REAL02_F",
+      "group": "REAL02",
+      "target": "name",
+      "prediction": "name",
+      "probs": {
+        "hello": 0.0007391215767711401,
+        "no": 0.00117116782348603,
+        "what": 0.0005179937579669058,
+        "name": 0.9963764548301697,
+        "yes": 0.0011952804634347558
+      }
+    },
+    {
+      "name": "NIA_SL_SEN0337_REAL02_F",
+      "group": "REAL02",
+      "target": "what",
+      "prediction": "what",
+      "probs": {
+        "hello": 0.0013593925395980477,
+        "no": 0.0015025422908365726,
+        "what": 0.9948257207870483,
+        "name": 0.0006680080550722778,
+        "yes": 0.0016442629275843501
+      }
+    },
+    {
+      "name": "NIA_SL_SEN0354_REAL03_F",
+      "group": "REAL03",
+      "target": "hello",
+      "prediction": "hello",
+      "probs": {
+        "hello": 0.9919649362564087,
+        "no": 0.0027111582458019257,
+        "what": 0.0034862642642110586,
+        "name": 0.0011206541676074266,
+        "yes": 0.0007169998134486377
+      }
+    },
+    {
+      "name": "NIA_SL_SEN0336_REAL03_F",
+      "group": "REAL03",
+      "target": "what",
+      "prediction": "what",
+      "probs": {
+        "hello": 0.001582547090947628,
+        "no": 0.0011826084228232503,
+        "what": 0.9951204657554626,
+        "name": 0.0005165140028111637,
+        "yes": 0.0015977582661435008
+      }
+    },
+    {
+      "name": "NIA_SL_SEN0337_REAL03_F",
+      "group": "REAL03",
+      "target": "name",
+      "prediction": "name",
+      "probs": {
+        "hello": 0.0009565710206516087,
+        "no": 0.0014498677337542176,
+        "what": 0.000762320589274168,
+        "name": 0.9948335886001587,
+        "yes": 0.001997621962800622
+      }
+    },
+    {
+      "name": "NIA_SL_SEN0337_REAL03_F",
+      "group": "REAL03",
+      "target": "what",
+      "prediction": "what",
+      "probs": {
+        "hello": 0.0017342721112072468,
+        "no": 0.001316863694228232,
+        "what": 0.9945842623710632,
+        "name": 0.0005767737748101354,
+        "yes": 0.001787817687727511
+      }
+    },
+    {
+      "name": "NIA_SL_SEN0354_REAL04_F",
+      "group": "REAL04",
+      "target": "hello",
+      "prediction": "hello",
+      "probs": {
+        "hello": 0.991715133190155,
+        "no": 0.00288761081174016,
+        "what": 0.0033742226660251617,
+        "name": 0.001258305856026709,
+        "yes": 0.0007648342871107161
+      }
+    },
+    {
+      "name": "NIA_SL_SEN0336_REAL04_F",
+      "group": "REAL04",
+      "target": "what",
+      "prediction": "what",
+      "probs": {
+        "hello": 0.02443457394838333,
+        "no": 0.028671661391854286,
+        "what": 0.5556005835533142,
+        "name": 0.3626975119113922,
+        "yes": 0.02859572134912014
+      }
+    },
+    {
+      "name": "NIA_SL_SEN0337_REAL04_F",
+      "group": "REAL04",
+      "target": "name",
+      "prediction": "name",
+      "probs": {
+        "hello": 0.0007101244409568608,
+        "no": 0.0011698419693857431,
+        "what": 0.0005059373215772212,
+        "name": 0.9962925314903259,
+        "yes": 0.0013215071521699429
+      }
+    },
+    {
+      "name": "NIA_SL_SEN0337_REAL04_F",
+      "group": "REAL04",
+      "target": "what",
+      "prediction": "name",
+      "probs": {
+        "hello": 0.02442631684243679,
+        "no": 0.02971528097987175,
+        "what": 0.4468821883201599,
+        "name": 0.46736422181129456,
+        "yes": 0.03161203861236572
+      }
+    },
+    {
+      "name": "NIA_SL_SEN0336_REAL05_F",
+      "group": "REAL05",
+      "target": "what",
+      "prediction": "what",
+      "probs": {
+        "hello": 0.00237472215667367,
+        "no": 0.002359167207032442,
+        "what": 0.9915562868118286,
+        "name": 0.000986694940365851,
+        "yes": 0.0027231089770793915
+      }
+    },
+    {
+      "name": "NIA_SL_SEN0337_REAL05_F",
+      "group": "REAL05",
+      "target": "name",
+      "prediction": "name",
+      "probs": {
+        "hello": 0.005064343102276325,
+        "no": 0.006677401717752218,
+        "what": 0.008514921180903912,
+        "name": 0.972588062286377,
+        "yes": 0.007155346684157848
+      }
+    },
+    {
+      "name": "NIA_SL_SEN0337_REAL05_F",
+      "group": "REAL05",
+      "target": "what",
+      "prediction": "what",
+      "probs": {
+        "hello": 0.0020621984731405973,
+        "no": 0.0021062404848635197,
+        "what": 0.9925739765167236,
+        "name": 0.0008780585485510528,
+        "yes": 0.002379494486376643
+      }
+    },
+    {
+      "name": "NIA_SL_SEN0354_REAL06_F",
+      "group": "REAL06",
+      "target": "hello",
+      "prediction": "hello",
+      "probs": {
+        "hello": 0.9940323233604431,
+        "no": 0.0018430277705192566,
+        "what": 0.002643140498548746,
+        "name": 0.0012367628514766693,
+        "yes": 0.0002448332670610398
+      }
+    },
+    {
+      "name": "NIA_SL_SEN0336_REAL06_F",
+      "group": "REAL06",
+      "target": "what",
+      "prediction": "what",
+      "probs": {
+        "hello": 0.0022539221681654453,
+        "no": 0.00203687627799809,
+        "what": 0.992621898651123,
+        "name": 0.0006164101650938392,
+        "yes": 0.0024709878489375114
+      }
+    },
+    {
+      "name": "NIA_SL_SEN0337_REAL06_F",
+      "group": "REAL06",
+      "target": "name",
+      "prediction": "name",
+      "probs": {
+        "hello": 0.0026148317847400904,
+        "no": 0.003555281087756157,
+        "what": 0.002172838430851698,
+        "name": 0.9865949153900146,
+        "yes": 0.005062073469161987
+      }
+    },
+    {
+      "name": "NIA_SL_WORD1174_REAL06_F",
+      "group": "REAL06",
+      "target": "yes",
+      "prediction": "yes",
+      "probs": {
+        "hello": 0.0004686658503487706,
+        "no": 0.0006166521925479174,
+        "what": 0.002877963474020362,
+        "name": 0.0024662758223712444,
+        "yes": 0.9935704469680786
+      }
+    },
+    {
+      "name": "NIA_SL_SEN0337_REAL06_F",
+      "group": "REAL06",
+      "target": "what",
+      "prediction": "what",
+      "probs": {
+        "hello": 0.0030516579281538725,
+        "no": 0.002810324542224407,
+        "what": 0.9901456236839294,
+        "name": 0.0008569820784032345,
+        "yes": 0.003135411301627755
+      }
+    },
+    {
+      "name": "NIA_SL_SEN0354_REAL07_F",
+      "group": "REAL07",
+      "target": "hello",
+      "prediction": "hello",
+      "probs": {
+        "hello": 0.9949363470077515,
+        "no": 0.0014475188218057156,
+        "what": 0.002229442121461034,
+        "name": 0.0007610619650222361,
+        "yes": 0.0006256030756048858
+      }
+    },
+    {
+      "name": "NIA_SL_SEN0336_REAL07_F",
+      "group": "REAL07",
+      "target": "what",
+      "prediction": "what",
+      "probs": {
+        "hello": 0.0016457646852359176,
+        "no": 0.0014777440810576081,
+        "what": 0.9948083758354187,
+        "name": 0.0005416268832050264,
+        "yes": 0.0015264925314113498
+      }
+    },
+    {
+      "name": "NIA_SL_SEN0337_REAL07_F",
+      "group": "REAL07",
+      "target": "what",
+      "prediction": "what",
+      "probs": {
+        "hello": 0.0017116392264142632,
+        "no": 0.0015902438899502158,
+        "what": 0.9944444298744202,
+        "name": 0.0005789657589048147,
+        "yes": 0.0016747250920161605
+      }
+    },
+    {
+      "name": "NIA_SL_SEN0336_REAL08_F",
+      "group": "REAL08",
+      "target": "what",
+      "prediction": "what",
+      "probs": {
+        "hello": 0.0038799005560576916,
+        "no": 0.003650405677035451,
+        "what": 0.9866478443145752,
+        "name": 0.002257260959595442,
+        "yes": 0.003564567305147648
+      }
+    },
+    {
+      "name": "NIA_SL_SEN0337_REAL08_F",
+      "group": "REAL08",
+      "target": "name",
+      "prediction": "name",
+      "probs": {
+        "hello": 0.002066637622192502,
+        "no": 0.003170133102685213,
+        "what": 0.0026041141245514154,
+        "name": 0.9453787803649902,
+        "yes": 0.0467802993953228
+      }
+    },
+    {
+      "name": "NIA_SL_SEN0337_REAL08_F",
+      "group": "REAL08",
+      "target": "what",
+      "prediction": "what",
+      "probs": {
+        "hello": 0.003915341105312109,
+        "no": 0.0037153849843889475,
+        "what": 0.9867505431175232,
+        "name": 0.0019654284697026014,
+        "yes": 0.0036532531958073378
+      }
+    },
+    {
+      "name": "NIA_SL_SEN0336_REAL09_F",
+      "group": "REAL09",
+      "target": "what",
+      "prediction": "what",
+      "probs": {
+        "hello": 0.002567022806033492,
+        "no": 0.00146063684951514,
+        "what": 0.9926914572715759,
+        "name": 0.0007929882849566638,
+        "yes": 0.0024878871627151966
+      }
+    },
+    {
+      "name": "NIA_SL_SEN0337_REAL09_F",
+      "group": "REAL09",
+      "target": "name",
+      "prediction": "name",
+      "probs": {
+        "hello": 0.001032412052154541,
+        "no": 0.0012229958083480597,
+        "what": 0.00048289939877577126,
+        "name": 0.9959569573402405,
+        "yes": 0.001304749515838921
+      }
+    },
+    {
+      "name": "NIA_SL_WORD1174_REAL09_F",
+      "group": "REAL09",
+      "target": "yes",
+      "prediction": "yes",
+      "probs": {
+        "hello": 0.0003379021363798529,
+        "no": 0.0006416553515009582,
+        "what": 0.0014675938291475177,
+        "name": 0.002042414154857397,
+        "yes": 0.995510458946228
+      }
+    },
+    {
+      "name": "NIA_SL_SEN0337_REAL09_F",
+      "group": "REAL09",
+      "target": "what",
+      "prediction": "what",
+      "probs": {
+        "hello": 0.002428109059110284,
+        "no": 0.0013891784474253654,
+        "what": 0.9930137991905212,
+        "name": 0.0007578464574180543,
+        "yes": 0.002411114051938057
+      }
+    },
+    {
+      "name": "NIA_SL_SEN0354_REAL10_F",
+      "group": "REAL10",
+      "target": "hello",
+      "prediction": "hello",
+      "probs": {
+        "hello": 0.9805843830108643,
+        "no": 0.007830379530787468,
+        "what": 0.007800465449690819,
+        "name": 0.0023774742148816586,
+        "yes": 0.0014071876648813486
+      }
+    },
+    {
+      "name": "NIA_SL_SEN0336_REAL10_F",
+      "group": "REAL10",
+      "target": "what",
+      "prediction": "what",
+      "probs": {
+        "hello": 0.0022218392696231604,
+        "no": 0.0016795092960819602,
+        "what": 0.992877185344696,
+        "name": 0.0008282182388938963,
+        "yes": 0.002393249189481139
+      }
+    },
+    {
+      "name": "NIA_SL_SEN0337_REAL10_F",
+      "group": "REAL10",
+      "target": "name",
+      "prediction": "name",
+      "probs": {
+        "hello": 0.0018766438588500023,
+        "no": 0.003214305965229869,
+        "what": 0.001980648608878255,
+        "name": 0.988595187664032,
+        "yes": 0.004333161748945713
+      }
+    },
+    {
+      "name": "NIA_SL_SEN0337_REAL10_F",
+      "group": "REAL10",
+      "target": "what",
+      "prediction": "what",
+      "probs": {
+        "hello": 0.002940370701253414,
+        "no": 0.0022202800028026104,
+        "what": 0.9904747605323792,
+        "name": 0.001221788814291358,
+        "yes": 0.0031428043730556965
+      }
+    },
+    {
+      "name": "NIA_SL_SEN0354_REAL11_F",
+      "group": "REAL11",
+      "target": "hello",
+      "prediction": "hello",
+      "probs": {
+        "hello": 0.9912362098693848,
+        "no": 0.00259126303717494,
+        "what": 0.0038183536380529404,
+        "name": 0.0013524495298042893,
+        "yes": 0.0010018436005339026
+      }
+    },
+    {
+      "name": "NIA_SL_SEN0336_REAL11_F",
+      "group": "REAL11",
+      "target": "what",
+      "prediction": "what",
+      "probs": {
+        "hello": 0.002715741517022252,
+        "no": 0.002027984010055661,
+        "what": 0.991367757320404,
+        "name": 0.0011788922129198909,
+        "yes": 0.0027096178382635117
+      }
+    },
+    {
+      "name": "NIA_SL_SEN0337_REAL11_F",
+      "group": "REAL11",
+      "target": "name",
+      "prediction": "name",
+      "probs": {
+        "hello": 0.0016174109186977148,
+        "no": 0.0027427237946540117,
+        "what": 0.0013967520790174603,
+        "name": 0.9912200570106506,
+        "yes": 0.0030230602715164423
+      }
+    },
+    {
+      "name": "NIA_SL_SEN0337_REAL11_F",
+      "group": "REAL11",
+      "target": "what",
+      "prediction": "what",
+      "probs": {
+        "hello": 0.004026667680591345,
+        "no": 0.0029673660174012184,
+        "what": 0.9870414733886719,
+        "name": 0.002080937847495079,
+        "yes": 0.0038835976738482714
+      }
+    },
+    {
+      "name": "NIA_SL_SEN0354_REAL12_F",
+      "group": "REAL12",
+      "target": "hello",
+      "prediction": "hello",
+      "probs": {
+        "hello": 0.9935303330421448,
+        "no": 0.0019363046158105135,
+        "what": 0.0028418139554560184,
+        "name": 0.0014121504500508308,
+        "yes": 0.00027934752870351076
+      }
+    },
+    {
+      "name": "NIA_SL_SEN0336_REAL12_F",
+      "group": "REAL12",
+      "target": "what",
+      "prediction": "what",
+      "probs": {
+        "hello": 0.0018018935807049274,
+        "no": 0.0014230842934921384,
+        "what": 0.9945476055145264,
+        "name": 0.0004523833922576159,
+        "yes": 0.0017750654369592667
+      }
+    },
+    {
+      "name": "NIA_SL_SEN0337_REAL12_F",
+      "group": "REAL12",
+      "target": "name",
+      "prediction": "name",
+      "probs": {
+        "hello": 0.0009806167799979448,
+        "no": 0.0011456571519374847,
+        "what": 0.00041766330832615495,
+        "name": 0.9959216117858887,
+        "yes": 0.0015344496350735426
+      }
+    },
+    {
+      "name": "NIA_SL_WORD1174_REAL12_F",
+      "group": "REAL12",
+      "target": "yes",
+      "prediction": "yes",
+      "probs": {
+        "hello": 0.0005124357994645834,
+        "no": 0.0007171424804255366,
+        "what": 0.0022775803226977587,
+        "name": 0.002613955643028021,
+        "yes": 0.9938788414001465
+      }
+    },
+    {
+      "name": "NIA_SL_SEN0337_REAL12_F",
+      "group": "REAL12",
+      "target": "what",
+      "prediction": "what",
+      "probs": {
+        "hello": 0.0016023203497752547,
+        "no": 0.0012793001951649785,
+        "what": 0.9949485063552856,
+        "name": 0.0003978294553235173,
+        "yes": 0.001771946670487523
+      }
+    },
+    {
+      "name": "NIA_SL_SEN0354_REAL13_F",
+      "group": "REAL13",
+      "target": "hello",
+      "prediction": "hello",
+      "probs": {
+        "hello": 0.9919039607048035,
+        "no": 0.0024527881760150194,
+        "what": 0.003423919202759862,
+        "name": 0.0013949180720373988,
+        "yes": 0.0008245580247603357
+      }
+    },
+    {
+      "name": "NIA_SL_SEN0336_REAL13_F",
+      "group": "REAL13",
+      "target": "what",
+      "prediction": "what",
+      "probs": {
+        "hello": 0.002496199682354927,
+        "no": 0.002492869971320033,
+        "what": 0.9918346405029297,
+        "name": 0.0008628588984720409,
+        "yes": 0.002313411794602871
+      }
+    },
+    {
+      "name": "NIA_SL_SEN0337_REAL13_F",
+      "group": "REAL13",
+      "target": "what",
+      "prediction": "what",
+      "probs": {
+        "hello": 0.0031984406523406506,
+        "no": 0.003088161116465926,
+        "what": 0.9896026253700256,
+        "name": 0.0012701525120064616,
+        "yes": 0.0028405783232301474
+      }
+    },
+    {
+      "name": "NIA_SL_SEN0336_REAL14_F",
+      "group": "REAL14",
+      "target": "what",
+      "prediction": "what",
+      "probs": {
+        "hello": 0.00484587624669075,
+        "no": 0.003245640080422163,
+        "what": 0.9773548245429993,
+        "name": 0.0014153232332319021,
+        "yes": 0.013138300739228725
+      }
+    },
+    {
+      "name": "NIA_SL_SEN0337_REAL14_F",
+      "group": "REAL14",
+      "target": "name",
+      "prediction": "name",
+      "probs": {
+        "hello": 0.0009377622045576572,
+        "no": 0.0012376849772408605,
+        "what": 0.00038422952638939023,
+        "name": 0.9959795475006104,
+        "yes": 0.0014607496559619904
+      }
+    },
+    {
+      "name": "NIA_SL_SEN0337_REAL14_F",
+      "group": "REAL14",
+      "target": "what",
+      "prediction": "yes",
+      "probs": {
+        "hello": 0.008115419186651707,
+        "no": 0.0043105436488986015,
+        "what": 0.11561379581689835,
+        "name": 0.016969453543424606,
+        "yes": 0.8549907803535461
+      }
+    },
+    {
+      "name": "NIA_SL_SEN0354_REAL15_F",
+      "group": "REAL15",
+      "target": "hello",
+      "prediction": "hello",
+      "probs": {
+        "hello": 0.9938488602638245,
+        "no": 0.002069656504318118,
+        "what": 0.0026830013375729322,
+        "name": 0.0011779048945754766,
+        "yes": 0.00022064433142077178
+      }
+    },
+    {
+      "name": "NIA_SL_SEN0336_REAL15_F",
+      "group": "REAL15",
+      "target": "what",
+      "prediction": "what",
+      "probs": {
+        "hello": 0.0018942436436191201,
+        "no": 0.0013863341882824898,
+        "what": 0.9944678544998169,
+        "name": 0.00035695903352461755,
+        "yes": 0.0018945796182379127
+      }
+    },
+    {
+      "name": "NIA_SL_SEN0337_REAL15_F",
+      "group": "REAL15",
+      "target": "name",
+      "prediction": "name",
+      "probs": {
+        "hello": 0.0015873870579525828,
+        "no": 0.0020347880199551582,
+        "what": 0.0008060120744630694,
+        "name": 0.992446780204773,
+        "yes": 0.0031249993480741978
+      }
+    },
+    {
+      "name": "NIA_SL_WORD1174_REAL15_F",
+      "group": "REAL15",
+      "target": "yes",
+      "prediction": "yes",
+      "probs": {
+        "hello": 0.000323806976666674,
+        "no": 0.0005207931390032172,
+        "what": 0.0017307874513790011,
+        "name": 0.0028597768396139145,
+        "yes": 0.9945647716522217
+      }
+    },
+    {
+      "name": "NIA_SL_SEN0337_REAL15_F",
+      "group": "REAL15",
+      "target": "what",
+      "prediction": "what",
+      "probs": {
+        "hello": 0.0019438198069110513,
+        "no": 0.0014110535848885775,
+        "what": 0.9942913055419922,
+        "name": 0.0003756791411433369,
+        "yes": 0.001978181069716811
+      }
+    },
+    {
+      "name": "NIA_SL_SEN0336_REAL16_F",
+      "group": "REAL16",
+      "target": "what",
+      "prediction": "what",
+      "probs": {
+        "hello": 0.0024619719479233027,
+        "no": 0.001337702269665897,
+        "what": 0.9935287833213806,
+        "name": 0.0004784795455634594,
+        "yes": 0.002192992717027664
+      }
+    },
+    {
+      "name": "NIA_SL_SEN0337_REAL16_F",
+      "group": "REAL16",
+      "target": "name",
+      "prediction": "name",
+      "probs": {
+        "hello": 0.0009887669002637267,
+        "no": 0.0015374054200947285,
+        "what": 0.0005545131280086935,
+        "name": 0.9952232241630554,
+        "yes": 0.0016961264191195369
+      }
+    },
+    {
+      "name": "NIA_SL_SEN0337_REAL16_F",
+      "group": "REAL16",
+      "target": "what",
+      "prediction": "what",
+      "probs": {
+        "hello": 0.004390590824186802,
+        "no": 0.0026782420463860035,
+        "what": 0.9877596497535706,
+        "name": 0.0014623443130403757,
+        "yes": 0.003709241980686784
+      }
+    },
+    {
+      "name": "NIA_SL_SEN0336_REAL17_F",
+      "group": "REAL17",
+      "target": "what",
+      "prediction": "what",
+      "probs": {
+        "hello": 0.0019909730181097984,
+        "no": 0.0013184575363993645,
+        "what": 0.993533730506897,
+        "name": 0.0006311848992481828,
+        "yes": 0.002525727031752467
+      }
+    },
+    {
+      "name": "NIA_SL_SEN0337_REAL17_F",
+      "group": "REAL17",
+      "target": "name",
+      "prediction": "name",
+      "probs": {
+        "hello": 0.0017031177412718534,
+        "no": 0.0018014473607763648,
+        "what": 0.0008103278814814985,
+        "name": 0.9934155941009521,
+        "yes": 0.00226946291513741
+      }
+    },
+    {
+      "name": "NIA_SL_WORD1174_REAL17_F",
+      "group": "REAL17",
+      "target": "yes",
+      "prediction": "yes",
+      "probs": {
+        "hello": 0.0003963596827816218,
+        "no": 0.0006122107151895761,
+        "what": 0.0017388443229719996,
+        "name": 0.00198160856962204,
+        "yes": 0.9952710270881653
+      }
+    },
+    {
+      "name": "NIA_SL_SEN0337_REAL17_F",
+      "group": "REAL17",
+      "target": "what",
+      "prediction": "what",
+      "probs": {
+        "hello": 0.002000760054215789,
+        "no": 0.0013282389845699072,
+        "what": 0.9936336278915405,
+        "name": 0.0006369837210513651,
+        "yes": 0.0024002904538065195
+      }
+    },
+    {
+      "name": "NIA_SL_SEN0336_REAL18_F",
+      "group": "REAL18",
+      "target": "what",
+      "prediction": "what",
+      "probs": {
+        "hello": 0.0029617801774293184,
+        "no": 0.002664397470653057,
+        "what": 0.9904116988182068,
+        "name": 0.0009106912766583264,
+        "yes": 0.0030513955280184746
+      }
+    },
+    {
+      "name": "NIA_SL_SEN0337_REAL18_F",
+      "group": "REAL18",
+      "target": "name",
+      "prediction": "name",
+      "probs": {
+        "hello": 0.0010733873350545764,
+        "no": 0.0016422965563833714,
+        "what": 0.0006544589414261281,
+        "name": 0.9946656227111816,
+        "yes": 0.0019642317201942205
+      }
+    },
+    {
+      "name": "NIA_SL_SEN0337_REAL18_F",
+      "group": "REAL18",
+      "target": "what",
+      "prediction": "what",
+      "probs": {
+        "hello": 0.0025117609184235334,
+        "no": 0.002089195419102907,
+        "what": 0.9922675490379333,
+        "name": 0.000783243216574192,
+        "yes": 0.0023482220713049173
+      }
+    },
+    {
+      "name": "OWN_hello_20261214_154038_REAL19_F",
+      "group": "REAL19",
+      "target": "hello",
+      "prediction": "hello",
+      "probs": {
+        "hello": 0.8644865155220032,
+        "no": 0.024564441293478012,
+        "what": 0.020668616518378258,
+        "name": 0.014125138521194458,
+        "yes": 0.07615537196397781
+      }
+    },
+    {
+      "name": "OWN_hello_20261214_154043_REAL19_F",
+      "group": "REAL19",
+      "target": "hello",
+      "prediction": "hello",
+      "probs": {
+        "hello": 0.9804580807685852,
+        "no": 0.005910494364798069,
+        "what": 0.006452532485127449,
+        "name": 0.00291216722689569,
+        "yes": 0.004266677889972925
+      }
+    },
+    {
+      "name": "OWN_hello_20261214_154047_REAL19_F",
+      "group": "REAL19",
+      "target": "hello",
+      "prediction": "hello",
+      "probs": {
+        "hello": 0.9582783579826355,
+        "no": 0.010245267301797867,
+        "what": 0.009010974317789078,
+        "name": 0.010865330696105957,
+        "yes": 0.011600106954574585
+      }
+    },
+    {
+      "name": "OWN_hello_20261214_154052_REAL19_F",
+      "group": "REAL19",
+      "target": "hello",
+      "prediction": "hello",
+      "probs": {
+        "hello": 0.89247727394104,
+        "no": 0.0806427076458931,
+        "what": 0.014452830888330936,
+        "name": 0.006774929352104664,
+        "yes": 0.005652282387018204
+      }
+    },
+    {
+      "name": "OWN_hello_20261214_154058_REAL19_F",
+      "group": "REAL19",
+      "target": "hello",
+      "prediction": "hello",
+      "probs": {
+        "hello": 0.9715712070465088,
+        "no": 0.006156270857900381,
+        "what": 0.007011448033154011,
+        "name": 0.00439657224342227,
+        "yes": 0.010864469222724438
+      }
+    },
+    {
+      "name": "OWN_hello_20261214_154103_REAL19_F",
+      "group": "REAL19",
+      "target": "hello",
+      "prediction": "hello",
+      "probs": {
+        "hello": 0.7573388814926147,
+        "no": 0.010221891105175018,
+        "what": 0.01788952574133873,
+        "name": 0.011407818645238876,
+        "yes": 0.20314185321331024
+      }
+    },
+    {
+      "name": "OWN_hello_20261223_142401_REAL19_F",
+      "group": "REAL19",
+      "target": "hello",
+      "prediction": "hello",
+      "probs": {
+        "hello": 0.990884006023407,
+        "no": 0.002543132519349456,
+        "what": 0.0037495719734579325,
+        "name": 0.0014778586337342858,
+        "yes": 0.0013454671716317534
+      }
+    },
+    {
+      "name": "OWN_hello_20261223_142413_REAL19_F",
+      "group": "REAL19",
+      "target": "hello",
+      "prediction": "hello",
+      "probs": {
+        "hello": 0.9850887656211853,
+        "no": 0.004440743941813707,
+        "what": 0.0057769883424043655,
+        "name": 0.002365417080000043,
+        "yes": 0.00232812506146729
+      }
+    },
+    {
+      "name": "OWN_hello_20261223_142424_REAL19_F",
+      "group": "REAL19",
+      "target": "hello",
+      "prediction": "hello",
+      "probs": {
+        "hello": 0.9857298135757446,
+        "no": 0.005184226203709841,
+        "what": 0.00510030472651124,
+        "name": 0.00224050204269588,
+        "yes": 0.0017450903542339802
+      }
+    },
+    {
+      "name": "OWN_no_20261214_154204_REAL19_F",
+      "group": "REAL19",
+      "target": "no",
+      "prediction": "no",
+      "probs": {
+        "hello": 0.15178509056568146,
+        "no": 0.8346772193908691,
+        "what": 0.007265143562108278,
+        "name": 0.0046315970830619335,
+        "yes": 0.0016409134259447455
+      }
+    },
+    {
+      "name": "OWN_no_20261214_154207_REAL19_F",
+      "group": "REAL19",
+      "target": "no",
+      "prediction": "no",
+      "probs": {
+        "hello": 0.016127869486808777,
+        "no": 0.972923994064331,
+        "what": 0.0046632857993245125,
+        "name": 0.00460090022534132,
+        "yes": 0.0016840945463627577
+      }
+    },
+    {
+      "name": "OWN_no_20261214_154211_REAL19_F",
+      "group": "REAL19",
+      "target": "no",
+      "prediction": "no",
+      "probs": {
+        "hello": 0.13392901420593262,
+        "no": 0.7928159236907959,
+        "what": 0.025389181450009346,
+        "name": 0.014375029131770134,
+        "yes": 0.03349079564213753
+      }
+    },
+    {
+      "name": "OWN_no_20261214_154215_REAL19_F",
+      "group": "REAL19",
+      "target": "no",
+      "prediction": "no",
+      "probs": {
+        "hello": 0.12202097475528717,
+        "no": 0.8472844362258911,
+        "what": 0.011861537583172321,
+        "name": 0.012757640331983566,
+        "yes": 0.006075470242649317
+      }
+    },
+    {
+      "name": "OWN_no_20261214_154219_REAL19_F",
+      "group": "REAL19",
+      "target": "no",
+      "prediction": "hello",
+      "probs": {
+        "hello": 0.9731630682945251,
+        "no": 0.0074804979376494884,
+        "what": 0.008405021391808987,
+        "name": 0.005147612188011408,
+        "yes": 0.00580381928011775
+      }
+    },
+    {
+      "name": "OWN_no_20261223_142534_REAL19_F",
+      "group": "REAL19",
+      "target": "no",
+      "prediction": "no",
+      "probs": {
+        "hello": 0.08098702132701874,
+        "no": 0.8979663848876953,
+        "what": 0.007980765774846077,
+        "name": 0.006422214675694704,
+        "yes": 0.006643614266067743
+      }
+    },
+    {
+      "name": "OWN_no_20261223_142605_REAL19_F",
+      "group": "REAL19",
+      "target": "no",
+      "prediction": "no",
+      "probs": {
+        "hello": 0.009850995615124702,
+        "no": 0.9698811769485474,
+        "what": 0.0071468595415353775,
+        "name": 0.00637719314545393,
+        "yes": 0.0067438180558383465
+      }
+    },
+    {
+      "name": "OWN_no_20261223_142612_REAL19_F",
+      "group": "REAL19",
+      "target": "no",
+      "prediction": "no",
+      "probs": {
+        "hello": 0.0027871541678905487,
+        "no": 0.991592288017273,
+        "what": 0.0022065285593271255,
+        "name": 0.0025191931053996086,
+        "yes": 0.0008946681628003716
+      }
+    },
+    {
+      "name": "OWN_what_20261223_142644_REAL19_F",
+      "group": "REAL19",
+      "target": "what",
+      "prediction": "what",
+      "probs": {
+        "hello": 0.003432030789554119,
+        "no": 0.0036386768333613873,
+        "what": 0.9868665933609009,
+        "name": 0.0017154256347566843,
+        "yes": 0.004347147420048714
+      }
+    },
+    {
+      "name": "OWN_what_20261223_142653_REAL19_F",
+      "group": "REAL19",
+      "target": "what",
+      "prediction": "what",
+      "probs": {
+        "hello": 0.009199164807796478,
+        "no": 0.008302763104438782,
+        "what": 0.9512137174606323,
+        "name": 0.007830643095076084,
+        "yes": 0.023453781381249428
+      }
+    },
+    {
+      "name": "OWN_what_20261223_142700_REAL19_F",
+      "group": "REAL19",
+      "target": "what",
+      "prediction": "what",
+      "probs": {
+        "hello": 0.004465923178941011,
+        "no": 0.004432616289705038,
+        "what": 0.9798297882080078,
+        "name": 0.002867615083232522,
+        "yes": 0.008404138498008251
+      }
+    },
+    {
+      "name": "OWN_name_20261223_150302_REAL19_F",
+      "group": "REAL19",
+      "target": "name",
+      "prediction": "name",
+      "probs": {
+        "hello": 0.0011718719033524394,
+        "no": 0.001467325841076672,
+        "what": 0.000967158644925803,
+        "name": 0.9943258166313171,
+        "yes": 0.0020678003784269094
+      }
+    },
+    {
+      "name": "OWN_name_20261223_150309_REAL19_F",
+      "group": "REAL19",
+      "target": "name",
+      "prediction": "name",
+      "probs": {
+        "hello": 0.0010687329340726137,
+        "no": 0.001300279051065445,
+        "what": 0.000809169898275286,
+        "name": 0.9953169822692871,
+        "yes": 0.001504884334281087
+      }
+    },
+    {
+      "name": "OWN_name_20261223_150316_REAL19_F",
+      "group": "REAL19",
+      "target": "name",
+      "prediction": "name",
+      "probs": {
+        "hello": 0.0010333395330235362,
+        "no": 0.0012562117772176862,
+        "what": 0.0007783118053339422,
+        "name": 0.9954119324684143,
+        "yes": 0.0015202192589640617
+      }
+    },
+    {
+      "name": "OWN_yes_20261223_142711_REAL19_F",
+      "group": "REAL19",
+      "target": "yes",
+      "prediction": "yes",
+      "probs": {
+        "hello": 0.001069038175046444,
+        "no": 0.0010004427749663591,
+        "what": 0.0019233449129387736,
+        "name": 0.0018178285099565983,
+        "yes": 0.9941893815994263
+      }
+    },
+    {
+      "name": "OWN_yes_20261223_142718_REAL19_F",
+      "group": "REAL19",
+      "target": "yes",
+      "prediction": "yes",
+      "probs": {
+        "hello": 0.0009639440104365349,
+        "no": 0.0009292978211306036,
+        "what": 0.0018383654532954097,
+        "name": 0.0025128494016826153,
+        "yes": 0.993755578994751
+      }
+    },
+    {
+      "name": "OWN_yes_20261223_142726_REAL19_F",
+      "group": "REAL19",
+      "target": "yes",
+      "prediction": "yes",
+      "probs": {
+        "hello": 0.0007881558267399669,
+        "no": 0.0007803550106473267,
+        "what": 0.0012900790898129344,
+        "name": 0.0017853069584816694,
+        "yes": 0.9953560829162598
+      }
+    },
+    {
+      "name": "OWN_hello_20261208_133536_REAL20_F",
+      "group": "REAL20",
+      "target": "hello",
+      "prediction": "hello",
+      "probs": {
+        "hello": 0.9952235817909241,
+        "no": 0.0015199033077806234,
+        "what": 0.0018573293928056955,
+        "name": 0.0007836557924747467,
+        "yes": 0.0006156486342661083
+      }
+    },
+    {
+      "name": "OWN_hello_20261208_133544_REAL20_F",
+      "group": "REAL20",
+      "target": "hello",
+      "prediction": "hello",
+      "probs": {
+        "hello": 0.9924801588058472,
+        "no": 0.002439009491354227,
+        "what": 0.0026579033583402634,
+        "name": 0.0013211057521402836,
+        "yes": 0.001101806410588324
+      }
+    },
+    {
+      "name": "OWN_hello_20261208_133553_REAL20_F",
+      "group": "REAL20",
+      "target": "hello",
+      "prediction": "hello",
+      "probs": {
+        "hello": 0.9937449097633362,
+        "no": 0.002088514156639576,
+        "what": 0.0024908112827688456,
+        "name": 0.0009549243259243667,
+        "yes": 0.0007208899478428066
+      }
+    },
+    {
+      "name": "OWN_hello_20261208_134202_REAL20_F",
+      "group": "REAL20",
+      "target": "hello",
+      "prediction": "hello",
+      "probs": {
+        "hello": 0.9860003590583801,
+        "no": 0.005916168447583914,
+        "what": 0.004889763426035643,
+        "name": 0.0019946389365941286,
+        "yes": 0.001199037884362042
+      }
+    },
+    {
+      "name": "OWN_hello_20261214_152450_REAL20_F",
+      "group": "REAL20",
+      "target": "hello",
+      "prediction": "hello",
+      "probs": {
+        "hello": 0.962652325630188,
+        "no": 0.02299213409423828,
+        "what": 0.008448918350040913,
+        "name": 0.0034582517109811306,
+        "yes": 0.002448451705276966
+      }
+    },
+    {
+      "name": "OWN_hello_20261214_152458_REAL20_F",
+      "group": "REAL20",
+      "target": "hello",
+      "prediction": "hello",
+      "probs": {
+        "hello": 0.9220873117446899,
+        "no": 0.05890725553035736,
+        "what": 0.012045257724821568,
+        "name": 0.003895522328093648,
+        "yes": 0.003064642660319805
+      }
+    },
+    {
+      "name": "OWN_hello_20261214_152505_REAL20_F",
+      "group": "REAL20",
+      "target": "hello",
+      "prediction": "hello",
+      "probs": {
+        "hello": 0.7731219530105591,
+        "no": 0.2011484056711197,
+        "what": 0.015864625573158264,
+        "name": 0.005988709162920713,
+        "yes": 0.0038764020428061485
+      }
+    },
+    {
+      "name": "OWN_hello_20261214_152513_REAL20_F",
+      "group": "REAL20",
+      "target": "hello",
+      "prediction": "hello",
+      "probs": {
+        "hello": 0.9196689128875732,
+        "no": 0.06258147954940796,
+        "what": 0.010903313755989075,
+        "name": 0.0038644117303192616,
+        "yes": 0.002981765428557992
+      }
+    },
+    {
+      "name": "OWN_hello_20261214_152520_REAL20_F",
+      "group": "REAL20",
+      "target": "hello",
+      "prediction": "hello",
+      "probs": {
+        "hello": 0.9901464581489563,
+        "no": 0.0034171047154814005,
+        "what": 0.0033686766400933266,
+        "name": 0.0017080139368772507,
+        "yes": 0.0013597592478618026
+      }
+    },
+    {
+      "name": "OWN_no_20261214_152248_REAL20_F",
+      "group": "REAL20",
+      "target": "no",
+      "prediction": "no",
+      "probs": {
+        "hello": 0.00280005787499249,
+        "no": 0.9907641410827637,
+        "what": 0.0018746977439150214,
+        "name": 0.0036273906007409096,
+        "yes": 0.0009336735238321126
+      }
+    },
+    {
+      "name": "OWN_no_20261214_152257_REAL20_F",
+      "group": "REAL20",
+      "target": "no",
+      "prediction": "no",
+      "probs": {
+        "hello": 0.002194276312366128,
+        "no": 0.9921029210090637,
+        "what": 0.0017730247927829623,
+        "name": 0.0030741856899112463,
+        "yes": 0.0008556555840186775
+      }
+    },
+    {
+      "name": "OWN_no_20261214_152323_REAL20_F",
+      "group": "REAL20",
+      "target": "no",
+      "prediction": "no",
+      "probs": {
+        "hello": 0.004783182870596647,
+        "no": 0.9816696643829346,
+        "what": 0.002736111404374242,
+        "name": 0.009446864947676659,
+        "yes": 0.001364116556942463
+      }
+    },
+    {
+      "name": "OWN_no_20261214_152332_REAL20_F",
+      "group": "REAL20",
+      "target": "no",
+      "prediction": "no",
+      "probs": {
+        "hello": 0.004210969433188438,
+        "no": 0.984218418598175,
+        "what": 0.0026858975179493427,
+        "name": 0.007470904849469662,
+        "yes": 0.0014137597754597664
+      }
+    },
+    {
+      "name": "OWN_no_20261214_152357_REAL20_F",
+      "group": "REAL20",
+      "target": "no",
+      "prediction": "no",
+      "probs": {
+        "hello": 0.009926559403538704,
+        "no": 0.9566470980644226,
+        "what": 0.004431760869920254,
+        "name": 0.02550266869366169,
+        "yes": 0.003491876879706979
+      }
+    },
+    {
+      "name": "OWN_hello_20261223_152211_REAL21_F",
+      "group": "REAL21",
+      "target": "hello",
+      "prediction": "hello",
+      "probs": {
+        "hello": 0.9949015378952026,
+        "no": 0.0017211599042639136,
+        "what": 0.0019411760149523616,
+        "name": 0.0009388350299559534,
+        "yes": 0.0004973496543243527
+      }
+    },
+    {
+      "name": "OWN_hello_20261223_152319_REAL21_F",
+      "group": "REAL21",
+      "target": "hello",
+      "prediction": "hello",
+      "probs": {
+        "hello": 0.9879010915756226,
+        "no": 0.004601906053721905,
+        "what": 0.004172931425273418,
+        "name": 0.002177703892812133,
+        "yes": 0.001146398950368166
+      }
+    },
+    {
+      "name": "OWN_hello_20261223_152334_REAL21_F",
+      "group": "REAL21",
+      "target": "hello",
+      "prediction": "yes",
+      "probs": {
+        "hello": 0.020794255658984184,
+        "no": 0.022594990208745003,
+        "what": 0.06959796696901321,
+        "name": 0.03588567301630974,
+        "yes": 0.8511270880699158
+      }
+    },
+    {
+      "name": "OWN_no_20261223_152505_REAL21_F",
+      "group": "REAL21",
+      "target": "no",
+      "prediction": "no",
+      "probs": {
+        "hello": 0.005776595789939165,
+        "no": 0.9877611398696899,
+        "what": 0.00323497480712831,
+        "name": 0.0027235294692218304,
+        "yes": 0.0005037516239099205
+      }
+    },
+    {
+      "name": "OWN_what_20261223_152624_REAL21_F",
+      "group": "REAL21",
+      "target": "what",
+      "prediction": "what",
+      "probs": {
+        "hello": 0.002577679930254817,
+        "no": 0.0036212520208209753,
+        "what": 0.9885240197181702,
+        "name": 0.0013079395284876227,
+        "yes": 0.003969170153141022
+      }
+    },
+    {
+      "name": "OWN_what_20261223_152642_REAL21_F",
+      "group": "REAL21",
+      "target": "what",
+      "prediction": "what",
+      "probs": {
+        "hello": 0.004250238183885813,
+        "no": 0.006172166671603918,
+        "what": 0.9702554941177368,
+        "name": 0.001988439355045557,
+        "yes": 0.017333555966615677
+      }
+    },
+    {
+      "name": "OWN_what_20261223_152658_REAL21_F",
+      "group": "REAL21",
+      "target": "what",
+      "prediction": "what",
+      "probs": {
+        "hello": 0.002942063380032778,
+        "no": 0.004503946285694838,
+        "what": 0.9851051568984985,
+        "name": 0.0015187783865258098,
+        "yes": 0.005930078681558371
+      }
+    },
+    {
+      "name": "OWN_name_20261223_153004_REAL21_F",
+      "group": "REAL21",
+      "target": "name",
+      "prediction": "name",
+      "probs": {
+        "hello": 0.001837936695665121,
+        "no": 0.0030903269071131945,
+        "what": 0.0016901834169402719,
+        "name": 0.9895083904266357,
+        "yes": 0.0038732283283025026
+      }
+    },
+    {
+      "name": "OWN_name_20261223_153009_REAL21_F",
+      "group": "REAL21",
+      "target": "name",
+      "prediction": "name",
+      "probs": {
+        "hello": 0.0015679611824452877,
+        "no": 0.002092387294396758,
+        "what": 0.0014053210616111755,
+        "name": 0.9917015433311462,
+        "yes": 0.0032327210064977407
+      }
+    },
+    {
+      "name": "OWN_name_20261223_153015_REAL21_F",
+      "group": "REAL21",
+      "target": "name",
+      "prediction": "name",
+      "probs": {
+        "hello": 0.001475796103477478,
+        "no": 0.0020809760317206383,
+        "what": 0.0012955486308783293,
+        "name": 0.9926470518112183,
+        "yes": 0.0025005885399878025
+      }
+    },
+    {
+      "name": "OWN_yes_20261223_152750_REAL21_F",
+      "group": "REAL21",
+      "target": "yes",
+      "prediction": "yes",
+      "probs": {
+        "hello": 0.005497403908520937,
+        "no": 0.00813361071050167,
+        "what": 0.014229009859263897,
+        "name": 0.01128458883613348,
+        "yes": 0.9608554244041443
+      }
+    },
+    {
+      "name": "OWN_hello_20261223_150843_REAL22_F",
+      "group": "REAL22",
+      "target": "hello",
+      "prediction": "hello",
+      "probs": {
+        "hello": 0.9733179807662964,
+        "no": 0.014887461438775063,
+        "what": 0.006569125689566135,
+        "name": 0.0031210812740027905,
+        "yes": 0.0021044015884399414
+      }
+    },
+    {
+      "name": "OWN_hello_20261223_150902_REAL22_F",
+      "group": "REAL22",
+      "target": "hello",
+      "prediction": "hello",
+      "probs": {
+        "hello": 0.5401803255081177,
+        "no": 0.43367305397987366,
+        "what": 0.015200390480458736,
+        "name": 0.007410082034766674,
+        "yes": 0.0035361468326300383
+      }
+    },
+    {
+      "name": "OWN_hello_20261223_150917_REAL22_F",
+      "group": "REAL22",
+      "target": "hello",
+      "prediction": "no",
+      "probs": {
+        "hello": 0.08034378290176392,
+        "no": 0.9069194793701172,
+        "what": 0.00589462835341692,
+        "name": 0.0048653180710971355,
+        "yes": 0.001976714236661792
+      }
+    },
+    {
+      "name": "OWN_no_20261223_151145_REAL22_F",
+      "group": "REAL22",
+      "target": "no",
+      "prediction": "no",
+      "probs": {
+        "hello": 0.0018882150761783123,
+        "no": 0.9931339025497437,
+        "what": 0.0012378181563690305,
+        "name": 0.003351350547745824,
+        "yes": 0.00038868060801178217
+      }
+    },
+    {
+      "name": "OWN_no_20261223_151156_REAL22_F",
+      "group": "REAL22",
+      "target": "no",
+      "prediction": "no",
+      "probs": {
+        "hello": 0.0022235068026930094,
+        "no": 0.9895479679107666,
+        "what": 0.0015636553289368749,
+        "name": 0.005954128224402666,
+        "yes": 0.0007108469144441187
+      }
+    },
+    {
+      "name": "OWN_no_20261223_151205_REAL22_F",
+      "group": "REAL22",
+      "target": "no",
+      "prediction": "no",
+      "probs": {
+        "hello": 0.002002719324082136,
+        "no": 0.9914336204528809,
+        "what": 0.0014890683814883232,
+        "name": 0.00457288883626461,
+        "yes": 0.0005016840295866132
+      }
+    },
+    {
+      "name": "OWN_what_20261223_151319_REAL22_F",
+      "group": "REAL22",
+      "target": "what",
+      "prediction": "what",
+      "probs": {
+        "hello": 0.002196891698986292,
+        "no": 0.0016540962969884276,
+        "what": 0.9936582446098328,
+        "name": 0.0007247609901241958,
+        "yes": 0.0017658574506640434
+      }
+    },
+    {
+      "name": "OWN_what_20261223_151333_REAL22_F",
+      "group": "REAL22",
+      "target": "what",
+      "prediction": "what",
+      "probs": {
+        "hello": 0.00342310918495059,
+        "no": 0.0028169171418994665,
+        "what": 0.9890719652175903,
+        "name": 0.001311129773966968,
+        "yes": 0.003377017332240939
+      }
+    },
+    {
+      "name": "OWN_name_20261223_151950_REAL22_F",
+      "group": "REAL22",
+      "target": "name",
+      "prediction": "name",
+      "probs": {
+        "hello": 0.0009169898112304509,
+        "no": 0.0016169525915756822,
+        "what": 0.0007974501932039857,
+        "name": 0.9947478175163269,
+        "yes": 0.0019208296434953809
+      }
+    },
+    {
+      "name": "OWN_yes_20261223_151428_REAL22_F",
+      "group": "REAL22",
+      "target": "yes",
+      "prediction": "yes",
+      "probs": {
+        "hello": 0.002423409838229418,
+        "no": 0.002300088293850422,
+        "what": 0.005748784635215998,
+        "name": 0.009057517163455486,
+        "yes": 0.9804702401161194
+      }
+    },
+    {
+      "name": "OWN_yes_20261223_151514_REAL22_F",
+      "group": "REAL22",
+      "target": "yes",
+      "prediction": "yes",
+      "probs": {
+        "hello": 0.023331737145781517,
+        "no": 0.015590155497193336,
+        "what": 0.4097689390182495,
+        "name": 0.011126900091767311,
+        "yes": 0.54018235206604
+      }
+    },
+    {
+      "name": "OWN_yes_20261223_151539_REAL22_F",
+      "group": "REAL22",
+      "target": "yes",
+      "prediction": "yes",
+      "probs": {
+        "hello": 0.019976118579506874,
+        "no": 0.014336246997117996,
+        "what": 0.41922077536582947,
+        "name": 0.007734502200037241,
+        "yes": 0.5387324094772339
+      }
+    },
+    {
+      "name": "OWN_hello_20261223_153426_REAL23_F",
+      "group": "REAL23",
+      "target": "hello",
+      "prediction": "hello",
+      "probs": {
+        "hello": 0.9844114184379578,
+        "no": 0.008240788243710995,
+        "what": 0.004603863228112459,
+        "name": 0.0017296443693339825,
+        "yes": 0.001014213776215911
+      }
+    },
+    {
+      "name": "OWN_hello_20261223_153510_REAL23_F",
+      "group": "REAL23",
+      "target": "hello",
+      "prediction": "hello",
+      "probs": {
+        "hello": 0.9889612793922424,
+        "no": 0.005181961692869663,
+        "what": 0.0039324527606368065,
+        "name": 0.001145549351349473,
+        "yes": 0.0007786463829688728
+      }
+    },
+    {
+      "name": "OWN_hello_20261223_153523_REAL23_F",
+      "group": "REAL23",
+      "target": "hello",
+      "prediction": "hello",
+      "probs": {
+        "hello": 0.9585686922073364,
+        "no": 0.023508623242378235,
+        "what": 0.011915360577404499,
+        "name": 0.0035027170088142157,
+        "yes": 0.0025047261733561754
+      }
+    },
+    {
+      "name": "OWN_no_20261223_153557_REAL23_F",
+      "group": "REAL23",
+      "target": "no",
+      "prediction": "no",
+      "probs": {
+        "hello": 0.0019133473979309201,
+        "no": 0.9945608973503113,
+        "what": 0.0013530496507883072,
+        "name": 0.0019349055364727974,
+        "yes": 0.00023778702598065138
+      }
+    },
+    {
+      "name": "OWN_no_20261223_153609_REAL23_F",
+      "group": "REAL23",
+      "target": "no",
+      "prediction": "no",
+      "probs": {
+        "hello": 0.013245325535535812,
+        "no": 0.9572280645370483,
+        "what": 0.015178847126662731,
+        "name": 0.009173172526061535,
+        "yes": 0.0051744244992733
+      }
+    },
+    {
+      "name": "OWN_no_20261223_153634_REAL23_F",
+      "group": "REAL23",
+      "target": "no",
+      "prediction": "no",
+      "probs": {
+        "hello": 0.02703465148806572,
+        "no": 0.9508890509605408,
+        "what": 0.009461251087486744,
+        "name": 0.008569564670324326,
+        "yes": 0.004045506007969379
+      }
+    },
+    {
+      "name": "OWN_what_20261223_153707_REAL23_F",
+      "group": "REAL23",
+      "target": "what",
+      "prediction": "what",
+      "probs": {
+        "hello": 0.007071474101394415,
+        "no": 0.005234196316450834,
+        "what": 0.9567184448242188,
+        "name": 0.0029838657937943935,
+        "yes": 0.027991997078061104
+      }
+    },
+    {
+      "name": "OWN_what_20261223_153717_REAL23_F",
+      "group": "REAL23",
+      "target": "what",
+      "prediction": "what",
+      "probs": {
+        "hello": 0.00814913958311081,
+        "no": 0.005592247471213341,
+        "what": 0.9446139335632324,
+        "name": 0.0030863655265420675,
+        "yes": 0.03855830430984497
+      }
+    },
+    {
+      "name": "OWN_what_20261223_153726_REAL23_F",
+      "group": "REAL23",
+      "target": "what",
+      "prediction": "yes",
+      "probs": {
+        "hello": 0.016609501093626022,
+        "no": 0.009838256984949112,
+        "what": 0.3418690264225006,
+        "name": 0.013271555304527283,
+        "yes": 0.618411660194397
+      }
+    },
+    {
+      "name": "OWN_yes_20261223_153800_REAL23_F",
+      "group": "REAL23",
+      "target": "yes",
+      "prediction": "yes",
+      "probs": {
+        "hello": 0.0008876664796844125,
+        "no": 0.0011494599748402834,
+        "what": 0.002079899189993739,
+        "name": 0.004961918108165264,
+        "yes": 0.990921139717102
+      }
+    },
+    {
+      "name": "OWN_yes_20261223_153819_REAL23_F",
+      "group": "REAL23",
+      "target": "yes",
+      "prediction": "yes",
+      "probs": {
+        "hello": 0.003383581293746829,
+        "no": 0.004477328155189753,
+        "what": 0.006709424313157797,
+        "name": 0.05889306589961052,
+        "yes": 0.9265365600585938
+      }
+    },
+    {
+      "name": "OWN_yes_20261223_153827_REAL23_F",
+      "group": "REAL23",
+      "target": "yes",
+      "prediction": "yes",
+      "probs": {
+        "hello": 0.0006463437457568944,
+        "no": 0.0006178616895340383,
+        "what": 0.0014358358457684517,
+        "name": 0.002850149292498827,
+        "yes": 0.9944498538970947
+      }
+    }
+  ],
+  "evaluated_count": 142,
+  "total_count": 142,
+  "accuracy_evaluated_only": 0.9577464788732394,
+  "classification_report": {
+    "hello": {
+      "precision": 0.9714285714285714,
+      "recall": 0.9444444444444444,
+      "f1-score": 0.9577464788732394,
+      "support": 36.0
+    },
+    "no": {
+      "precision": 0.95,
+      "recall": 0.95,
+      "f1-score": 0.95,
+      "support": 20.0
+    },
+    "what": {
+      "precision": 1.0,
+      "recall": 0.9361702127659575,
+      "f1-score": 0.967032967032967,
+      "support": 47.0
+    },
+    "name": {
+      "precision": 0.9583333333333334,
+      "recall": 1.0,
+      "f1-score": 0.9787234042553191,
+      "support": 23.0
+    },
+    "yes": {
+      "precision": 0.8421052631578947,
+      "recall": 1.0,
+      "f1-score": 0.9142857142857143,
+      "support": 16.0
+    },
+    "accuracy": 0.9577464788732394,
+    "macro avg": {
+      "precision": 0.9443734335839599,
+      "recall": 0.9661229314420805,
+      "f1-score": 0.9535577128894479,
+      "support": 142.0
+    },
+    "weighted avg": {
+      "precision": 0.9611745031593066,
+      "recall": 0.9577464788732394,
+      "f1-score": 0.9582298057495059,
+      "support": 142.0
+    }
+  },
+  "confusion_matrix": [
+    [
+      34,
+      1,
+      0,
+      0,
+      1
+    ],
+    [
+      1,
+      19,
+      0,
+      0,
+      0
+    ],
+    [
+      0,
+      0,
+      44,
+      1,
+      2
+    ],
+    [
+      0,
+      0,
+      0,
+      23,
+      0
+    ],
+    [
+      0,
+      0,
+      0,
+      0,
+      16
+    ]
+  ]
+}

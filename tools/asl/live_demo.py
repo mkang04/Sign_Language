@@ -3,8 +3,9 @@
     KSL  학습 없는 DTW 최근접 단어 (tools/ksl/recognize_dtw.DTWRecognizer: KSL 정답 25개와 DTW 비교)
          data/morpheme과 output/keypoints/kr_* (tools/ksl/prepare_reference.py)가 있어야 한다.
          KSL은 모델을 고를 수 있다 (v 또는 패널 클릭): DTW, 그리고 학습한 CNN (tools/ksl/cnn_baseline.py).
-         models/ksl_<이름>/model.pt 와 output/check/<cnn이 들어간 이름>/model.pt 를 자동으로 찾으므로, 새로 학습한 모델은
-         폴더만 넣고 v를 누르면 목록에 나온다. 이름은 폴더 이름. CNN은 항상 배운 단어 중 하나를 고르고 (none 없음),
+         번호는 학습한 순서다: 1 = DTW, 2부터 models/ksl_<번호>_<이름>/model.pt. cnn_baseline.py로 학습하면 다음 번호로
+         저장되고, v를 누르면 목록에 나온다. --none으로 학습한 CNN은 준비 동작 등을 "수어 아님"으로
+         답하고, 그렇지 않은 CNN은 항상 배운 단어 중 하나를 고른다.
          1등 점수가 기준값(CNN_THRESHOLD, 임시값) 미만일 때만 인식 불가로 보인다.
 
 프레임마다: keypoints.Extractor (학습과 같은 MediaPipe 설정) -> Segmenter (스트림에서 수어 하나씩 잘라냄)
@@ -61,7 +62,7 @@ Segmenter (수동 자르기 규칙의 스트림 버전. 실시간 fps(CPU에서 
     .venv\\Scripts\\python.exe tools\\asl\\live_demo.py                   # 화면이 나오는 첫 카메라, KSL 모드 + 가중치 패널
                                                                         # (VS Code 실행 버튼도 같음. KSL을 못 쓰면 ASL로 시작)
     .venv\\Scripts\\python.exe tools\\asl\\live_demo.py --asl             # ASL 모드로 시작
-    .venv\\Scripts\\python.exe tools\\asl\\live_demo.py --ksl-model ksl_cnn_v1   # 이 KSL 모델로 시작 (폴더 이름)
+    .venv\\Scripts\\python.exe tools\\asl\\live_demo.py --ksl-model 3   # 3번 KSL 모델로 시작 (폴더 이름도 가능)
     .venv\\Scripts\\python.exe tools\\asl\\live_demo.py --list            # 카메라 번호, 이름, 화면 유무 확인
     .venv\\Scripts\\python.exe tools\\asl\\live_demo.py --cam 1           # 카메라 번호 지정; URL도 가능
     .venv\\Scripts\\python.exe tools\\asl\\live_demo.py --unmirror        # 좌우 보정 강제 켜기 (--no-unmirror: 끄기)
@@ -73,7 +74,7 @@ Segmenter (수동 자르기 규칙의 스트림 버전. 실시간 fps(CPU에서 
 키:
     q / Esc  종료        f  거울 보기 켜기/끄기 (화면만)      space  수동 녹화 시작/종료 (자동 자르기 무시)
     c  다음 카메라       m  좌우 보정 켜기/끄기 (인식에 쓰는 영상)     k  ASL / KSL 모드 전환
-    1..5  마지막 결과에서 실제로 한 수어 (1 hello 2 no 3 what 4 yes 5 you)   0  수어가 아니었음
+    1..6  마지막 결과에서 실제로 한 수어 (1 hello 2 no 3 what 4 yes 5 you 6 name)   0  수어가 아니었음
     - / =  기준값 (ASL 신뢰도 -0.05 / +0.05, KSL 거리 비율 -0.25 / +0.25)
 
 출력 ("인식 불가" 기준값을 나중에 조정하기 위함): output/live/<date_time>/
@@ -86,6 +87,7 @@ import csv
 import glob
 import json
 import os
+import re
 import sys
 import threading
 import time
@@ -103,8 +105,8 @@ from demo_window import AspectLock, client_size, dpi_aware, fit_window  # noqa: 
 WORDS = ("hello", "no", "what", "yes", "you")     # 표현 ID 0..4, 키 1..5 (ASL / KSL 공통)
 TRUTH_WORDS = WORDS + ("name",)                   # 정답 기록 키 1..6 (이름은 KSL CNN만 배운 단어)
 MODELS = {"asl": "ASL · 학습 모델 en_v3", "ksl": "KSL · DTW (학습 없음)"}
-KSL_MODEL_DIRS = (("models", "ksl_*"), (os.path.join("output", "check"), "*cnn*"))   # <dir>/<folder>/model.pt
 CNN_THRESHOLD = 0.5       # 임시값: 점수가 정답 확률로 보정되지 않음 (cnn_baseline.py). - / = 로 조절
+NONE, NOT_SIGN = "none", "수어 아님"               # the "not a sign" class of a CNN trained with --none, and its name
 SHOWN_KSL = 6             # KSL model chips drawn at once; v still goes through all of them
 
 RAISE_LINE = 0.9          # shoulder widths below the shoulder centre (image y grows downwards)
@@ -499,16 +501,19 @@ def no_picture_warning(view, st, busy):
              bgr("warn"))
 
 
+def model_number(name):
+    """(number, short name) of a KSL model: "ksl" (DTW) is number 1, ksl_03_five_none is (3, "five_none")."""
+    if name == "ksl":
+        return 1, "DTW (학습 없음)"
+    m = re.match(r"ksl_(\d+)_(.+)", name)
+    return (int(m[1]), m[2]) if m else (None, name)
+
+
 def find_ksl_models(root=ROOT):
-    """Trained KSL models on disk: {folder name: model.pt path}, newest first (see KSL_MODEL_DIRS)."""
-    found = []
-    for base, pattern in KSL_MODEL_DIRS:
-        found += glob.glob(os.path.join(root, base, pattern, "model.pt"))
-    found.sort(key=os.path.getmtime, reverse=True)
-    out = {}
-    for path in found:
-        out.setdefault(os.path.basename(os.path.dirname(path)), path)
-    return out
+    """Trained KSL models on disk, models/ksl_<number>_<name>/model.pt: {folder name: path} in number order, i.e. in
+    the order they were trained (tools/ksl/cnn_baseline.py numbers them). Folders without a number come last."""
+    found = {os.path.basename(os.path.dirname(p)): p for p in glob.glob(os.path.join(root, "models", "ksl_*", "model.pt"))}
+    return {name: found[name] for name in sorted(found, key=lambda n: (model_number(n)[0] or float("inf"), n))}
 
 
 def is_cnn(name):
@@ -516,7 +521,10 @@ def is_cnn(name):
 
 
 def model_label(name):
-    return MODELS.get(name, f"KSL · {name}")
+    if not name.startswith("ksl"):
+        return MODELS.get(name, name)
+    number, short = model_number(name)
+    return "KSL " + (f"{number} · " if number else "") + short
 
 
 def shorten(t, label, font, width):
@@ -541,7 +549,7 @@ def draw_model_card(t, y, x0, x1, st, hits):
     shown = ksl[first:first + SHOWN_KSL]
     title = "KSL 모델  (클릭 또는 v)" + (f"  {k + 1} / {len(ksl)}" if len(ksl) > SHOWN_KSL else "")
     if len(ksl) == 1:
-        note = note or "학습한 KSL 모델 없음 (models/ksl_이름/model.pt)"
+        note = note or "학습한 KSL 모델 없음 (models/ksl_번호_이름)"
     rows = (len(shown) + 1) // 2
     card_h = (2 * CARD_PAD + 2 * (cap_h + S // 2) + chip_h + S + rows * (chip_h + S // 2) - S // 2
               + (S // 2 + cap_h if note else 0))
@@ -565,7 +573,7 @@ def draw_model_card(t, y, x0, x1, st, hits):
         used = sel and st["model"] == key
         t.box(cx, yy, cx + cw, yy + chip_h, fill="track" if used else None, outline=None if used else "line",
               r=chip_h // 2)
-        label = shorten(t, "DTW (학습 없음)" if key == "ksl" else key, t.font(FS["caption"], sel), cw - 2 * S)
+        label = shorten(t, model_label(key)[4:], t.font(FS["caption"], sel), cw - 2 * S)
         t.text(cx + cw // 2, yy + chip_h // 2, label, "caption", "fg" if sel else "muted", bold=sel, anchor="mm")
         hits.append((cx, yy, cx + cw, yy + chip_h, "model", key))
         if i % 2 or i == len(shown) - 1:
@@ -692,8 +700,8 @@ def cnn_result(r, name, threshold):
                 "model": name, "reason": r.get("reason", "")}
     order = [w for w in TRUTH_WORDS if w in r["probs"]] + [w for w in r["probs"] if w not in TRUTH_WORDS]
     conf = r["probs"][r["label"]]
-    return {"id": None, "label": r["label"], "asl": r["label"].upper(), "confidence": conf,
-            "recognized": conf >= threshold, "probs": {w: r["probs"][w] for w in order}, "model": name}
+    return {"id": None, "label": r["label"], "asl": NOT_SIGN if r["label"] == NONE else r["label"].upper(),
+            "confidence": conf, "recognized": r["label"] != NONE and conf >= threshold, "probs": {w: r["probs"][w] for w in order}, "model": name}
 
 
 def draw_view(img, kp, seg, mirror, recording, manual, scale=1.0):
@@ -814,6 +822,8 @@ def draw_panel(h, text, st):
                  else f"신뢰도 {r['confidence']:.2f}")
         if r["recognized"]:
             big, col, sub = r["asl"], "ok", score
+        elif r["label"] == NONE:
+            big, col, sub = NOT_SIGN, "muted", f"{score} · 배운 단어가 아닌 동작"
         else:
             big, col, sub = "인식 불가", "warn", f"{score} · 가장 가까운 {r['asl']}"
     t.text(ix0, y, big, "result", col, True)
@@ -829,7 +839,8 @@ def draw_panel(h, text, st):
             best = w == r["label"]
             if w in TRUTH_WORDS:                        # the key that records this word as the answer
                 t.text(ix0, mid, f"{TRUTH_WORDS.index(w) + 1}", "caption", "muted", anchor="lm")
-            t.text(ix0 + 2 * S, mid, w.upper(), "caption", "fg" if best else "muted", best, anchor="lm")
+            t.text(ix0 + 2 * S, mid, NOT_SIGN if w == NONE else w.upper(), "caption", "fg" if best else "muted", best,
+                   anchor="lm")
             t.box(bx0, mid - 3, bx1, mid + 3, "track", r=3)
             if v > 0.005:
                 t.box(bx0, mid - 3, bx0 + max(6, int(v * (bx1 - bx0))), mid + 3, col if best else "muted", r=3)
@@ -886,7 +897,7 @@ def draw_panel(h, text, st):
 
 class Log:
     FIELDS = ["n", "time", "model", "label", "asl", "confidence", "margin", "recognized", "threshold", "frames",
-              "seconds", "fps", "mode", "truth", "hello", "no", "what", "yes", "you", "name", "keypoints"]
+              "seconds", "fps", "mode", "truth", "hello", "no", "what", "yes", "you", "name", "none", "keypoints"]
 
     def __init__(self):
         self.dir = os.path.join(ROOT, "output", "live", time.strftime("%Y%m%d_%H%M%S"))
@@ -902,7 +913,7 @@ class Log:
                           "margin": r.get("margin", ""), "recognized": int(r["recognized"]), "threshold": threshold,
                           "frames": len(seg["frames"]), "seconds": round(seg["seconds"], 2),
                           "fps": round(seg["fps"], 1), "mode": mode, "truth": ""}
-                         | {w: r.get("values", r["probs"]).get(w, "") for w in TRUTH_WORDS} | {"keypoints": name})
+                         | {w: r.get("values", r["probs"]).get(w, "") for w in (*TRUTH_WORDS, NONE)} | {"keypoints": name})
         self.save()
 
     def set_truth(self, truth):
@@ -918,10 +929,14 @@ class Log:
 
 
 def loso_note(path):
-    """", LOSO 94.4%" from the metrics.json next to a model, or ""."""
+    """", LOSO 94.4%" from the metrics.json next to a model, or "". A model trained with --none: with its rejections."""
     try:
         with open(os.path.join(os.path.dirname(path), "metrics.json"), encoding="utf-8") as f:
-            return f", LOSO 정확도 {json.load(f)['accuracy_evaluated_only']:.1%} (기준 영상, 거절 없음)"
+            m = json.load(f)
+        if m.get("none"):
+            return (f", LOSO 인식률 {m['accuracy_with_threshold']:.1%}, 수어 아닌 동작 거절 {m['none']['rejected']:.1%}"
+                    " (기준 영상)")
+        return f", LOSO 정확도 {m['accuracy_evaluated_only']:.1%} (기준 영상, 거절 없음)"
     except (OSError, ValueError, KeyError, TypeError):
         return ""
 
@@ -1124,9 +1139,9 @@ def live(src, cams, forced_unmirror=None, model="ksl"):
         kp = to_kp(s["frames"], s["fps"], w, h, video=f"live_{mode}")
         r = models.predict(st["model"], kp)
         st["last"], st["last_kp"], st["truth"] = r, kp, None
-        shown = (r["asl"] if r["recognized"] else f"인식 불가({r['asl']})") if r["label"] else "인식 불가"
+        shown = (r["asl"] if r["recognized"] or r["label"] == NONE else f"인식 불가({r['asl']})") if r["label"] else "인식 불가"
         st["history"].append({"time": time.strftime("%H:%M:%S"), "conf": r["confidence"],
-                              "label": (r["asl"] if r["recognized"] else "인식 불가") + f" · {'DTW' if st['model'] == 'ksl' else st['model'][:14] if is_cnn(st['model']) else 'ASL'}",
+                              "label": (r["asl"] if r["recognized"] or r["label"] == NONE else "인식 불가") + f" · {'ASL' if st['model'] == 'asl' else model_label(st['model'])[4:18] if is_cnn(st['model']) else '1 · DTW'}",
                               "col": "ok" if r["recognized"] else "warn"})
         log.add(r, s, kp, mode, st["threshold"])
         score = "ratio" if st["model"] == "ksl" else "conf"
@@ -1217,17 +1232,19 @@ def live(src, cams, forced_unmirror=None, model="ksl"):
 
 
 def start_model(args):
-    """--asl / --ksl-model <name> -> the model to start with (DTW by default; --ksl still accepted)."""
+    """--asl / --ksl-model <number or name> -> the model to start with (DTW by default; --ksl still accepted)."""
     if "--ksl-model" not in args:
         return "asl" if "--asl" in args else "ksl"
     i = args.index("--ksl-model") + 1
     names = list(find_ksl_models())
     name = args[i] if i < len(args) else ""
-    if name.lower() in ("dtw", "ksl"):
+    if name.lower() == "dtw":
         return "ksl"
-    if name not in names:
-        raise SystemExit(f"KSL 모델을 찾을 수 없습니다: {name or '(이름 없음)'}\n고를 수 있는 이름: {', '.join(['dtw', *names])}")
-    return name
+    match = [n for n in ("ksl", *names) if name and name in (n, str(model_number(n)[0]), model_number(n)[1])]
+    if len(match) != 1:                                  # two PCs can give the same number: then the name decides
+        raise SystemExit(f"KSL 모델을 {'하나로 정할' if match else '찾을'} 수 없습니다: {name or '(이름 없음)'}\n"
+                         f"고를 수 있는 모델: {', '.join(['1 (DTW)', *names])}")
+    return match[0]
 
 
 def main(args):
