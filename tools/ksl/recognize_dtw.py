@@ -14,7 +14,7 @@
                양쪽 다 쉬면 거리 0, 한쪽만 쉬면 MISSING. 짧은 검출 공백은 보간
     4. 시간     구간을 L개로 고르게 다시 뽑은 뒤 (전체 속도 맞춤), 밴드 제약 DTW로 부분적인 속도 차이를 맞춘다
     5. 판정     단어마다 가장 가까운 정답과의 DTW 거리 (1-NN). 가장 가까운 단어 = 인식 결과
-               "인식 불가": ratio > MAX_RATIO 이거나 2등 단어와의 차이(margin)가 MIN_MARGIN 미만 (임시값, --check로 조정)
+               "인식 불가": ratio > MAX_RATIO 이거나 2등 단어와의 차이(margin)가 MIN_MARGIN 미만 (임시값, evaluate_recognizer.py로 조정)
                ratio = 거리 / 그 단어의 기준 거리 (정답끼리 서로 다른 수어자 사이 DTW 거리의 중앙값).
                단어마다 거리 크기가 달라서 (양손 hello는 크고, 한 손 yes는 작음) 거리 대신 ratio로 자른다.
 촬영 영상은 live_demo.Segmenter(손이 노란 선 위로 올라간 구간)로 수어 구간을 잘라낸다 (--trimmed면 전체 사용).
@@ -22,7 +22,7 @@
 준비·마무리 거절: 각 원본 동작 구간(use_overrides=False)의 시작 전/종료 후를 거절용 템플릿으로 읽는다.
     후보 단어보다 이 앞뒤 구간에 더 가깝거나 동률이면 recognized=False, reason=background_closer.
     평가 구간을 좁히며 제외한 정상 동작 부분과, 원본 구간 밖으로 넓힌 부분은 거절 자료에 넣지 않는다. 앞뒤 자료는 순수 정지가 아닌
-    준비·복귀 동작도 포함하며, 모든 비수어를 대표하지 않는다. --check와 별도로 check_background.py로 검증.
+    준비·복귀 동작도 포함하며, 모든 비수어를 대표하지 않는다. evaluate_recognizer.py와 별도로 evaluate_recognizer.py --background로 검증.
 
 단어별 가중치 (tools/ksl/dtw_weights.json, 없으면 기본값 DEFAULT_WEIGHTS):
     프레임 거리 = 손마다 (pos x 손목 위치 차이 + tip x 검지 끝 차이 + shape x 손가락 각도 차이
@@ -34,7 +34,7 @@
 
 사용법:
     .venv\\Scripts\\python.exe tools\\ksl\\recognize_dtw.py video.mp4 [more.mp4 | keypoint.json ...] [--trimmed] [--unmirror]
-    .venv\\Scripts\\python.exe tools\\ksl\\recognize_dtw.py --check
+    .venv\\Scripts\\python.exe tools\\ksl\\evaluate_recognizer.py --all-examples
         # (1) 정답끼리 수어자 한 명씩 빼고 맞히기 (leave-one-signer-out)
         # (2) output/example_evaluate/keypoint/<word>/<class>/*.json (evaluate_examples.py 결과)를 전부 인식
 
@@ -339,10 +339,11 @@ def save_weights(weights, path=WEIGHTS_FILE):
     Path(path).write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
 
-def dtw(cost, band=BAND):
+def dtw(cost, band=BAND, *, return_path=False):
     """Mean cost along the cheapest monotone path inside |i - j| <= band."""
     n, m = cost.shape
     acc = np.full((n + 1, m + 1), np.inf)
+    back = {} if return_path else None
     steps = np.zeros((n + 1, m + 1))
     acc[0, 0] = 0
     for i in range(1, n + 1):
@@ -350,7 +351,16 @@ def dtw(cost, band=BAND):
             k = min(((i - 1, j - 1), (i - 1, j), (i, j - 1)), key=lambda ij: acc[ij])
             acc[i, j] = acc[k] + cost[i - 1, j - 1]
             steps[i, j] = steps[k] + 1
-    return float(acc[n, m] / steps[n, m])
+            if return_path:
+                back[i, j] = k
+    distance = float(acc[n, m] / steps[n, m])
+    if not return_path:
+        return distance
+    path, ij = [], (n, m)
+    while ij != (0, 0):
+        path.append((ij[0] - 1, ij[1] - 1))
+        ij = back[ij]
+    return distance, path[::-1]
 
 
 # ---------------------------------------------------------------- segmentation of raw recordings
@@ -586,66 +596,7 @@ class DTWRecognizer:
                 "distances": {}, "nearest": {}, "segment": None, "reason": reason, "mirrored": False}
 
 
-# ---------------------------------------------------------------- check
-def _confusion(rows):
-    m = np.zeros((len(WORDS), len(WORDS)), int)
-    for truth, r in rows:
-        if r["label"]:
-            m[WORDS.index(truth), WORDS.index(r["label"])] += 1
-    print("          " + " ".join(f"{w:>6s}" for w in WORDS) + "   (행 = 정답, 열 = 인식)")
-    for w, row in zip(WORDS, m):
-        print(f"  {w:7s} " + " ".join(f"{v:6d}" for v in row))
-
-
-def _report(title, rows):
-    ok = [r["label"] == truth for truth, r in rows]
-    acc = sum(ok) / len(ok)
-    acc_rec = [o for o, (_, r) in zip(ok, rows) if r["recognized"]]
-    print(f"\n{title}: {sum(ok)}/{len(ok)} = {acc:.1%}  "
-          f"(인식 불가 {len(rows) - len(acc_rec)}개, 나머지 중 정답 {sum(acc_rec)}/{len(acc_rec)})")
-    _confusion(rows)
-    return ok
-
-
-def check(example_root=EXAMPLE_ROOT):
-    sys.stdout.reconfigure(errors="replace")
-    rec = DTWRecognizer()
-    signer = lambda name: name.split("_")[-2]           # NIA_SL_SEN0354_REAL01_F -> REAL01
-
-    rows = []
-    for t in rec.templates:
-        r = rec.predict_sequence(t["seq"], exclude=lambda u, s=signer(t["name"]): signer(u["name"]) == s)
-        rows.append((t["word"], r))
-    _report("(1) 정답끼리, 수어자 한 명씩 빼고", rows)
-    for (truth, r), t in zip(rows, rec.templates):
-        if r["label"] != truth:
-            print(f"   틀림 {t['name']} {truth} -> {r['label']}  {r['distances']}")
-
-    files = sorted(p for p in example_root.glob("*/*/*.json") if p.parts[-3] in WORDS)
-    if not files:
-        print(f"\n촬영 예제 키포인트가 없습니다: {example_root} (evaluate_examples.py를 먼저 실행)")
-        return
-    rows, by_class = [], {}
-    for p in files:
-        word, cls = p.parts[-3], p.parts[-2]
-        r = rec.predict_keypoints(ew.read_record(p), exclude=lambda u, s=p.stem: u.get("source") == s)  # not itself
-        rows.append((word, r))
-        by_class.setdefault(cls, []).append(r["label"] == word)
-        if r["label"] != word:
-            print(f"   틀림 {word}/{cls}/{p.stem} -> {r['label']}  seg {r['segment']}  {r['distances']}")
-    _report(f"(2) 촬영 예제 {len(files)}개 (오류 유형 포함, 단어만 맞으면 정답)", rows)
-    print("  오류 유형별 정답률: " + ", ".join(f"{c} {sum(v)}/{len(v)}" for c, v in sorted(by_class.items())))
-    d_ok = [r["ratio"] for (w, r) in rows if r["label"] == w]
-    d_bad = [r["ratio"] for (w, r) in rows if r["label"] and r["label"] != w]
-    m_ok = [r["margin"] for (w, r) in rows if r["label"] == w]
-    m_bad = [r["margin"] for (w, r) in rows if r["label"] and r["label"] != w]
-    print(f"  ratio 중앙값: 맞음 {np.median(d_ok):.3f}" + (f" / 틀림 {np.median(d_bad):.3f}" if d_bad else "")
-          + f"   margin 중앙값: 맞음 {np.median(m_ok):.3f}" + (f" / 틀림 {np.median(m_bad):.3f}" if m_bad else ""))
-
-
 def main(args):
-    if "--check" in args:
-        return check()
     paths = [a for a in args if not a.startswith("--")]
     if not paths:
         sys.exit(__doc__)

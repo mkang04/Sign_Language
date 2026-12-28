@@ -70,10 +70,8 @@ tools/
 │   │   └── kr_no/                    OWN_no_*.json 10개 (양손 버전 "아니")
 │   ├── prepare_reference.py      🔵  NIA OpenPose 정면 키포인트 → 정답 템플릿 (output/keypoints/)
 │   ├── add_reference.py          🔵  직접 촬영한 영상을 정답 템플릿으로 추가 (references/)
-│   ├── import_live.py            🔵  live_demo 기록 중 정답을 누른 것만 정답 템플릿으로 옮김 (references/)
 │   ├── evaluate_examples.py      🔵  촬영 예제 영상 추출 및 평가 (--extract-only로 추출만 실행)
-│   ├── check_background.py       🟡  준비·마무리 동작 거절 효과 검증
-│   ├── evaluate_recognizer.py    🟡  수어자 한 명씩 빼고 인식 정확도 측정 (recognize_dtw --check와 비슷한 역할)
+│   ├── evaluate_recognizer.py    🟡  수어자별 인식 평가 및 준비·마무리 동작 거절 효과 검증 (--background)
 │   ├── review_ranges.py          🟡  수어자 5명의 동작 구간을 영상으로 확인
 │   ├── render_face_review.py     🟡  정답 25개의 얼굴 기준점을 영상으로 확인
 │   ├── keypoint_playground.py    🟡  카메라 없이 정답 키포인트를 변형하며 비교하는 화면
@@ -138,10 +136,10 @@ sign_app.py
 | KSL 모델 학습 | `-m tools.ksl.cnn_baseline train --none --vel --name 이름` → `models/ksl_<다음 번호>_이름` |
 | ASL 모델 학습 | `tools\asl\train.py --background --vel` → `models/en_v3` |
 | ASL 자체 점검 | `tools\asl\infer.py --check` |
-| KSL 인식 점검 | `tools\ksl\recognize_dtw.py --check` |
+| KSL 인식 점검 | `tools\ksl\evaluate_recognizer.py --all-examples` |
 | KSL 예제 촬영 | `tools\ksl_capture.py` |
 | KSL 정답 추가 | `tools\ksl\add_reference.py` |
-| live_demo 기록을 KSL 정답으로 옮기기 | `tools\ksl\import_live.py <기록 폴더> --signer 19` |
+| live_demo 기록을 KSL 정답으로 옮기기 | `tools\ksl\add_reference.py --live <기록 폴더> --signer 19` |
 | 전체 테스트 | `python -m unittest` 뒤에 `tools.<폴더>.test_<이름>` 모듈 나열 (예: `tools.test_nets tools.ksl.test_recognize_dtw`) |
 
 모델 버전별 설명은 [models/MODELS.md](../models/MODELS.md), 파이프라인과 KSL 규칙은 [pipeline/README.md](pipeline/README.md)를 참고하세요.
