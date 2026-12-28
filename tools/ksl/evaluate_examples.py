@@ -10,6 +10,8 @@ ksl_capture.py로 찍은 영상마다:
     .venv\\Scripts\\python.exe tools\\ksl\\evaluate_examples.py
     .venv\\Scripts\\python.exe tools\\ksl\\evaluate_examples.py --example-root "D:/다른 폴더/data/example"
     .venv\\Scripts\\python.exe tools\\ksl\\evaluate_examples.py --word hello --dtw
+    .venv\\Scripts\\python.exe tools\\ksl\\evaluate_examples.py --extract-only --word no --cls normal --since 20261215
+        # NIA 정답 없이 키포인트만 추출한다. --word 대신 영상 경로를 여러 개 지정할 수도 있다.
     .venv\\Scripts\\python.exe tools\\ksl\\evaluate_examples.py --unmirror
         # 카메라가 좌우 반전된 영상을 저장한 경우 (화면 오른쪽 손 = 실제 오른손). 프레임을 되돌린 뒤 추출
     이미 추출한 키포인트는 다시 추출하지 않는다 (--re-extract로 강제, --unmirror 설정이 바뀌면 자동으로 다시 추출).
@@ -60,8 +62,70 @@ def extract(video, unmirror):
             "dominant_hand": dominant_hand(frames), "frames": frames}
 
 
+def load_keypoints(video, args):
+    """좌우 반전 설정이 같을 때만 저장된 키포인트를 재사용한다."""
+    path = OUT / "keypoint" / video.parent.parent.name / video.parent.name / f"{video.stem}.json"
+    record = ew.read_record(path) if path.is_file() and not args.re_extract else None
+    if record is not None and record.get("unmirrored", False) == args.unmirror:
+        return path, record, True
+
+    from keypoints import save_json
+    path.parent.mkdir(parents=True, exist_ok=True)
+    save_json(extract(video, args.unmirror), str(path))
+    return path, ew.read_record(path), False
+
+
+def pick_videos(args):
+    """명령줄에 준 영상, 또는 --word / --cls / --since 로 고른 data/example 영상."""
+    if args.videos:
+        return [Path(v) for v in args.videos]
+    folder = ROOT / "data" / "example" / args.word / args.cls
+    videos = sorted(folder.glob("*.mp4"))
+    if args.since:
+        # 파일 이름: <word>_<class>_<YYYYmmdd>_<HHMMSS>.mp4
+        videos = [v for v in videos if "_".join(v.stem.split("_")[-2:]) >= args.since]
+    return videos
+
+
+def extract_main(argv=None):
+    parser = argparse.ArgumentParser(description="KSL 예제 영상 키포인트만 추출")
+    parser.add_argument("videos", nargs="*", help="영상 파일 (data/example/<word>/<class>/*.mp4)")
+    parser.add_argument("--word", help="영상을 직접 주지 않을 때: 단어 폴더 (예: no, hello)")
+    parser.add_argument("--cls", default="normal", help="유형 폴더 (기본 normal)")
+    parser.add_argument("--since", help="이 날짜(시각) 이후 영상만, 예: 20261215 또는 20261215_1300")
+    parser.add_argument("--unmirror", action="store_true")
+    parser.add_argument("--re-extract", action="store_true")
+    args = parser.parse_args(argv)
+    if not args.videos and not args.word:
+        parser.error("영상 파일을 주거나 --word 를 주세요")
+
+    videos = pick_videos(args)
+    if not videos:
+        raise SystemExit("고른 영상이 없습니다")
+
+    sys.stdout.reconfigure(errors="replace")
+    done = {}
+    for i, video in enumerate(videos, 1):
+        if not video.is_file():
+            raise SystemExit(f"영상이 없습니다: {video}")
+        word = video.parent.parent.name
+        kp_path, _, reused = load_keypoints(video, args)
+        message = "이미 있음:" if reused else f"{video.name} ->"
+        print(f"[{i}/{len(videos)}] {message} {kp_path.relative_to(ROOT)}")
+        done.setdefault(word, []).append(kp_path.relative_to(ROOT))
+
+    print("\n정답으로 등록하려면:")
+    for word, paths in done.items():
+        print(f".venv\\Scripts\\python.exe tools\\ksl\\add_reference.py {word} " + " ".join(str(p) for p in paths))
+
+
 def main():
+    if "--extract-only" in sys.argv[1:]:
+        return extract_main([arg for arg in sys.argv[1:] if arg != "--extract-only"])
+
+
     parser = argparse.ArgumentParser(description="KSL 예제 영상 일괄 평가")
+    parser.add_argument("--extract-only", action="store_true", help="평가 없이 키포인트만 추출")
     parser.add_argument("--example-root", type=Path, default=ROOT / "data" / "example")
     parser.add_argument("--word", action="append", choices=ew.SIGN_PROFILES, help="이 단어만 (여러 번 가능)")
     parser.add_argument("--dtw", action="store_true", help="DTW 손목 오차도 계산")
@@ -78,17 +142,11 @@ def main():
     if not videos:
         raise SystemExit(f"영상이 없습니다: {args.example_root}/<word>/<class>/*.mp4")
 
-    from keypoints import save_json
     references = {}
     rows = []
     for i, video in enumerate(videos, 1):
         word, cls = video.parts[-3], video.parts[-2]
-        kp_path = OUT / "keypoint" / word / cls / f"{video.stem}.json"
-        attempt = ew.read_record(kp_path) if kp_path.is_file() and not args.re_extract else None
-        if attempt is None or attempt.get("unmirrored", False) != args.unmirror:
-            kp_path.parent.mkdir(parents=True, exist_ok=True)
-            save_json(extract(video, args.unmirror), str(kp_path))
-            attempt = ew.read_record(kp_path)
+        _, attempt, _ = load_keypoints(video, args)
 
         if word not in references:
             ref_path, hand = ew.SIGN_PROFILES[word]

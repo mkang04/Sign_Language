@@ -27,7 +27,7 @@ R 표시는 <root>/bad_files.csv: video, keypoint (그 영상의 키포인트 JS
 E 표시는 <root>/range_redo.csv: video, keypoint, reference (evaluation_ranges.json에 쓰는 이름), frame (누른 영상 프레임),
 note, time.
 
---own (data/example, ksl_capture.py로 찍은 원본 영상): 그 영상의 키포인트(extract_examples.py 결과,
+--own (data/example, ksl_capture.py로 찍은 원본 영상): 그 영상의 키포인트(evaluate_examples.py --extract-only 결과,
 output/example_evaluate/keypoint/<word>/<class>/<video>.json)가 있으면 몸·손 점을 그리고 오른쪽에 왼손 /
 오른손 확대를 붙인다. 처음에는 점만 어두운 바탕에 보이고, T를 누르면 원본 영상이 점 아래에 깔린다 (파랑 = 수어자 왼손, 빨강 = 수어자 오른손, 앱과 같은 색). 키포인트가 없으면 원본만 보인다.
 여기서는 영상 프레임 = 키포인트 프레임 번호다.
