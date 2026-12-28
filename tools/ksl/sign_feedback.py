@@ -10,7 +10,7 @@ recognize_dtw와 같은 특징(sequence: 어깨 중심 / 어깨너비 단위)으
     too_high      dy <= HIGH_DY                                                             -> 낮추기
     too_small     움직임 크기 비율 log((시도 범위 + c) / (정답 범위 + c)) <= SMALL_LOG      -> 크게
     too_big       같은 값 >= BIG_LOG                                                        -> 작게
-    sweep_short   안녕하세요: 손끝이 팔 근처에 있지만 손목 쪽으로 덜 움직임 (hello_sweep.py)   -> 손목 쪽으로 더 쓸기
+    sweep_short   안녕하세요: 손끝이 팔 근처에 있지만 손목 쪽으로 덜 움직임 (sign_rules.py)   -> 손목 쪽으로 더 쓸기
     sweep_far     안녕하세요: 손과 팔은 보이는데 손끝이 팔에서 멂                             -> 팔 가까이 대고 쓸기
     hand_shape    손가락 관절 10개 중 가장 많이 다른 관절의 평균 각도 차이 >= SHAPE_DEG      -> 손 모양
                   (범위 = 경로 위 손목 위치의 가로세로 폭 대각선, c = SIZE_PAD 어깨너비)
@@ -49,7 +49,10 @@ try:
 except ImportError:
     import recognize_dtw as rd
 from face_anchors import mediapipe_anchors      # recognize_dtw puts tools/ on sys.path
-from hello_sweep import sweep_hint
+if __package__:
+    from .sign_rules import sweep_hint
+else:
+    from sign_rules import sweep_hint
 
 MISS_MAX = 0.3
 EXTRA_MAX = 0.5
