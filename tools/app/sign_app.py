@@ -510,6 +510,11 @@ class CameraView(QWidget):
         self.answer_hidden = False       # bonus dialogue: the target is the answer, so never name it
         self.ready = False               # recognisers loaded
         self.countdown = None            # whole seconds left while preparing
+        self.notice = None               # (title, text): big card over the picture until the next step
+        self.notice_size = 1.0
+        self.notice_anim = QVariantAnimation(self, startValue=0.6, endValue=1.0, duration=420,
+                                             easingCurve=QEasingCurve.OutBack)
+        self.notice_anim.valueChanged.connect(self._grow_notice)
         self.no_picture = False
         self.dots = 0
         self.timer = QTimer(self, interval=400, timeout=self._tick)
@@ -533,6 +538,35 @@ class CameraView(QWidget):
         self.dots = (self.dots + 1) % 4
         if self.mode == "searching" or self.status.get("recording") or (self.target and not self.ready):
             self.update()
+
+    def _grow_notice(self, v):
+        self.notice_size = v
+        self.update()
+
+    def show_notice(self, title, text):
+        self.notice, self.notice_size = (title, text), 1.0
+        if MOTION:
+            self.notice_anim.start()
+        self.update()
+
+    def _paint_notice(self, p, outer):
+        title, text = self.notice
+        p.save()
+        p.fillRect(outer, QColor(31, 27, 46, 120))
+        p.translate(outer.center())
+        s = self.notice_size * min(1.0, (outer.width() - 24) / 440)
+        p.scale(s, s)
+        card = QRectF(-220, -100, 440, 200)
+        p.setPen(QPen(qc("primary_deep"), 5))
+        p.setBrush(qc("primary"))
+        p.drawRoundedRect(card, 26, 26)
+        icons.paint(p, "star", C["primary_deep"], QRectF(-32, -88, 64, 64), 2, fill="#FFFFFF")
+        p.setPen(qc("on_primary"))
+        p.setFont(font(38, 800))
+        p.drawText(QRectF(-210, -22, 420, 52), Qt.AlignCenter, title)
+        p.setFont(font(21, 700))
+        p.drawText(QRectF(-210, 38, 420, 36), Qt.AlignCenter, text)
+        p.restore()
 
     def set_mode(self, mode, message=""):
         self.mode, self.message = mode, message
@@ -629,6 +663,9 @@ class CameraView(QWidget):
             p.setFont(font(22, 700))
             p.drawText(QRectF(outer.left(), c.bottom() + 14, outer.width(), 36), Qt.AlignHCenter | Qt.AlignTop,
                        "Get ready to sign in KSL")
+
+        if self.notice is not None:
+            self._paint_notice(p, outer)
 
         if self.no_picture:                                              # camera without a live picture
             p.setFont(font(16, 700))
@@ -907,19 +944,20 @@ def tip_hint(r):
 
 
 class RoundStars(QWidget):
-    """Word page progress: one star per correct KSL try, REPS in all (MAX_REPS after a tip). The newest star pops in."""
+    """Word page progress: one star per correct KSL try, REPS in all (MAX_REPS after a tip). The newest star pops in.
+    extra: how many of the last stars were added; they carry a +1 until they are earned."""
 
     def __init__(self, total=REPS):
         super().__init__()
-        self.done, self.pop = 0, 1.0
+        self.done, self.pop, self.extra = 0, 1.0, 0
         self.set_total(total)
         self.anim = QVariantAnimation(self, startValue=0.4, endValue=1.0, duration=420,
                                       easingCurve=QEasingCurve.OutBack)
         self.anim.valueChanged.connect(self._grow)
         self.set(0)
 
-    def set_total(self, total):
-        self.total = total
+    def set_total(self, total, extra=0):
+        self.total, self.extra = total, extra
         self.setFixedSize(26 + total * 38 + 70, 48)
         self.set(0) if hasattr(self, "anim") else None
 
@@ -951,6 +989,11 @@ class RoundStars(QWidget):
             r = QRectF(c.x() - size / 2, c.y() - size / 2, size, size)
             if i < self.done:
                 icons.paint(p, "star", C["primary_deep"], r, 2, fill=C["primary"])
+            elif i >= self.total - self.extra:
+                icons.paint(p, "star", C["primary_deep"], r.adjusted(-3, -3, 3, 3), 2, fill="#FFFFFF")
+                p.setPen(qc("almost"))
+                p.setFont(font(12, 800))
+                p.drawText(r.adjusted(-4, 3, 2, 3), Qt.AlignCenter, "+1")
             else:
                 icons.paint(p, "star", C["muted"], r, 2)
         p.setPen(qc("ink"))
@@ -1222,8 +1265,10 @@ class WordPage(QWidget):
 
     def set_total(self, total):
         """How many correct tries this visit needs (the stars start again from empty)."""
-        self.goal.setText(f"Sign it correctly {total} times")
-        self.stars.set_total(total)
+        extra = total - REPS
+        self.goal.setText(f"Sign it correctly {total} times" + (f" (+{extra} added)" if extra else ""))
+        self.goal.setStyleSheet(f"color: {C['almost' if extra else 'muted']}; background: transparent;")
+        self.stars.set_total(total, extra)
         self.coach.total = total
 
     def set_word(self, word, video_available):
@@ -2401,6 +2446,8 @@ class MainWindow(QWidget):
     def _set_stage(self, stage):
         self.stage = stage
         self.camera.stage = stage
+        if stage != "success":
+            self.camera.notice = None
         self.steps.set_stage(stage)
 
     def _restart(self):
@@ -3044,6 +3091,7 @@ class MainWindow(QWidget):
             if added:
                 self.need = MAX_REPS
                 self.word_page.set_total(self.need)
+                self.camera.show_notice("+1 practice added", f"Now sign it correctly {self.need} times")
             done = self.reps >= self.need
             self._count(True, word_done=done)
             self.word_page.stars.set(self.reps)
