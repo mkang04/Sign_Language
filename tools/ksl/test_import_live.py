@@ -7,7 +7,7 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import import_live as il  # noqa: E402
+import add_reference as il  # noqa: E402
 import recognize_dtw as rd  # noqa: E402
 
 
@@ -79,7 +79,7 @@ class ImportLiveTest(unittest.TestCase):
     def test_nia_signer_numbers_are_refused(self):
         self.write(("23:59:55", "no", "auto", record()))
         with self.assertRaises(SystemExit):
-            il.main([str(self.session), "--signer", "18"])
+            il.live_main([str(self.session), "--signer", "18"])
 
 
 if __name__ == "__main__":

@@ -45,8 +45,11 @@ class DTWTests(unittest.TestCase):
     def test_dtw_absorbs_local_speed_change(self):
         a = R.sequence(record(line((0, 0), (0, -1), 30)))
         b = R.sequence(record(line((0, 0), (0, -0.5), 5) + line((0, -0.5), (0, -1), 25)))
-        warped = R.dtw(R.frame_costs(a, b))
-        rigid = float(np.mean(np.diag(R.frame_costs(a, b))))
+        cost = R.frame_costs(a, b)
+        warped, path = R.dtw(cost, return_path=True)
+        self.assertEqual(warped, R.dtw(cost))
+        self.assertAlmostEqual(warped, np.mean([cost[i, j] for i, j in path]))
+        rigid = float(np.mean(np.diag(cost)))
         self.assertLess(warped, rigid)
 
     def test_resting_hand_matches_missing_hand(self):
@@ -295,7 +298,7 @@ class OwnReferenceTests(unittest.TestCase):
         self.assertEqual(A.reference_name("no", "no_normal_REAL19_20261223_142534"),                 # from ksl_capture --signer
                          "OWN_no_20261223_142534_REAL19_F")
         name = A.reference_name("no", "no_normal_REAL19_20261223_142534")
-        self.assertEqual(name.split("_")[-2], "REAL19")                     # recognize_dtw --check / evaluate_recognizer
+        self.assertEqual(name.split("_")[-2], "REAL19")                     # evaluate_recognizer
         from tools.ksl.cnn_baseline import signer
         self.assertEqual(signer(name), "REAL19")
 
