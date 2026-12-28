@@ -61,7 +61,7 @@ tools/
 │   ├── evaluate_wrist.py         🟢  KSL 키포인트 읽기, 정규화, 손목·손 모양 비교 공통 함수
 │   ├── sign_feedback.py          🟢  자세 피드백 (손이 보이는지, 높이, 동작 크기, 손 모양)
 │   ├── phrase_order.py           🟢  "이름 → 무엇" 순서 검사 (보너스 대화)
-│   ├── hello_sweep.py            🟢  "안녕하세요" 필수 동작(검지로 팔 훑기) 검사
+│   ├── hello_sweep.py            🟢  "안녕하세요" 팔 훑기 검사. DTW 인식에서는 필수, 앱에서는 안내용(sweep_hint)
 │   ├── evaluate_examples.py      🟢  촬영 예제 평가. 인식기가 키포인트 추출 함수를 여기서 가져다 씀
 │   ├── frame_review.py           🟡  확인용 영상을 브라우저에서 한 프레임씩 보고 이상한 프레임 표시 (frame_marks.csv)
 │   ├── dtw_weights.json          🟢  단어별 DTW 특징 가중치 (live_demo에서 클릭으로 수정 가능)

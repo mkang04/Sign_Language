@@ -1,30 +1,32 @@
-"""Sign Practice: friendly desktop app to practise five signs (Correct, No, You, Hello, What) with a webcam.
+"""Sign Practice: friendly desktop app to practise four signs (Correct, No, Hello, What) with a webcam.
 
 Run (or press the VS Code run button on this file):
     .venv\\Scripts\\python.exe tools\\app\\sign_app.py
 
 Two screens, one round per word, run by tools/pipeline (SignPipeline):
-    Home  "Choose one of the words below and sign it": five word cards, the camera and a coaching panel.
-          1 ASL    pick a word (click or 1-5) and sign it in ASL; it must be recognised as the word you picked
-          (이름, key 6, appears after the bonus stage: no ASL model, so it starts at the answer video)
+    Home  "Choose one of the words below and sign it": four word cards, the camera and a coaching panel.
+          1 ASL    pick a word (click or 1-4) and sign it in ASL; it must be recognised as the word you picked
+          (이름, key 5, appears after the bonus stage: no ASL model, so it starts at the answer video)
                    Or sign without picking: confirm "Did you sign ...?" to open that word's KSL page.
     Word  one page per word (filled from word_info.json + sign_guides.json):
           camera (top left), feedback on your KSL sign (bottom left), about the word (top right),
           answer video (bottom right; the Korean Sign Language Dictionary video once it is added)
           2 Watch  the answer video plays (no video yet: "Skip video" developer button)
           3 KSL    short countdown, then copy it in KSL. It counts when it is recognised as the same word (by the
-                   trained model engine.KSL_MODEL; You and the bonus phrase by DTW) AND
+                   trained model engine.KSL_MODEL; the bonus phrase by DTW) AND
                    the form check passes (hands in view, height, movement size; tools/ksl/sign_feedback.py).
                    Wrong: the feedback says what to fix; sign again, or "Watch again" (P) first.
           Do it 3 times (one star each): after each correct try the video plays again, then the next try.
+          Some correct tries also show a tip (안녕하세요 without the sweep along the arm, 아니 / 무엇 too high,
+          무엇 too big): it still counts, but adds one practice, once per visit (4 at most).
           "Skip practice" (Esc) asks "Are you sure?" and goes back to Home without finishing.
-          After 3 correct tries: confetti and "Congratulations!", then (4 s) back to Home. Finished words are
+          After the last correct try: confetti and "Congratulations!", then (4 s) back to Home. Finished words are
           saved in data/app_progress.json ("Reset finished words" in the camera settings).
-    Bonus once all five words are finished (Bonus button in the header, Home only): type your name, then a short dialogue
+    Bonus once all four words are finished (Bonus button in the header, Home only): type your name, then a short dialogue
           (tools/app/bonus_dialogue.json): the partner's line is text, you answer each line in KSL. A wrong
           answer repeats the line (a hint after two misses); "Skip this line" goes on.
 Raise your hands above the yellow line, sign, then pause for a moment: that ends a sign.
-Keys: Home 1-5 (6 = 이름 after the bonus) pick a word, R start over, N next word; Word P watch the video again, Esc skip practice;
+Keys: Home 1-4 (5 = 이름 after the bonus) pick a word, R start over, N next word; Word P watch the video again, Esc skip practice;
 Bonus Esc back to main; S camera settings everywhere; M sound on/off.
 Admin mode (Settings, PIN): the bonus stage opens early, and "Skip recognition" (K) in the header counts the current
 step as recognised (picked card -> word page, a KSL try -> correct, a bonus part -> done) for live demos.
@@ -64,7 +66,9 @@ GUIDES = os.path.join(ROOT, "tools", "pipeline", "sign_guides.json")
 WORD_INFO = os.path.join(HERE, "word_info.json")
 STAGE_LANG = {"asl": "ASL", "ksl": "KSL"}
 REPS = 3                 # correct KSL tries needed per word on the word page
+MAX_REPS = REPS + 1      # with the one extra practice a tip on a correct try adds (see tip_hint)
 NEXT_ROUND_MS = 2200     # after a correct try: time to read "Correct!" before the video plays again
+TIP_MS = 5000            # the same when the correct try also shows a tip
 VIDEO_SOURCE = ("Video source: 국립국어원 한국수어사전 "          # answer videos (word_info.json _video_source wins)
                 "(National Institute of Korean Language, Korean Sign Language Dictionary)")
 
@@ -118,7 +122,7 @@ def load_progress(path=None):
     try:
         with open(path or PROGRESS, encoding="utf-8-sig") as f:
             data = json.load(f)
-        done = [w for w in data.get("done", []) if w in WORD_BY_KEY]
+        done = [w for w in data.get("done", []) if w in {x["word"] for x in WORDS + EXTRA_WORDS}]
         return {"done": done, "name": str(data.get("name", ""))[:BONUS_NAME_MAX],
                 "bonus_done": data.get("bonus_done") is True}
     except (OSError, ValueError, AttributeError):
@@ -156,7 +160,7 @@ def with_iya(name):
 def load_bonus_script(name, path=None):
     """bonus_dialogue.json with the names filled in (see its _note):
     {"partner", "lines": [{"who": partner|system|user, "ko", "en", "parts": [{"ko", "sign"}] (user only)}],
-     "end": {"ko", "en"}}. A user line whose sign is not one of the five words or BONUS_SIGNS is an error."""
+     "end": {"ko", "en"}}. A user line whose sign is not a word of the app or BONUS_SIGNS is an error."""
     with open(path or BONUS_SCRIPT, encoding="utf-8-sig") as f:
         data = json.load(f)
     partner = data.get("partner") or "Sora"
@@ -862,14 +866,20 @@ FIX = {   # code -> (title, sentence); {who} = "Your right hand" / "Both hands",
     "too_high": ("A little lower", "{who} {was} higher than in the video. Lower {it} a little."),
     "too_small": ("Bigger movement", "Your movement was smaller than in the video. Make it bigger."),
     "too_big": ("Smaller movement", "Your movement was bigger than in the video. Make it smaller."),
+    "sweep_short": ("Sweep further", "Sweep your {hand} further along your other arm, toward the wrist."),
+    "sweep_far": ("Sweep along your arm", "Bring your {hand} close to your other arm and sweep toward the wrist."),
     "hand_shape": ("Check your hand shape", "{whose} shape looked different. Copy the fingers in the video."),
 }
 
 
-def fix_hints(feedback):
-    """The pipeline's form check -> [(title, sentence)], most important first (the same fix on both hands once)."""
+def fix_hints(feedback, tips=False):
+    """The pipeline's form check -> [(title, sentence)], most important first (the same fix on both hands once).
+    tips: only the advice that never fails a try (blocking False; it is shown with a correct try) instead of the rest.
+    The hand shape is neither: it goes with a failed try."""
     merged = {}
     for issue in (feedback or {}).get("issues") or []:
+        if (issue.get("blocking") is False and issue["code"] != "hand_shape") != tips:
+            continue
         merged.setdefault(issue["code"], []).append(issue["hand"])
     hints = []
     for code, hands in sorted(merged.items(), key=lambda kv: list(FIX).index(kv[0])):
@@ -890,8 +900,14 @@ def both_hands_hint(r):
     return fix_hints({"issues": issues})[0] if issues else None
 
 
+def tip_hint(r):
+    """(title, sentence) when a correct try could be better (안녕하세요: no sweep along the arm; 아니, 무엇: too high;
+    무엇: too big), else None."""
+    return next(iter(fix_hints(r.get("feedback"), tips=True)), None)
+
+
 class RoundStars(QWidget):
-    """Word page progress: one star per correct KSL try, REPS in all. The newest star pops in."""
+    """Word page progress: one star per correct KSL try, REPS in all (MAX_REPS after a tip). The newest star pops in."""
 
     def __init__(self, total=REPS):
         super().__init__()
@@ -949,7 +965,7 @@ class CoachBar(Card):
 
     def __init__(self, on_skip, on_again):
         super().__init__(pad=18)
-        self.round = 1                   # which of the REPS correct tries we are working on
+        self.round, self.total = 1, REPS   # which of the correct tries we are working on, of how many
         self.setFixedHeight(2 * SHADOW + 2 * 18 + 4 + 128)
         row = QHBoxLayout()
         row.setSpacing(18)
@@ -989,7 +1005,7 @@ class CoachBar(Card):
             row.addWidget(b, 0, Qt.AlignVCenter)
 
     def _kicker(self, step):
-        return f"ROUND {min(self.round, REPS)} OF {REPS} · {step}"
+        return f"ROUND {min(self.round, self.total)} OF {self.total} · {step}"
 
     def _set(self, kicker, title, text, detail="", badge=None, count=None, meter=False, buttons=()):
         self.kicker.setText(kicker)
@@ -1178,7 +1194,8 @@ class WordPage(QWidget):
         self.title = label("", 28, 800)
         top.addWidget(self.title)
         top.addStretch(1)
-        top.addWidget(label(f"Sign it correctly {REPS} times", 16, 700, "muted"))
+        self.goal = label("", 16, 700, "muted")
+        top.addWidget(self.goal)
         self.stars = RoundStars()
         top.addWidget(self.stars)
         skip = button("Skip practice", "secondary", "skip-forward", "Stop practising this word (Esc)")
@@ -1201,6 +1218,13 @@ class WordPage(QWidget):
         self.answer = AnswerCard(on_replay)
         content.addWidget(self.answer)
         lay.addLayout(content, 1)
+        self.set_total(REPS)
+
+    def set_total(self, total):
+        """How many correct tries this visit needs (the stars start again from empty)."""
+        self.goal.setText(f"Sign it correctly {total} times")
+        self.stars.set_total(total)
+        self.coach.total = total
 
     def set_word(self, word, video_available):
         info = WORD_BY_KEY[word]
@@ -1231,7 +1255,7 @@ class Popup(QDialog):
 class ConfirmSkip(Popup):
     """'Skip practice': are you sure? Accepted = skip (back to the main screen)."""
 
-    def __init__(self, win, word, reps):
+    def __init__(self, win, word, reps, total=REPS):
         super().__init__(win, 580)
         self.setWindowTitle("Skip practice?")
         head = QHBoxLayout()
@@ -1242,7 +1266,7 @@ class ConfirmSkip(Popup):
         head.addWidget(label("Are you sure?", 30, 800), 1)
         self.body.addLayout(head)
         ko = WORD_BY_KEY[word]["ko"]
-        self.body.addWidget(label(f"You have signed “{ko}” correctly {reps} of {REPS} times. "
+        self.body.addWidget(label(f"You have signed “{ko}” correctly {reps} of {total} times. "
                                   "If you skip now, you'll go back to the main screen.", 17, 500, "ink", True))
         self.body.addSpacing(8)
         row = QHBoxLayout()
@@ -1380,7 +1404,7 @@ class Celebration(Popup):
 
 
 class BonusUnlocked(Popup):
-    """All five words done: offer the bonus stage now. Accepted = start it."""
+    """All words done: offer the bonus stage now. Accepted = start it."""
 
     def __init__(self, win):
         super().__init__(win, 600)
@@ -1522,7 +1546,7 @@ class AdminPinDialog(QDialog):
 
 # ---------------------------------------------------------------- bonus stage
 class BonusButton(QPushButton):
-    """Header, on the home screen: the bonus stage. Locked (lock, "Bonus 3/5") until every word is practised REPS
+    """Header, on the home screen: the bonus stage. Locked (lock, "Bonus 3/4") until every word is practised REPS
     times; a click then only says how to unlock it. Unlocked: the yellow "Bonus stage" button."""
 
     def __init__(self, on_click):
@@ -2138,7 +2162,7 @@ class MainWindow(QWidget):
     The round for the picked word follows SignPipeline: asl -> guide -> preparing -> ksl -> success;
     on the word page replay_guide goes back to guide for the next of the REPS correct tries."""
 
-    FOOT = {"home": "Keys:  1–5 choose a word   ·   R start over   ·   N next word   ·   S camera settings",
+    FOOT = {"home": "Keys:  1–4 choose a word   ·   R start over   ·   N next word   ·   S camera settings",
             "word": "Keys:  Esc skip practice   ·   P watch the video again   ·   S camera settings",
             "bonus": "Keys:  Esc back to main   ·   S camera settings"}
 
@@ -2156,7 +2180,8 @@ class MainWindow(QWidget):
         self.gen = 0                   # bumped on every reset; results of older rounds are dropped
         self.guide_gen = None          # round whose answer video is playing as the guide step
         self.guide_info = None         # {"path", "available"} of the current word's video
-        self.reps = 0                  # correct KSL tries on the word page (REPS needed)
+        self.reps = 0                  # correct KSL tries on the word page
+        self.need = REPS               # how many are needed; a tip on a correct try makes it MAX_REPS, once
         self.pipe_ready, self.pipe_error = False, None
         self.cams, self.cam_src, self.unmirror_on = [], None, False
         self.stats = {"tries": 0, "correct": 0}
@@ -2205,7 +2230,7 @@ class MainWindow(QWidget):
         self.pages.addWidget(self.bonus_page)
         root.addWidget(self.pages, 1)
         self._update_bonus_button()
-        self.foot = label(self.FOOT["home"].replace("1–5", f"1–{len(self.word_order())}"), 14, 500, "muted")
+        self.foot = label(self.FOOT["home"].replace("1–4", f"1–{len(self.word_order())}"), 14, 500, "muted")
         root.addWidget(self.foot, 0, Qt.AlignHCenter)
 
         for n, info in enumerate(WORDS + EXTRA_WORDS, 1):
@@ -2347,7 +2372,7 @@ class MainWindow(QWidget):
         if self.pages.currentWidget() is not page:
             self.pages.setCurrentWidget(page)
             self.setFocus()            # don't hand focus (and its ring) to whatever control comes first on the page
-        self.foot.setText(self.FOOT[name].replace("1–5", f"1–{len(self.word_order())}"))
+        self.foot.setText(self.FOOT[name].replace("1–4", f"1–{len(self.word_order())}"))
 
     def on_word_page(self):
         return self.pages.currentWidget() is self.word_page
@@ -2356,7 +2381,7 @@ class MainWindow(QWidget):
         return self.pages.currentWidget() is self.bonus_page
 
     def _home_key(self, fn, *args):
-        """1-5, R and N belong to the home screen; on the word page only Skip practice leaves it."""
+        """1-4, R and N belong to the home screen; on the word page only Skip practice leaves it."""
         if self.pages.currentWidget() is self.home:
             fn(*args)
 
@@ -2389,17 +2414,17 @@ class MainWindow(QWidget):
         self._show_page("home")
 
     def word_order(self):
-        """The cards on the home screen, in order: the five words, then 이름 once the bonus stage is finished."""
+        """The cards on the home screen, in order: WORDS, then 이름 once the bonus stage is finished."""
         return [w["word"] for w in WORDS] + ([w["word"] for w in EXTRA_WORDS] if self.progress["bonus_done"] else [])
 
     def _show_extra_words(self):
         for w in EXTRA_WORDS:
             self.cards[w["word"]].setVisible(self.progress["bonus_done"])
         if hasattr(self, "foot") and self.pages.currentWidget() is self.home:
-            self._show_page("home")                    # the key hint: 1–5 or 1–6
+            self._show_page("home")                    # the key hint: 1–4 or 1–5
 
     def pick_key(self, word):
-        if word in self.word_order():                  # key 6 does nothing until 이름 is on the screen
+        if word in self.word_order():                  # key 5 does nothing until 이름 is on the screen
             self.select_word(word)
 
     def select_word(self, word):
@@ -2452,8 +2477,8 @@ class MainWindow(QWidget):
     def _open_word_page(self, guide):
         """ASL matched the picked card: the word page, starting at round 1 of REPS."""
         self.guide_info = guide or {}
-        self.reps = 0
-        self.word_page.stars.set(0)
+        self.reps, self.need = 0, REPS
+        self.word_page.set_total(REPS)
         self.word_page.set_word(self.target, bool(self.guide_info.get("available")))
         self._show_page("word")
         self._start_watch()
@@ -2463,7 +2488,12 @@ class MainWindow(QWidget):
         if self.popup is not None or self.settings_dialog is not None:
             return
         word = (result.get("target") or {}).get("label")
-        if word not in WORD_BY_KEY:
+        if word not in self.cards:              # 당신: the ASL model knows it, the app does not practise it
+            self._restart()                     # the pipeline waits in guide: listen again
+            name = WORD_BY_KEY.get(word, {}).get("label", "another word")
+            self.panel.show_result("unknown", f"That looked like “{name}”",
+                                   "That word isn't practised here. Choose one of the words above and sign it.",
+                                   buttons=False)
             return
         gen = self.gen
         self.engine.active = False
@@ -2501,7 +2531,7 @@ class MainWindow(QWidget):
 
     def _next_round(self, gen):
         """A while after a correct try: watch the video again for the next one (unless the user moved on)."""
-        if gen == self.gen and self.stage == "success" and self.reps < REPS and self.on_word_page():
+        if gen == self.gen and self.stage == "success" and self.reps < self.need and self.on_word_page():
             if self.popup is not None:
                 self.round_due = True             # after the popup closes
             else:
@@ -2512,13 +2542,13 @@ class MainWindow(QWidget):
 
     def ask_skip(self):
         """'Skip practice' (Esc): are you sure? Yes -> the main screen. Nothing counts while it is open."""
-        if not self.on_word_page() or self.popup is not None or self.reps >= REPS:
+        if not self.on_word_page() or self.popup is not None or self.reps >= self.need:
             return
         active, playing = self.engine.active, self.player.playbackState() == self._Playing
         self.engine.active = False
         if playing:
             self.player.pause()
-        self.popup = ConfirmSkip(self, self.target, self.reps)
+        self.popup = ConfirmSkip(self, self.target, self.reps, self.need)
         skip = self.popup.exec() == QDialog.Accepted
         self.popup = None
         if skip:
@@ -2533,13 +2563,13 @@ class MainWindow(QWidget):
             self._next_round(self.gen)
 
     def _celebrate(self, gen):
-        """All REPS correct: confetti and congratulations, then (by itself after 4 s) back to the main screen.
-        If that was the last of the five words, the bonus stage is offered there."""
+        """All tries correct: confetti and congratulations, then (by itself after 4 s) back to the main screen.
+        If that was the last of WORDS, the bonus stage is offered there."""
         if gen != self.gen or not self.on_word_page() or self.popup is not None:
             return
         self.engine.active = False
         ko = WORD_BY_KEY[self.target]["ko"]
-        self.popup = Celebration(self, f"You finished all {REPS} practices of “{ko}”.")
+        self.popup = Celebration(self, f"You finished all {self.need} practices of “{ko}”.")
         self.popup.exec()
         self.popup = None
         if gen != self.gen:
@@ -2578,7 +2608,7 @@ class MainWindow(QWidget):
                 self._bonus_step({"gen": self.gen, "event": "matched", "state": "success",
                                   "prediction": {"label": sign, "recognized": True}})
         elif self.on_word_page():
-            if self.stage in ("preparing", "ksl") and self.reps < REPS:
+            if self.stage in ("preparing", "ksl") and self.reps < self.need:
                 self.engine.active = False             # a real result arriving now must not count again
                 self.on_step({"gen": self.gen, "event": "matched", "state": "success",
                               "target": {"label": self.target}, "prediction": {}})
@@ -2848,7 +2878,7 @@ class MainWindow(QWidget):
         if self.stage == "guide":
             self.guide_gen = self.gen
             self.coach.show_guide(self.target, "playing")
-        elif self.stage != "success" or self.reps < REPS:
+        elif self.stage != "success" or self.reps < self.need:
             return
         self._play_video()
 
@@ -3009,17 +3039,26 @@ class MainWindow(QWidget):
             self._show_fix(r)
         elif ev == "matched":
             self.reps += 1
-            done = self.reps >= REPS
+            tip = tip_hint(r)                            # still correct, but one practice more (only once)
+            added = tip is not None and self.need < MAX_REPS
+            if added:
+                self.need = MAX_REPS
+                self.word_page.set_total(self.need)
+            done = self.reps >= self.need
             self._count(True, word_done=done)
             self.word_page.stars.set(self.reps)
+            detail = "   ·   ".join(t for t in ("1 more practice added" if added else "", self._detail(r)) if t)
             if done:
-                self.coach.show_result("ok", f"All {REPS} done. Great job!",
-                                       f"You signed “{info['ko']}” correctly {REPS} times.", self._detail(r))
-                QTimer.singleShot(500 if MOTION else 0, lambda gen=self.gen: self._celebrate(gen))   # star pops first
+                self.coach.show_result("ok", f"All {self.need} done. Great job!",
+                                       f"Tip: {tip[1]}" if tip else
+                                       f"You signed “{info['ko']}” correctly {self.need} times.", detail)
+                QTimer.singleShot(TIP_MS if tip else 500 if MOTION else 0,                  # star pops first
+                                  lambda gen=self.gen: self._celebrate(gen))
             else:
-                self.coach.show_result("ok", f"Correct! {self.reps} of {REPS}",
-                                       "Watch the video once more, then sign it again.", self._detail(r))
-                QTimer.singleShot(NEXT_ROUND_MS, lambda gen=self.gen: self._next_round(gen))
+                self.coach.show_result("ok", f"Correct! {self.reps} of {self.need}",
+                                       f"Tip: {tip[1]}" if tip else "Watch the video once more, then sign it again.",
+                                       detail)
+                QTimer.singleShot(TIP_MS if tip else NEXT_ROUND_MS, lambda gen=self.gen: self._next_round(gen))
         if state == "preparing":
             secs = max(1, math.ceil(r["remaining_seconds"]))
             self._countdown_sound(secs)

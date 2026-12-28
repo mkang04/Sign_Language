@@ -104,12 +104,27 @@ class HomeRecognitionTests(unittest.TestCase):
         self.assertFalse(any(card.isChecked() for card in self.win.cards.values()))
 
     def test_stale_unknown_and_non_asl_results_do_not_open_confirmation(self):
+        self.assertNotIn('you', self.win.cards)
         with patch.object(ui, 'ConfirmRecognized') as dialog:
             self.win.on_step(self.result(gen=-1))
             self.win.on_step(self.result(event='unrecognized', state='asl'))
             self.win.on_step(self.result(prediction={'recognized': False, 'language': 'asl'}))
             self.win.on_step(self.result(prediction={'recognized': True, 'language': 'ksl'}))
             dialog.assert_not_called()
+
+    def test_you_is_not_practised_but_its_asl_sign_is_named_and_listening_goes_on(self):
+        gen = self.win.gen
+        with patch.object(ui, 'ConfirmRecognized') as dialog, patch.object(self.win.panel, 'show_result') as show:
+            self.win.on_step(self.result(target={'label': 'you'}))
+            dialog.assert_not_called()
+        self.assertIn('You', show.call_args.args[1])
+        self.assertTrue(self.win.engine.active)
+        self.assertEqual(self.win.camera.stage, 'asl')
+        self.win.engine.request.assert_called_once_with('reset', gen + 1)            # not left waiting in guide
+        self.win.select_word('what')                                                 # a picked card, signed as YOU
+        with patch.object(self.win.panel, 'show_result') as show:
+            self.win.on_step(self.result(target={'label': 'you'}))
+        self.assertIn('“You” in ASL', show.call_args.args[2])
 
     def test_selected_word_still_uses_original_flow_without_confirmation(self):
         self.win.select_word('hello')
@@ -152,6 +167,82 @@ class HomeRecognitionTests(unittest.TestCase):
                                                         'reason': reason, 'label': label}))
                 self.assertEqual(show.call_args.args[1], 'Use both hands')
                 self.assertIn('Raise your left hand too', show.call_args.args[2])
+
+    def hello_try(self, code=None, event='matched'):
+        """One KSL try of 안녕하세요; code = the sweep tip that comes with it. Returns coach.show_result's arguments."""
+        issues = [{'code': code, 'hand': 'right', 'value': 0., 'blocking': False}] if code else []
+        if event == 'form_mismatch':
+            issues.insert(0, {'code': 'too_low', 'hand': 'right', 'value': .4, 'blocking': True})
+        with patch.object(self.win.coach, 'show_result') as show, patch.object(ui.QTimer, 'singleShot'):
+            self.win.on_step(self.result(event=event, state='success' if event == 'matched' else 'ksl',
+                                        feedback={'passed': event == 'matched', 'issues': issues},
+                                        prediction={'language': 'ksl', 'recognized': True, 'label': 'hello'}))
+        return show.call_args.args
+
+    def open_hello(self):
+        self.win.select_word('hello')
+        self.win.on_step(self.result())
+
+    def test_missing_sweep_counts_but_adds_one_practice_only_once(self):
+        self.open_hello()
+        shown = self.hello_try('sweep_short')
+        self.assertEqual((shown[0], shown[1]), ('ok', 'Correct! 1 of 4'))
+        self.assertIn('Sweep your right hand further', shown[2])
+        self.assertIn('1 more practice added', shown[3])
+        self.assertEqual((self.win.reps, self.win.need, self.win.word_page.stars.total), (1, 4, 4))
+        self.assertIn('4 times', self.win.word_page.goal.text())
+        for i in (2, 3):
+            shown = self.hello_try('sweep_far')                        # the tip again: still 4
+            self.assertEqual(shown[1], f'Correct! {i} of 4')
+            self.assertNotIn('added', shown[3])
+        self.assertNotIn('hello', self.win.progress['done'])
+        shown = self.hello_try('sweep_far')
+        self.assertEqual(shown[1], 'All 4 done. Great job!')
+        self.assertIn('close to your other arm', shown[2])
+        self.assertIn('hello', self.win.progress['done'])
+        self.open_hello()                                              # a new visit starts from 3 again
+        self.assertEqual((self.win.reps, self.win.need, self.win.word_page.stars.total), (0, 3, 3))
+
+    def test_sweep_tip_on_the_last_try_still_adds_one(self):
+        self.open_hello()
+        self.hello_try(), self.hello_try()
+        self.assertEqual(self.hello_try('sweep_short')[1], 'Correct! 3 of 4')
+        self.assertNotIn('hello', self.win.progress['done'])
+        self.assertEqual(self.hello_try()[1], 'All 4 done. Great job!')
+
+    def test_too_high_or_too_big_adds_one_practice_and_a_failed_try_shows_neither(self):
+        tip = lambda code, *hands: [{'code': code, 'hand': h, 'value': 0., 'blocking': False} for h in hands]
+        def attempt(word, issues, event='matched'):
+            with patch.object(self.win.coach, 'show_result') as show, patch.object(ui.QTimer, 'singleShot'):
+                self.win.on_step(self.result(event=event, state='success' if event == 'matched' else 'ksl',
+                                            target={'label': word}, feedback={'passed': event == 'matched', 'issues': issues},
+                                            prediction={'language': 'ksl', 'recognized': True, 'label': word}))
+            return show.call_args.args
+        self.win.select_word('no')
+        self.win.on_step(self.result(target={'label': 'no'}))
+        shown = attempt('no', tip('too_high', 'left', 'right'))
+        self.assertEqual(shown[1], 'Correct! 1 of 4')
+        self.assertIn('Both hands were higher', shown[2])
+        self.win.select_word('what')
+        self.win.on_step(self.result(target={'label': 'what'}))
+        self.assertEqual(self.win.need, 3)
+        small = {'code': 'too_small', 'hand': 'right', 'value': -.4, 'blocking': True}
+        shown = attempt('what', tip('too_high', 'right') + [small], 'form_mismatch')
+        self.assertEqual((shown[1], self.win.need), ('Bigger movement', 3))
+        self.assertNotIn('lower', ' '.join(shown[1:]).lower())
+        self.assertIn('Make it smaller', attempt('what', tip('too_big', 'right'))[2])
+        self.assertEqual(attempt('what', tip('too_high', 'right'))[1], 'Correct! 2 of 4')       # another tip: still 4
+        shape = [{'code': 'hand_shape', 'hand': 'right', 'value': 70., 'blocking': False}]
+        self.assertNotIn('Tip', attempt('what', shape)[2])
+
+    def test_three_tries_without_a_tip_and_no_tip_on_a_failed_try(self):
+        self.open_hello()
+        shown = self.hello_try('sweep_short', event='form_mismatch')
+        self.assertEqual(shown[1], 'A little higher')
+        self.assertNotIn('weep', ' '.join(shown[1:]))
+        self.assertEqual((self.win.reps, self.win.need), (0, 3))
+        self.hello_try(), self.hello_try()
+        self.assertEqual(self.hello_try()[1], 'All 3 done. Great job!')
 
     def test_settings_pause_home_recognition_and_discard_inflight_results(self):
         observed = []
@@ -203,14 +294,14 @@ class BonusStageTests(unittest.TestCase):
         return [c.args for c in win.engine.request.call_args_list if c.args[0] == 'start_ksl']
 
     def test_locked_until_every_word_is_done(self):
-        win = self.make_window(['hello', 'no', 'what', 'yes'])
+        win = self.make_window(['hello', 'no', 'yes', 'you'])         # you: saved before it was taken out
         self.assertFalse(win.bonus_unlocked())
         self.assertFalse(win.bonus_btn.unlocked)
-        self.assertEqual(win.bonus_btn.text(), 'Bonus 4/5')
+        self.assertEqual(win.bonus_btn.text(), 'Bonus 3/4')
         with patch.object(ui, 'NameDialog') as dialog:
             win.start_bonus()
             dialog.assert_not_called()
-        self.assertTrue(win.cards['hello'].done and not win.cards['you'].done)
+        self.assertTrue(win.cards['hello'].done and not win.cards['what'].done)
 
     def test_bonus_does_not_start_without_its_recogniser(self):
         win = self.make_window([w['word'] for w in ui.WORDS])
@@ -278,15 +369,15 @@ class BonusStageTests(unittest.TestCase):
         self.assertFalse(win.admin_skip_btn.isVisibleTo(win))
 
     def test_finishing_the_last_word_unlocks_and_saves(self):
-        win = self.make_window(['hello', 'no', 'what', 'yes'])
-        win.select_word('you')
+        win = self.make_window(['hello', 'no', 'yes'])
+        win.select_word('what')
         win._count(True, word_done=True)
         self.assertTrue(win.bonus_new and win.bonus_unlocked())
         self.assertTrue(win.bonus_btn.unlocked)
         with open(self.path, encoding='utf-8') as f:
             self.assertEqual(sorted(json.load(f)['done']), sorted(w['word'] for w in ui.WORDS))
         win.reset_progress()
-        self.assertFalse(win.bonus_unlocked() or win.cards['you'].done)
+        self.assertFalse(win.bonus_unlocked() or win.cards['what'].done)
 
     def test_dialogue_wrong_answer_repeats_the_line_then_goes_on(self):
         win = self.make_window([w['word'] for w in ui.WORDS])
@@ -306,34 +397,30 @@ class BonusStageTests(unittest.TestCase):
         self.assertEqual(b['bubble'].part_texts(), [('안녕하세요', True)])             # black
         self.assertFalse(win.engine.active)                                            # nothing counts in between
         win._bonus_next(win.gen)
-        # Two recognised parts: you, then the continuous SEN0337 name+what phrase.
+        # One part: the continuous SEN0337 name+what phrase.
         bubble = b['bubble']
-        self.assertEqual([t for t, _ in bubble.part_texts()], ['당신의', '이름은 무엇?'])
-        self.assertEqual(self.requested(win)[-1], ('start_ksl', (win.gen, 'you')))
-        win.on_step(ksl(win, 'matched', 'you', state='success'))
-        self.assertEqual([d for _, d in bubble.part_texts()], [True, False])
-        win._bonus_next_part(win.gen)
+        self.assertEqual([t for t, _ in bubble.part_texts()], ['이름은 무엇?'])
         self.assertEqual(self.requested(win)[-1], ('start_ksl', (win.gen, 'what_name')))
         wrong_order=ksl(win,'unrecognized','what_name')
         wrong_order['prediction'] |= {'recognized':False,'reason':'phrase_order_reverse'}
         win.on_step(wrong_order)
-        self.assertEqual([d for _,d in bubble.part_texts()],[True,False])
+        self.assertEqual([d for _,d in bubble.part_texts()],[False])
         failed = ksl(win, 'form_mismatch', 'what_name')
         failed['feedback'] = {'passed': False, 'issues': [
             {'code': 'out_of_chest', 'hand': 'right', 'value': 0, 'blocking': True}]}
         win.on_step(failed)
-        self.assertEqual([d for _, d in bubble.part_texts()], [True, False])
-        self.assertEqual(win.bonus['part'], 1)
+        self.assertEqual([d for _, d in bubble.part_texts()], [False])
+        self.assertEqual(win.bonus['part'], 0)
         bg = ksl(win, 'unrecognized', 'what_name')
         bg['prediction'] |= {'recognized': False, 'reason': 'background_closer'}
         win.on_step(bg)
-        self.assertEqual([d for _, d in bubble.part_texts()], [True, False])
+        self.assertEqual([d for _, d in bubble.part_texts()], [False])
         win.on_step(ksl(win, 'unrecognized', 'yes'))  # arbitrary movement no longer counts
-        self.assertEqual([d for _, d in bubble.part_texts()], [True, False])
+        self.assertEqual([d for _, d in bubble.part_texts()], [False])
         win.on_step(ksl(win, 'mismatched', 'what'))    # only the last word is not the full phrase
-        self.assertEqual([d for _, d in bubble.part_texts()], [True, False])
+        self.assertEqual([d for _, d in bubble.part_texts()], [False])
         win.on_step(ksl(win, 'matched', 'what_name', state='success'))
-        self.assertEqual([d for _, d in bubble.part_texts()], [True, True])
+        self.assertEqual([d for _, d in bubble.part_texts()], [True])
         self.assertEqual(b['answered'], 2)
         win._bonus_next(win.gen)
         self.assertEqual(self.requested(win)[-1], ('start_ksl', (win.gen, 'no')))
@@ -344,6 +431,22 @@ class BonusStageTests(unittest.TestCase):
         win.on_step(ksl(win, 'ksl_started', 'x'))
         win.skip_line()
         self.assertEqual(self.requested(win)[-1][1][1], 'yes')
+
+    def test_a_line_of_two_signs_goes_part_by_part(self):
+        win = self.make_window([w['word'] for w in ui.WORDS])
+        path = os.path.join(os.path.dirname(self.path), 'script.json')
+        with open(path, 'w', encoding='utf-8') as f:
+            json.dump({'lines': [{'who': 'user', 'parts': [{'ko': '아니', 'sign': 'no'}, {'ko': '무엇', 'sign': 'what'}]}]}, f)
+        with patch.object(ui, 'BONUS_SCRIPT', path):
+            self.start(win)
+        bubble = win.bonus['bubble']
+        win.on_step(ksl(win, 'matched', 'no', state='success'))
+        self.assertEqual([d for _, d in bubble.part_texts()], [True, False])
+        win._bonus_next_part(win.gen)
+        self.assertEqual(self.requested(win)[-1], ('start_ksl', (win.gen, 'what')))
+        win.on_step(ksl(win, 'matched', 'what', state='success'))
+        self.assertEqual([d for _, d in bubble.part_texts()], [True, True])
+        self.assertEqual(win.bonus['answered'], 1)
 
     def test_last_answer_celebrates_then_goes_home(self):
         win = self.make_window([w['word'] for w in ui.WORDS])
@@ -369,7 +472,7 @@ class BonusStageTests(unittest.TestCase):
         win = self.make_window([w['word'] for w in ui.WORDS])
         self.assertFalse(win.cards['name'].isVisibleTo(win))
         self.assertNotIn('name', win.word_order())
-        win.pick_key('name')                                                           # key 6: nothing yet
+        win.pick_key('name')                                                           # key 5: nothing yet
         self.assertIsNone(win.target)
         self.assertTrue(win.bonus_unlocked())                                          # 이름 not needed for it
         win.progress['bonus_done'] = True

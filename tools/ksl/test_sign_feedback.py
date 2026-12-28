@@ -70,6 +70,39 @@ class FeedbackTests(unittest.TestCase):
             self.assertNotIn("too_small", [i["code"] for i in fb.check(rec, {"frames": []}, "no")["issues"]])
             self.assertIn("too_small", [i["code"] for i in fb.check(rec, {"frames": []}, "you")["issues"]])
 
+    def test_missing_sweep_is_a_tip_for_hello_only(self):
+        both = {"left": hand(), "right": hand()}
+        rec = SimpleNamespace(templates=[{"word": w, "name": w, "seq": both} for w in ("hello", "no")],
+                              weights={w: dict(rd.DEFAULT_WEIGHTS) for w in rd.WORDS})
+        with patch.object(rd, "sequence", return_value=both), patch.object(fb, "chest_band", return_value=None), \
+                patch.object(fb, "sweep_hint", return_value=("sweep_short", "right", 0.1)):
+            hello, no = [fb.check(rec, {"frames": []}, w) for w in ("hello", "no")]
+        self.assertTrue(hello["passed"])
+        self.assertEqual([(i["code"], i["blocking"]) for i in hello["issues"]], [("sweep_short", False)])
+        self.assertEqual(fb.message_ko(hello["issues"][0]), "오른손으로 왼팔을 손목 쪽으로 더 쓸어 주세요.")
+        self.assertEqual(no["issues"], [])
+
+    def test_too_high_and_too_big_are_tips_for_the_chest_words(self):
+        def check(word, left, right, ref):
+            rec = SimpleNamespace(templates=[{"word": word, "name": word, "seq": ref}],
+                                  weights={w: dict(rd.DEFAULT_WEIGHTS) for w in rd.WORDS})
+            with patch.object(rd, "sequence", return_value={"left": left, "right": right}), \
+                    patch.object(rd, "left_only", return_value=False), \
+                    patch.object(fb, "chest_band", return_value=(0, 1)), patch.object(fb, "frames_in_box", return_value=9):
+                result = fb.check(rec, {"frames": []}, word)
+            self.assertTrue(all(not i["blocking"] for i in result["issues"]) and result["passed"])
+            return [(i["code"], i["hand"]) for i in result["issues"]]
+        one, two = {"left": NONE, "right": hand()}, {"left": hand(), "right": hand()}
+        self.assertEqual(check("what", NONE, hand(), one), [])
+        self.assertEqual(check("what", NONE, hand(y=-0.1), one), [("too_high", "right")])
+        self.assertEqual(check("what", NONE, hand(swing=1.2), one), [("too_big", "right")])
+        self.assertEqual(check("no", hand(y=-0.1), hand(y=-0.1), two), [("too_high", "left"), ("too_high", "right")])
+        self.assertEqual(check("no", hand(y=0.1), hand(y=-0.1), two), [])          # one hand alone is not enough
+        self.assertEqual(check("no", hand(swing=1.2), hand(swing=1.2), two), [])   # size: only 무엇
+        self.assertEqual(check("you", NONE, hand(y=-0.1), one), [])
+        blocked = [{"code": "too_high", "hand": "right", "value": -.4, "blocking": True}]
+        self.assertEqual(fb.form_tips("what", {"right": {"used": True, "dy": -.4, "size": 0.}}, blocked), [])
+
     def test_hand_shape_alone_does_not_fail(self):
         ref = {"left": NONE, "right": hand()}
         found = fb.issues(fb.measure(ref, {"left": NONE, "right": hand(shape=2.0)}))

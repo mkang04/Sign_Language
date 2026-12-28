@@ -29,11 +29,10 @@ C = {
     "camera_bg": "#2A2438",
 }
 
-# The five words, in the order of the first screen (keys 1-5). Colours are large-text safe with their text colour.
+# The words to practise, in the order of the first screen (keys 1-4). Colours are large-text safe with their text colour.
 WORDS = [
     {"word": "yes", "label": "Correct", "ko": "네", "fill": "#0D9488", "edge": "#0A7068", "text": "#FFFFFF"},
     {"word": "no", "label": "No", "ko": "아니요", "fill": "#E8435E", "edge": "#B92D45", "text": "#FFFFFF"},
-    {"word": "you", "label": "You", "ko": "당신", "fill": "#7C3AED", "edge": "#5B21B6", "text": "#FFFFFF"},
     {"word": "hello", "label": "Hello", "ko": "안녕하세요", "fill": "#FFB22C", "edge": "#A86800", "text": "#1F1B2E"},
     {"word": "what", "label": "What", "ko": "무엇", "fill": "#2563EB", "edge": "#1D4ED8", "text": "#FFFFFF"},
 ]
@@ -41,7 +40,12 @@ WORDS = [
 EXTRA_WORDS = [
     {"word": "name", "label": "Name", "ko": "이름", "fill": "#EA580C", "edge": "#C2410C", "text": "#FFFFFF"},
 ]
-WORD_BY_KEY = {w["word"]: w for w in WORDS + EXTRA_WORDS}
+# Not practised: the hand points of 당신 are tracked too poorly to learn it (2026-12-28). The ASL model still knows the
+# word (its ID 4 stays), so the app needs its name when that is what it saw. Move it to WORDS to bring it back.
+OFF_WORDS = [
+    {"word": "you", "label": "You", "ko": "당신", "fill": "#7C3AED", "edge": "#5B21B6", "text": "#FFFFFF"},
+]
+WORD_BY_KEY = {w["word"]: w for w in WORDS + EXTRA_WORDS + OFF_WORDS}
 
 RADIUS = {"card": 24, "chip": 14, "button": 16}
 SPACE = {"xs": 4, "sm": 8, "md": 16, "lg": 24, "xl": 32, "xxl": 48}
