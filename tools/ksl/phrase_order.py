@@ -38,9 +38,10 @@ class PhraseOrder:
             fps = record.get('fps') or (max(f['frame'] for f in record['frames'])+1)/annotation['metaData']['duration']
             parts = []
             ranges = []
-            for item in annotation['data']:
-                bounds = (max(reviewed[0], math.ceil(item['start']*fps)),
-                          min(reviewed[1], math.floor(item['end']*fps)))
+            last = len(annotation['data'])-1
+            for i, item in enumerate(annotation['data']):       # outer ends = the reviewed range, also past the label
+                bounds = (reviewed[0] if i == 0 else max(reviewed[0], math.ceil(item['start']*fps)),
+                          reviewed[1] if i == last else min(reviewed[1], math.floor(item['end']*fps)))
                 ranges.append(bounds)
                 parts.append(rd.sequence(record,bounds))
             if len(parts) != 2:

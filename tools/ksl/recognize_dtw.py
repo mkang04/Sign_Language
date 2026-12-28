@@ -21,7 +21,7 @@
 
 준비·마무리 거절: 각 원본 동작 구간(use_overrides=False)의 시작 전/종료 후를 거절용 템플릿으로 읽는다.
     후보 단어보다 이 앞뒤 구간에 더 가깝거나 동률이면 recognized=False, reason=background_closer.
-    평가 구간을 좁히며 제외한 정상 동작 부분은 거절 자료에 넣지 않는다. 앞뒤 자료는 순수 정지가 아닌
+    평가 구간을 좁히며 제외한 정상 동작 부분과, 원본 구간 밖으로 넓힌 부분은 거절 자료에 넣지 않는다. 앞뒤 자료는 순수 정지가 아닌
     준비·복귀 동작도 포함하며, 모든 비수어를 대표하지 않는다. --check와 별도로 check_background.py로 검증.
 
 단어별 가중치 (tools/ksl/dtw_weights.json, 없으면 기본값 DEFAULT_WEIGHTS):
@@ -70,8 +70,26 @@ REF_ROOT = ROOT / "output" / "keypoints"
 # two-handed one (answer video). The NIA recordings still give the before / after background templates.
 OWN_REF_ROOT = Path(__file__).resolve().parent / "references"
 OWN_ONLY_WORDS = ("no",)
-# Raw files remain for inspection; exclude this unreliable take from sign AND background banks.
-EXCLUDED_REFERENCES = frozenset({('yes', 'NIA_SL_WORD1174_REAL05_F')})
+# Raw files remain for inspection; exclude these unreliable takes from sign AND background banks (DTW and CNN).
+# Reviewed frame by frame in frame_review.py (R key = keypoints wrong; you 09, 10, 12 = not used, 2026-12-24).
+# A what_name take is also left out of the 이름 (name) cut-outs.
+_EXCLUDED_NIA = {                    # word: (sequence, signers)
+    'hello': ('SEN0354', (1, 2, 5, 8, 9, 14, 16, 17, 18)),
+    'no': ('SEN1045', (2, 18)),
+    'what_name': ('SEN0337', (7, 13)),
+    'yes': ('WORD1174', (2, 3, 4, 5, 7, 8, 10, 11, 13, 14, 16, 18)),
+    'you': ('SEN0021', (3, 7, 9, 10, 12)),
+}
+_EXCLUDED_OWN = {                    # word: <date>_<time>_<signer>
+    'name': ('20261223_152011_REAL22', '20261223_152019_REAL22', '20261223_154004_REAL23',
+             '20261223_154010_REAL23', '20261223_154029_REAL23'),
+    'no': ('20261223_152422_REAL21', '20261223_152433_REAL21'),
+    'what': ('20261223_151253_REAL22',),
+    'yes': ('20261223_152759_REAL21', '20261223_152814_REAL21'),
+}
+EXCLUDED_REFERENCES = frozenset(
+    [(word, f'NIA_SL_{seq}_REAL{n:02d}_F') for word, (seq, signers) in _EXCLUDED_NIA.items() for n in signers]
+    + [(word, f'OWN_{word}_{take}_F') for word, takes in _EXCLUDED_OWN.items() for take in takes])
 EXAMPLE_ROOT = ROOT / "output" / "example_evaluate" / "keypoint"
 
 L = 32              # 다시 뽑는 프레임 수
@@ -371,6 +389,8 @@ def _part_templates(word):
         raise ValueError(f"Reference missing for {word}: kr_{phrase}; run tools/ksl/prepare_reference.py")
     out = []
     for path in paths:
+        if (phrase, path.stem) in EXCLUDED_REFERENCES:
+            continue
         record = ew.read_record(path)
         bounds = ew.annotated_morpheme_range(record, index, pad)
         out.append({"word": word, "name": path.stem, "phase": "sign", "range": list(bounds),
@@ -381,6 +401,8 @@ def _part_templates(word):
 def _own_templates(word):
     out = []
     for path in sorted((OWN_REF_ROOT / f"kr_{word}").glob("*.json")):
+        if (word, path.stem) in EXCLUDED_REFERENCES:
+            continue
         record = json.loads(path.read_text(encoding="utf-8"))
         out.append({"word": word, "name": path.stem, "phase": "sign", "range": list(record["range"]),
                     "source": record.get("source"), "seq": sequence(record, tuple(record["range"]))})
@@ -414,6 +436,8 @@ def load_templates(words=WORDS, *, background=False):
                 raise SystemExit(f"정답 동작 구간이 없습니다 (data/morpheme 필요): {path}")
             if background:
                 first, last, _ = ew.frames_in_range(record, None)
+                reviewed = ew.annotated_reference_range(record)      # widened past the label: sign, not background
+                bounds = (min(bounds[0], reviewed[0]), max(bounds[1], reviewed[1]))
                 ranges = [('before', (first, bounds[0] - 1)), ('after', (bounds[1] + 1, last))]
             else:
                 ranges = [('sign', bounds)]

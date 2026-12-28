@@ -45,7 +45,11 @@ def render_sequence(path, hands):
     chosen = [start] + [round(current[0] + (current[1] - current[0]) * step / 5) for step in range(5)]
     chosen += [current[1], end, min(max(frames), end + round(fps * 0.2))]
     chosen = [min(frames, key=lambda idx: abs(idx - requested)) for requested in chosen]
-    fitting = [point for idx, frame in frames.items() if start <= idx <= max(chosen)
+    labels = ['ORIGINAL START', 'PROJECT START'] + ['IN RANGE'] * 4 + ['PROJECT END', 'ORIGINAL END', 'AFTER END']
+    order = sorted(range(len(chosen)), key=lambda i: chosen[i])       # a project range may be wider than the label
+    chosen, labels = [chosen[i] for i in order], [labels[i] for i in order]
+    low_frame, high_frame = min(start, current[0]), max(end, current[1])
+    fitting = [point for idx, frame in frames.items() if low_frame <= idx <= max(chosen)
                for point in points(frame).values()]
     if not fitting:
         raise ValueError(f"No visible points: {path}")
@@ -71,8 +75,8 @@ def render_sequence(path, hands):
         for hand in hands:
             if ev.WRISTS[hand] in pixels:
                 cv2.circle(tile, pixels[ev.WRISTS[hand]], 4, (70, 100, 255), -1)
-        status = 'ORIGINAL START' if col == 0 else 'PROJECT START' if col == 1 else 'PROJECT END' if col == 6 else 'ORIGINAL END' if col == 7 else 'AFTER END' if col == 8 else 'IN RANGE'
-        color = (255, 180, 80) if col == 8 else (70, 230, 110) if col in (1, 6) else (0, 210, 255)
+        status = labels[col]
+        color = (255, 180, 80) if status == 'AFTER END' else (70, 230, 110) if 'PROJECT' in status else (0, 210, 255)
         cv2.putText(tile, f'{source.parent.name} f{idx} {idx/fps:.2f}s', (8, 22), cv2.FONT_HERSHEY_SIMPLEX, .5, (240, 240, 240), 1)
         cv2.putText(tile, status, (8, 44), cv2.FONT_HERSHEY_SIMPLEX, .5, color, 1)
         cv2.putText(tile, f'source {start}-{end} / project {current[0]}-{current[1]}', (8, 65), cv2.FONT_HERSHEY_SIMPLEX, .42, (190, 190, 190), 1)
@@ -82,10 +86,10 @@ def render_sequence(path, hands):
         if start <= idx <= end and not current[0] <= idx <= current[1]:
             cv2.rectangle(tile, (0, 72), (TILE_W - 1, TILE_H - 1), (70, 100, 255), 1)
         tiles.append(tile)
-    tracks = {hand: [[idx, *point] for idx, frame in frames.items() if start <= idx <= end
+    tracks = {hand: [[idx, *point] for idx, frame in frames.items() if low_frame <= idx <= high_frame
                     and (point := ev.pose_point(frame, ev.WRISTS[hand])) is not None]
               for hand in hands}
-    assert len(tiles) == 9 and chosen == sorted(chosen) and start <= current[0] < current[1] <= end
+    assert len(tiles) == 9 and chosen == sorted(chosen) and current[0] < current[1]
     return np.hstack(tiles), dict(reference=path.relative_to(ev.ROOT).as_posix(),
                                   original_range=original, project_range=current, fps=fps,
                                   sampled_frames=chosen, wrist_tracks_source_pixels=tracks)

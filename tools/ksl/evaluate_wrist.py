@@ -412,7 +412,8 @@ def annotated_morpheme_range(reference, index, pad=0):
 
 
 def annotated_reference_range(reference, *, use_overrides=True):
-    """Read source timing and optionally apply the project's reviewed inclusive frame range."""
+    """Read source timing and optionally apply the project's reviewed inclusive frame range.
+    The reviewed range may be narrower or wider than the label, anywhere inside the recording."""
     source = Path(reference.get("source", ""))
     if source.parts[:2] != ("data", "keypoint"):
         return None
@@ -466,8 +467,9 @@ def annotated_reference_range(reference, *, use_overrides=True):
             entry = settings[source.name]
             start_frame = entry.get("start_frame", bounds[0]) if isinstance(entry, dict) else None
             end_frame = entry.get("end_frame") if isinstance(entry, dict) else None
+            first_frame = min(frame["frame"] for frame in reference["frames"])
             if (type(start_frame) is not int or type(end_frame) is not int
-                    or not bounds[0] <= start_frame < end_frame <= bounds[1]):
+                    or not first_frame <= start_frame < end_frame <= last_frame):
                 raise ValueError(f"Invalid frame range for {source.name} in {RANGE_SETTINGS}")
             bounds = (start_frame, end_frame)
     frames_in_range(reference, bounds)

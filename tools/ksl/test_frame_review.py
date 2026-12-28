@@ -75,8 +75,10 @@ class FrameReviewTests(unittest.TestCase):
             self.assertEqual((saved["current"], saved["overridden"]), ((2, 5), True))
             self.assertEqual(json.loads(settings.read_text(encoding="utf-8"))["NIA_X_REAL01_F"],
                              {"start_frame": 2, "end_frame": 5})
-            with self.assertRaises(ValueError):                                  # outside the label range
-                fr.set_eval_range("hello/REAL01.mp4", start=1)
+            saved = fr.set_eval_range("hello/REAL01.mp4", start=1)                # wider than the label range
+            self.assertEqual((saved["current"], saved["label"], saved["limit"]), ((1, 5), (2, 6), (0, 6)))
+            with self.assertRaises(ValueError):                                  # past the end of the clip
+                fr.set_eval_range("hello/REAL01.mp4", end=7)
             with self.assertRaises(ValueError):                                  # start after end
                 fr.set_eval_range("hello/REAL01.mp4", start=5)
             self.assertEqual(fr.set_eval_range("hello/REAL01.mp4", reset=True)["current"], (2, 6))
