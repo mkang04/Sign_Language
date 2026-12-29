@@ -72,6 +72,40 @@ class BaselineTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             cnn.train(directory, epochs=1)
 
+    def test_augmentation_stays_in_the_source_signers_training_fold(self):
+        torch.set_num_threads(1)
+        seq = cnn.rd.sequence(record(line((0, 0), (.5, .2), 20)))
+        clips = [dict(word=w, name=f'OWN_{w}_REAL{n}_F', range=[0, 19], seq=seq)
+                 for n in (19, 20) for w in cnn.WORDS]
+        clips[0]['name'] = 'NIA_SL_SEN0354_REAL01_F'
+        with tempfile.TemporaryDirectory() as directory, \
+                patch.object(cnn.rd, 'load_templates', return_value=clips), \
+                patch.object(cnn.rd, '_part_templates', return_value=[]), \
+                patch.object(cnn, 'nia_augmentations', return_value=[(0, cnn.features(seq))] * 2):
+            report = cnn.train(directory, epochs=1, augment_nia=True)
+        self.assertEqual(report['evaluated_count'], len(clips))
+        self.assertEqual(report['augmented_count'], 2)
+        self.assertEqual({f['group']: f['train_count'] for f in report['folds']},
+                         {'REAL01': 9, 'REAL19': 8, 'REAL20': 7})
+
+    def test_no_augmentation_changes_one_hand_only(self):
+        clip = record(line((0, 0), (.5, .2), 20))
+        for frame in clip["frames"]:
+            frame["left_hand"] = frame["right_hand"]
+            frame["pose"][15] = frame["pose"][16]
+        clip["frames"][10]["pose"][15] = [320, 250]
+        template = dict(word="no", name="OWN_no_REAL19_F", range=[0, 19])
+        original = cnn.features(cnn.rd.sequence(clip))
+        with tempfile.TemporaryDirectory() as root, patch.object(cnn.rd, "OWN_REF_ROOT", Path(root)):
+            path = Path(root) / "kr_no" / (template["name"] + ".json")
+            path.parent.mkdir()
+            path.write_text(cnn.json.dumps(clip), encoding="utf8")
+            for mode in ("gap", "timing"):
+                [(index, changed)] = cnn.own_no_augmentations([template], mode)
+                self.assertEqual(index, 0)
+                self.assertFalse(np.array_equal(original[:, :18], changed[:, :18]))
+                np.testing.assert_array_equal(original[:, 18:36], changed[:, 18:36])
+
     def test_trainings_get_the_next_number(self):
         with tempfile.TemporaryDirectory() as directory:
             self.assertEqual(cnn.new_model_dir('first', directory).name, 'ksl_02_first')          # 1 = DTW
