@@ -2,22 +2,32 @@
 
 python -m tools.ksl.cnn_baseline train --none --vel --name five_none    # five words + "not a sign"
 python -m tools.ksl.cnn_baseline train --name five                      # five words only
+python -m tools.ksl.cnn_baseline train --none --vel --add none_paper --note "open palm" --name five_none_paper
+
+--add: classes of live_demo.py's 촬영 screen (data/example/<word>/<class>/, photos and videos) that are not a sign, too.
+The 모델 학습 button there runs the same command.
 
 Every training is saved as a new numbered model, models/ksl_<number>_<name>/ (1 is DTW, so files start at 2).
-live_demo.py lists them in that order; earlier models are never overwritten.
+live_demo.py lists them in that order; earlier models are never overwritten. What the model added and changed is written
+to CHANGES.md in its folder and to models/KSL_MODELS.md (model_record.py).
 python -m tools.ksl.cnn_baseline predict recording.json --trimmed
 """
 import argparse
+import contextlib
 import json
+import os
 import re
+import time
+from concurrent.futures import ProcessPoolExecutor
 from functools import partial
 from pathlib import Path
+from types import SimpleNamespace
 
 import numpy as np
 import torch
 from sklearn.metrics import classification_report, confusion_matrix
 
-from tools.ksl import recognize_dtw as rd
+from tools.ksl import model_record, recognize_dtw as rd
 from tools.nets import VEL_SCALE, CNNGRUNet, CNNNet
 
 
@@ -27,6 +37,8 @@ CHANNELS = 32
 WORDS = ('hello', 'no', 'what', 'name', 'yes')
 NONE = "none"                                          # --none: not a sign (always the last label)
 NONE_SOURCES = ('hello', 'no', 'what', 'name', 'yes', 'you')   # recordings the non-sign movements are cut from
+EXAMPLES = rd.ROOT / "data" / "example"                # takes of live_demo.py: <word>/<class>/<word>_<class>_REALnn_<time>
+PHOTO_FRAMES = 30                                      # a photo becomes this many equal frames (1 s): a hand held still
 THRESHOLD = 0.5                                        # same provisional value as live_demo.CNN_THRESHOLD
 
 
@@ -131,6 +143,62 @@ def none_clips():
     return out
 
 
+def example_files(cls):
+    """Photos and videos of one class, all words."""
+    return sorted(p for word in (EXAMPLES.iterdir() if EXAMPLES.is_dir() else ()) if (word / cls).is_dir()
+                  for p in (word / cls).iterdir() if p.suffix in (".jpg", ".mp4"))
+
+
+def example_record(path):
+    """Keypoints of one take, extracted once (same folder as evaluate_examples.py)."""
+    from tools.ksl import evaluate_examples as ee
+    if path.suffix == ".mp4":
+        return ee.load_keypoints(path, SimpleNamespace(unmirror=False, re_extract=False))[1]
+    saved = ee.OUT / "keypoint" / path.parent.parent.name / path.parent.name / f"{path.stem}.json"
+    if not saved.is_file():
+        import cv2
+        from keypoints import Extractor, save_json
+        img = cv2.imdecode(np.fromfile(path, np.uint8), cv2.IMREAD_COLOR)     # not cv2.imread: it cannot open a 한글 path
+        if img is None:
+            raise ValueError(f"사진을 열 수 없습니다: {path}")
+        with Extractor() as ex:
+            frame = ex.process(img)
+        saved.parent.mkdir(parents=True, exist_ok=True)
+        save_json({"video": str(path), "width": img.shape[1], "height": img.shape[0], "fps": 30,
+                   "frames": [{"frame": 0, **frame}]}, str(saved))
+    return rd.ew.read_record(saved)
+
+
+def example_clips(classes):
+    """(clips, names of the takes without a hand) of classes recorded in live_demo.py, as "none" templates. A photo is
+    that posture held still; of a video, the part the live Segmenter cuts out."""
+    files = {cls: example_files(cls) for cls in classes}
+    if empty := [cls for cls, found in files.items() if not found]:
+        raise ValueError(f"사진이나 영상이 없는 클래스입니다: {', '.join(empty)}")
+    paths = [(cls, p) for cls, found in files.items() for p in found]
+    if unknown := [p.name for _, p in paths if not re.search(r"_REAL\d+_", p.name)]:
+        raise ValueError(f"수어자 번호가 없는 파일이 {len(unknown)}개 있습니다 (예: {unknown[0]}). live_demo의 촬영 화면에서 "
+                         "번호를 붙여 주세요. 번호가 없으면 같은 사람의 자료가 학습과 채점에 섞입니다.")
+    clips, skipped = [], []
+    for i, (cls, path) in enumerate(paths, 1):
+        print(f"[{i}/{len(paths)}] 키포인트 {path.name}", flush=True)
+        photo, record = path.suffix == ".jpg", example_record(path)
+        if photo:
+            record = {**record, "frames": [{**record["frames"][0], "frame": k} for k in range(PHOTO_FRAMES)]}
+        bounds = (0, PHOTO_FRAMES - 1) if photo else rd.segment(record)
+        seq = None
+        if bounds is not None and any(f.get("left_hand") or f.get("right_hand") for f in record["frames"]):
+            seq = rd.sequence(record, bounds)
+        if seq is None or not features(seq)[:, 36:].any():
+            skipped.append(path.name)
+            continue
+        clips.append({"word": NONE, "name": path.stem, "phase": "photo" if photo else "video", "class": cls,
+                      "range": list(bounds), "seq": seq})
+    if empty := [cls for cls in files if not any(c["class"] == cls for c in clips)]:
+        raise ValueError(f"손이 보이는 사진이나 영상이 없는 클래스입니다: {', '.join(empty)}")
+    return clips, skipped
+
+
 class VelNet(torch.nn.Module):
     """CNNNet (or `inner`) that also sees how much every feature changed since the previous frame (0 unless valid in both), as
     nets.VelNet does for ASL: a raised hand that stays still looks like a sign from its positions alone."""
@@ -170,6 +238,14 @@ def fit(x, y, epochs, seed, classes=len(WORDS), arch="cnn"):
         loss.backward()
         optimizer.step()
     return net.eval()
+
+
+def fold_probs(train_x, train_y, held_x, epochs, seed, classes, arch):
+    """Answers for the held-out clips. A function of its own so that folds can run in other processes."""
+    torch.set_num_threads(1)
+    net = fit(train_x, train_y, epochs, seed, classes, arch)
+    with torch.no_grad():
+        return net(torch.from_numpy(held_x)).softmax(-1).numpy()
 
 
 def nia_augmentations(templates, seed, mode="both"):
@@ -249,20 +325,34 @@ def own_no_augmentations(templates, mode):
         yield i, features(rd.sequence(record, template["range"]))
 
 
+def _progress(results, names):
+    """The results one by one, with a line for each: live_demo.py shows the [n/all]."""
+    for i, (name, result) in enumerate(zip(names, results), 1):
+        print(f"[{i}/{len(names)}] 채점 {name}", flush=True)
+        yield result
+
+
 def train(out, epochs=100, seed=0, nia_only=False, none=False, vel=False, gru=False, augment_nia=False,
-          augmentation=None):
-    """gru: CNNGRUNet. vel: velocity input (VelNet). none: also learn NONE from none_clips(). The word results then count a "none" answer as not recognized."""
+          augmentation=None, extra=(), note="", name=None, workers=1):
+    """out: an empty folder, or None: the next numbered model, called `name`. extra: classes of example_clips() to add to
+    NONE. note: kept in metrics.json. workers: processes for the signer folds (the results do not depend on it).
+    gru: CNNGRUNet. vel: velocity input (VelNet). none: also learn NONE from none_clips(). The word results then count a "none" answer as not recognized."""
     if epochs < 1:
         raise ValueError("epochs must be positive")
-    out = Path(out)
-    out.mkdir(parents=True, exist_ok=True)
-    if any(out.iterdir()):
+    if extra and not none:
+        raise ValueError("Added classes are not signs: they need the none class (--none)")
+    if out is None:
+        new_model_dir(name)                              # a wrong name fails now, not after the training
+    elif Path(out).is_dir() and any(Path(out).iterdir()):
         raise ValueError(f"Output must be empty to preserve previous runs: {out}")
+    added, skipped = example_clips(extra) if extra else ([], [])
+    print("기준 자료를 읽는 중", flush=True)
     templates = [t for t in rd.load_templates(WORDS) if signer(t["name"]) != "OWN"]
     templates.extend(rd._part_templates("what", ("what_name", 1, 0)))
     labels, arch = (*WORDS, NONE) if none else WORDS, "cnn" + "_gru" * gru + "_vel" * vel
     if none:
         templates.extend(none_clips())
+        templates.extend(added)
     eligible = np.array([not nia_only or t["word"] in ("no", NONE) or not t["name"].startswith("OWN_")
                          for t in templates])
     x = np.stack([features(t["seq"]) for t in templates])
@@ -283,7 +373,7 @@ def train(out, epochs=100, seed=0, nia_only=False, none=False, vel=False, gru=Fa
     source_ids = np.array([i for i, _ in variants], dtype=int)
     train_x = np.concatenate([x, np.stack([v for _, v in variants])]) if variants else x
     train_y = np.concatenate([y, y[source_ids]])
-    rows, folds, truth, predicted = [], [], [], []
+    rows, folds, truth, predicted, jobs = [], [], [], [], []
     for group in sorted(set(groups)):
         held = groups == group
         training = eligible & ~held
@@ -295,28 +385,34 @@ def train(out, epochs=100, seed=0, nia_only=False, none=False, vel=False, gru=Fa
             folds.append(fold)
             print(f"{group}: skipped, missing training labels {fold['missing_training_labels']}", flush=True)
             continue
-        net = fit(train_x[training], train_y[training], epochs, seed, len(labels), arch)
-        with torch.no_grad():
-            probs = net(torch.from_numpy(x[held])).softmax(-1).numpy()
+        folds.append(fold)
+        jobs.append((group, fold, held, training))
+    with ProcessPoolExecutor(workers) if workers > 1 else contextlib.nullcontext() as pool:
+        args = [(train_x[training], train_y[training], x[held], epochs, seed, len(labels), arch)
+                for _, _, held, training in jobs]
+        results = pool.map(fold_probs, *zip(*args)) if pool and args else (fold_probs(*a) for a in args)
+        done = list(_progress(results, [job[0] for job in jobs]))
+    for (group, fold, held, _), probs in zip(jobs, done):
         pred, words = probs.argmax(1), y[held] < len(WORDS)
         fold.update(status="evaluated", accuracy=float((pred == y[held])[words].mean()) if words.any() else None)
-        folds.append(fold)
         truth.extend(y[held].tolist())
         predicted.extend(pred.tolist())
         for index, p in zip(np.flatnonzero(held), probs):
             rows.append({"name": templates[index]["name"], "group": group, "target": labels[y[index]],
                          "prediction": labels[p.argmax()], "score": round(float(p.max()), 4),
                          "probs": dict(zip(labels, p.tolist())),
-                         **({"phase": templates[index]["phase"]} if y[index] == len(WORDS) else {})})
+                         **({k: templates[index][k] for k in ("phase", "class") if k in templates[index]}
+                            if y[index] == len(WORDS) else {})})
         print(f"{group}: accuracy={fold['accuracy'] if words.any() else float('nan'):.3f}", flush=True)
     if not truth:
         raise ValueError("No evaluable signer folds")
     ids = list(range(len(labels)))
     answered = [r["prediction"] != NONE and r["score"] >= THRESHOLD for r in rows]
     on_words = [(r, a) for r, a in zip(rows, answered) if r["target"] != NONE]
-    on_none = [(r, a) for r, a in zip(rows, answered) if r["target"] == NONE]
+    on_none = [(r, a) for r, a in zip(rows, answered) if r["target"] == NONE and "class" not in r]
+    kinds = {cls: [t for t in added if t["class"] == cls] for cls in extra}
     report = {
-        "nia_only": nia_only, "labels": list(labels), "epochs": epochs, "seed": seed,
+        "trained_at": time.strftime("%Y-%m-%d %H:%M"), "note": note, "nia_only": nia_only, "labels": list(labels), "epochs": epochs, "seed": seed,
         "augment_nia": augmentation in ("both", "speed", "noise"), "augmentation": augmentation,
         "augmented_count": len(variants),
         "feature_version": "dtw_features_v1", "arch": arch, "channels": CHANNELS,
@@ -326,24 +422,33 @@ def train(out, epochs=100, seed=0, nia_only=False, none=False, vel=False, gru=Fa
                         "none = movements cut from these recordings; other everyday movements are not covered"
                         if none else "Closed-set five-word baseline; no none class or calibrated rejection",
                         "Reference clips only; no webcam or feedback integration"],
-        "samples": [{"name": t["name"], "label": t["word"], "group": g,
-                     "range": t["range"]} for t, g in zip(templates, groups.tolist())],
+        "samples": [{"name": t["name"], "label": t["word"], "group": g, "range": t["range"],
+                     **({"class": t["class"]} if "class" in t else {})} for t, g in zip(templates, groups.tolist())],
         "folds": folds, "predictions": rows,
         "evaluated_count": len(on_words), "total_count": int((y < len(WORDS)).sum()),     # word clips
         "accuracy_evaluated_only": float(np.mean([r["target"] == r["prediction"] for r, _ in on_words])),
         "threshold": THRESHOLD,                          # below it (or "none") = not recognized
         "accuracy_with_threshold": float(np.mean([a and r["target"] == r["prediction"] for r, a in on_words])),
         "none": {"count": len(on_none), "rejected": float(np.mean([not a for _, a in on_none]))} if on_none else None,
+        "extra": {cls: {"photos": sum(t["phase"] == "photo" for t in ts), "videos": sum(t["phase"] == "video" for t in ts),
+                        "signers": sorted({signer(t["name"]) for t in ts})} for cls, ts in kinds.items()},
+        "skipped": skipped,                              # added takes without a hand
         "classification_report": classification_report(truth, predicted, labels=ids,
             target_names=list(labels), output_dict=True, zero_division=0),
         "confusion_matrix": confusion_matrix(truth, predicted, labels=ids).tolist(),
     }
+    print("마지막 학습 (모든 자료)", flush=True)
     final = np.concatenate([eligible, eligible[source_ids]])
     net = fit(train_x[final], train_y[final], epochs, seed, len(labels), arch)
+    numbered = out is None
+    out = new_model_dir(name) if numbered else Path(out)     # numbered now: another training may have ended meanwhile
+    out.mkdir(parents=True, exist_ok=True)
     torch.save({"state_dict": net.state_dict(), "labels": list(labels),
                 "feature_version": "dtw_features_v1", "length": rd.L,
                 "f_in": x.shape[-1], "arch": arch, "channels": CHANNELS}, out / "model.pt")
     (out / "metrics.json").write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
+    if numbered:
+        model_record.record()
     print(f"Saved {out}; words {report['accuracy_with_threshold']:.1%} ({report['evaluated_count']}/{report['total_count']}"
           f" clips evaluated)" + (f", non-signs rejected {report['none']['rejected']:.1%}" if on_none else ""), flush=True)
     return report
@@ -386,6 +491,9 @@ def main():
     training.add_argument("--name", help="saved as models/ksl_<next number>_<name> (default: cnn / cnn_none)")
     training.add_argument("--output", type=Path, help="another (empty) folder instead; live_demo does not list it")
     training.add_argument("--none", action="store_true", help='also learn "not a sign" (raising / lowering the hands)')
+    training.add_argument("--add", nargs="+", default=[], metavar="CLASS",
+                          help="with --none: photos and videos of these data/example classes are not a sign, too")
+    training.add_argument("--note", default="", help="a line for the model's record (CHANGES.md)")
     training.add_argument("--vel", action="store_true", help="velocity input (recommended with --none)")
     training.add_argument("--gru", action="store_true", help="CNN followed by a GRU")
     training.add_argument("--nia-only", action="store_true", help="Use only NIA for hello and what")
@@ -402,9 +510,12 @@ def main():
     args = parser.parse_args()
     torch.set_num_threads(1)
     if args.command == "train":
-        out = args.output or new_model_dir(args.name or ("cnn_none" if args.none else "cnn"))
-        train(out, args.epochs, args.seed, args.nia_only, args.none, args.vel, args.gru, args.augment_nia,
-              args.augmentation)
+        try:
+            train(args.output, args.epochs, args.seed, args.nia_only, args.none, args.vel, args.gru, args.augment_nia,
+                  args.augmentation, args.add, args.note, args.name or ("cnn_none" if args.none else "cnn"),
+                  workers=max(1, min(4, (os.cpu_count() or 1) // 3)))
+        except ValueError as exc:
+            raise SystemExit(f"학습하지 못했습니다: {exc}") from exc
     else:
         print(json.dumps(Recognizer(args.model).predict_keypoints(
             rd.ew.read_record(args.record), args.trimmed), ensure_ascii=False, indent=2))

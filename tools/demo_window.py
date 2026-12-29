@@ -154,3 +154,42 @@ def ask_text(title, prompt, value=""):
 def ask_yes(title, question):
     from tkinter import messagebox
     return messagebox.askyesno(title, question, default="no", parent=_dialogs())
+
+
+def ask_form(title, intro, checks, fields):
+    """Window with check boxes and text fields. checks: [(label, on, can be changed)]; fields: [(label, value)].
+    Returns ([on, ...], [text, ...]), or None if cancelled. Enter = 확인, Esc = 취소."""
+    import tkinter as tk
+    root = _dialogs()
+    top = tk.Toplevel(root)
+    top.title(title)
+    top.attributes("-topmost", True)
+    top.resizable(False, False)
+    result = []
+    tk.Label(top, text=intro, justify="left", wraplength=440).pack(anchor="w", padx=16, pady=(14, 8))
+    states = [tk.BooleanVar(top, on) for _, on, _ in checks]
+    for (label, _, enabled), state in zip(checks, states):
+        tk.Checkbutton(top, text=label, variable=state, state="normal" if enabled else "disabled").pack(anchor="w", padx=16)
+    entries = []
+    for label, value in fields:
+        tk.Label(top, text=label).pack(anchor="w", padx=16, pady=(10, 0))
+        entry = tk.Entry(top, width=60)
+        entry.insert(0, value)
+        entry.pack(padx=16)
+        entries.append(entry)
+
+    def done(_=None):
+        result.append(([s.get() for s in states], [e.get().strip() for e in entries]))
+        top.destroy()
+
+    row = tk.Frame(top)
+    row.pack(anchor="e", padx=16, pady=14)
+    tk.Button(row, text="확인", width=10, command=done).pack(side="left", padx=(0, 8))
+    tk.Button(row, text="취소", width=10, command=top.destroy).pack(side="left")
+    top.bind("<Return>", done)
+    top.bind("<Escape>", lambda _: top.destroy())
+    if entries:
+        entries[0].focus_force()
+    top.grab_set()
+    root.wait_window(top)
+    return result[0] if result else None

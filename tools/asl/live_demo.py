@@ -78,6 +78,15 @@ Segmenter (수동 자르기 규칙의 스트림 버전. 실시간 fps(CPU에서 
                data/example/<word>/<클래스> 로 옮긴다.
     normal     인식 점검(evaluate_recognizer.py)이 이름으로 찾는 폴더라서 바꾸거나 지울 수 없다.
 
+모델 학습 (클래스 카드의 버튼):
+    고른 클래스의 사진과 영상을 "수어 아님"으로 넣어 KSL 모델을 새로 학습한다 (다섯 단어의 정답 자료와 함께,
+    cnn_baseline.py train --none --vel --add <클래스>). 새 번호로 저장되고 있던 모델은 바뀌지 않는다. 앱이 쓰는 모델도 그대로다
+    (바꾸려면 tools/app/engine.py의 KSL_MODEL).
+    사진은 그 자세로 멈춰 있는 동작이 되고, 영상은 Segmenter가 자르는 구간만 쓴다.
+    학습은 따로 돌아서 그동안 촬영할 수 있고, 창을 닫아도 계속된다. 다시 누르면 그만둘 수 있다.
+    끝나면 인식 화면의 모델 목록에 나온다. 무엇이 추가되고 달라졌는지, 점수가 어떻게 바뀌었는지는
+    models/ksl_<번호>_<이름>/CHANGES.md 와 models/KSL_MODELS.md (모든 모델의 표)에 기록된다.
+
 안내 골격 (초록색, 화면에만 보이고 영상에는 저장되지 않음):
     고른 단어의 정답 동작을 상반신 크기에 맞춰 70% 진하기로 보여준다. 대기 중에는 첫 자세에 몸을 맞춘다.
     Space를 누르면 0.4초 뒤에 0.5배속으로 준비 동작부터 내리는 동작까지 재생되고, 끝나면 마지막 자세로 멈춘다.
@@ -162,6 +171,7 @@ import os
 from pathlib import Path
 import re
 from statistics import median
+import subprocess
 import sys
 import threading
 import time
@@ -175,7 +185,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)
 sys.path[:0] = [os.path.join(ROOT, "tools", "asl"), os.path.join(ROOT, "tools")]
 from cameras import (camera_key, default_camera, find_cameras, load_cam_settings,  # noqa: E402
                      print_cameras, save_cam_settings)
-from demo_window import AspectLock, ask_text, ask_yes, client_size, dpi_aware, fit_window, no_ime  # noqa: E402
+from demo_window import AspectLock, ask_form, ask_text, ask_yes, client_size, dpi_aware, fit_window, no_ime  # noqa: E402
 from ksl import evaluate_wrist as evaluation  # noqa: E402
 
 WORDS = ("hello", "no", "what", "yes", "you")     # 표현 ID 0..4, 키 1..5 (ASL / KSL 공통)
@@ -1303,6 +1313,7 @@ TAKES = "data/example"
 TAKE_LOG = f"{TAKES}/capture_log.csv"
 SIGNERS = f"{TAKES}/signers.json"   # {"REAL19": "name"}: local only (data/ is not in git)
 CLASS_FILE = f"{TAKES}/classes.json"   # the class list, {folder: built-in class it comes from or ""}
+TRAIN_LOGS = "output/train"         # what the trainings started here printed
 DELETED = "data/example_deleted"    # deleted classes are moved here with their files
 REVIEW_LISTS = [f"{TAKES}/{f}.csv" for f in ("frame_marks", "bad_files", "range_redo")]   # frame_review.py --own
 FIRST_OWN_SIGNER = 19             # NIA signers are REAL01-18
@@ -1753,6 +1764,61 @@ def delete_take(path):
         write_log(log.values())
 
 
+class Trainer:
+    """Trains a new KSL model with chosen classes as "not a sign" (tools/ksl/cnn_baseline.py) in a process of its own at
+    low priority: the window keeps running, and a training that has started goes on when the window is closed."""
+
+    def __init__(self):
+        self.proc = self.log = None
+        self.text, self.checked = "", 0.0
+
+    @property
+    def running(self):
+        return self.proc is not None
+
+    def start(self, name, classes, note):
+        os.makedirs(TRAIN_LOGS, exist_ok=True)
+        self.log = f"{TRAIN_LOGS}/{time.strftime('%Y%m%d_%H%M%S')}.log"
+        cmd = [sys.executable, "-u", "-W", "ignore", "-m", "tools.ksl.cnn_baseline", "train", "--none", "--vel",
+               "--name", name, f"--note={note}"] + (["--add", *classes] if classes else [])
+        flags = (subprocess.CREATE_NO_WINDOW | subprocess.BELOW_NORMAL_PRIORITY_CLASS) if os.name == "nt" else 0
+        with open(self.log, "wb") as out:                # a file, not a pipe: nobody has to read it for the training to go on
+            self.proc = subprocess.Popen(cmd, cwd=ROOT, stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.STDOUT,
+                                         creationflags=flags, env={**os.environ, "PYTHONIOENCODING": "utf-8"})
+        self.text, self.checked = "준비", time.time()
+
+    def lines(self):
+        with open(self.log, encoding="utf-8", errors="replace") as f:
+            return [line.strip() for line in f if line.strip()]
+
+    def poll(self):
+        """Call often. None, or once at the end: (the new model's folder or None, last line of the log)."""
+        if self.proc is None or time.time() - self.checked < .5:
+            return None
+        code, lines, self.checked = self.proc.poll(), self.lines(), time.time()
+        if code is None:
+            step = next((m for line in reversed(lines) if (m := re.match(r"\[(\d+/\d+)\] (\S+)", line))), None)
+            last = lines[-1] if lines else ""
+            self.text = ("마무리" if last.startswith(("마지막 학습", "Saved")) else "자료 읽기" if last.startswith("기준 자료") else
+                         f"{step[2]} {step[1]}" if step else "준비")
+            return None
+        self.proc = None
+        saved = next((m[1] for line in reversed(lines) if (m := re.match(r"Saved (.+?); words", line))), None)
+        return (os.path.basename(saved) if code == 0 and saved else None), (lines[-1] if lines else f"code {code}")
+
+    def stop(self):
+        """Ends the training and the processes it started, nothing of it is saved. False: it had already ended by itself."""
+        if self.proc.poll() is not None:
+            return False
+        if os.name == "nt":
+            subprocess.run(["taskkill", "/PID", str(self.proc.pid), "/T", "/F"], capture_output=True)
+        else:
+            self.proc.terminate()
+        self.proc.wait()
+        self.proc = None
+        return True
+
+
 class Review:
     """Plays one recorded take in a loop at its real speed, with keypoints from its own Extractor
     (frames are skipped when MediaPipe is slower than the video)."""
@@ -1974,8 +2040,12 @@ def draw_capture_panel(h, text, st):
         hits.append((ix0 - S, yy - 2, ix1 + S, yy + lh - 6, "class", i))
         yy += lh
     info = CLASS_INFO.get(st["classes"][cls])
-    t.text(ix0, yy + S // 2, f"→ {info[1]}" if info else "→ 직접 추가한 클래스 (안내 골격 없음)", "body",
-           "warn" if not rec else "rec", bold=True)
+    right = ix1
+    if not rec:                                          # the label is the progress while a training runs
+        right = button(ix1, yy + S // 2 + body_h // 2, f"학습 중 · {st['training']}" if st["training"] else "모델 학습",
+                       "train", None) - S
+    t.text(ix0, yy + S // 2, shorten(t, f"→ {info[1]}" if info else "→ 직접 추가한 클래스", t.font(FS["body"], True), right - ix0),
+           "body", "warn" if not rec else "rec", bold=True)
     y += ch + GAP
 
     # takes of this word / class
@@ -2135,6 +2205,11 @@ class Recognition:
         print(f"model: {model_label(name)}")
         return True
 
+    def new_model(self, name):
+        """A training ended: put the model in the list (it is not chosen by itself)."""
+        self.st["ksl_models"] = self.models.rescan()
+        self.st["model_note"] = f"{model_number(name)[0]}번 모델이 완성됐어요 (v로 고르기)"
+
     def next_ksl_model(self):
         """v: the next KSL model (looks for newly trained ones first); from ASL, back to the last one used.
         A model that cannot load is skipped, so v never gets stuck on it."""
@@ -2236,8 +2311,8 @@ class Capture:
         self.st, self.text, self.Extractor, self.cam = st, text, extractor, None
         self.words, self.guides, self.loaded, self.secs = list(words or TRUTH_WORDS), {}, False, 0.0
         signers = signers or {}
-        self.flash = 0.0                                 # until then "PHOTO SAVED" is shown
-        st.update(wi=0, ci=0, cam_fps=0.0, page=0, review=None, confirm=None, notice=None, classes={}, signer=signer, name=name, signers=signers,
+        self.flash, self.trainer = 0.0, Trainer()        # flash: until then "PHOTO SAVED" is shown
+        st.update(training=None, wi=0, ci=0, cam_fps=0.0, page=0, review=None, confirm=None, notice=None, classes={}, signer=signer, name=name, signers=signers,
                   signer_ids=sorted(set(known_signers(signers)) | ({signer} if signer else set()), key=lambda k: int(k[4:])))
 
     def enter(self):
@@ -2387,6 +2462,8 @@ class Capture:
             self.rename_class()
         elif action == "class_delete":
             self.delete_class()
+        elif action == "train":
+            self.train()
         elif action == "signer":
             self.choose_signer(value)
         elif action == "word":
@@ -2486,6 +2563,95 @@ class Capture:
         if dest:
             print(f"옮긴 곳: {os.path.abspath(dest)}")
 
+    def train(self):
+        """모델 학습 button: choose the classes that are "not a sign", a name and a note, then train in the background.
+        While a training runs, the button stops it."""
+        if self.trainer.running:
+            if self.ask(ask_yes, "모델 학습", f"학습 중입니다 ({self.st['training']}).\n\n그만둘까요? 이번 학습은 저장되지 않습니다."):
+                if self.trainer.stop():                  # else it ended while the question was open: trained() tells
+                    self.st["training"] = None
+                    self.notice("학습을 그만뒀어요")
+            return
+        self.close_review()
+        self.recount()
+        classes = [c for c in self.st["classes"] if c != KEEP_CLASS]
+        counts = {c: [sum(self.st["counts"][w][c][i] for w in self.words) for i in (0, 1)] for c in classes}
+        on = [sum(counts[c]) > 0 and not self.st["classes"][c] for c in classes]
+        name = "_".join(["five_none", *(re.sub("^none_", "", c) for c, o in zip(classes, on) if o)])
+        note, problem = "", ""
+        while True:
+            answer = self.ask(ask_form, "모델 학습", problem + "'수어 아님'으로 가르칠 클래스를 고르세요. 다섯 단어의 정답 자료와 "
+                              "함께 학습해서 새 번호의 모델로 저장합니다. 지금 있는 모델은 그대로 남습니다.",
+                              [(f"{c}   (영상 {counts[c][0]}, 사진 {counts[c][1]})", o, sum(counts[c]) > 0) for c, o in zip(classes, on)],
+                              [("모델 이름 (영어, 숫자, _)", name), ("메모: 왜 학습하는지, 무엇을 바꿨는지 (모델 기록에 남습니다)", note)])
+            if answer is None:
+                return
+            on, (name, note) = answer
+            if re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_-]{0,39}", name):
+                break
+            problem = "모델 이름은 영어, 숫자, _, - 로 40자까지 쓸 수 있어요.\n\n"
+        chosen = [c for c, o in zip(classes, on) if o]
+        if not self.give_signer([p for c in chosen for w in self.words for p in list_takes(w, c) if not take_signer(p)]):
+            return
+        self.trainer.start(name, chosen, note)
+        self.st["training"] = self.trainer.text
+        self.notice("학습을 시작했어요. 그동안 계속 촬영할 수 있어요", "ok", 6)
+        print(f"학습 기록: {os.path.abspath(self.trainer.log)}")
+
+    def give_signer(self, paths):
+        """Ask whose takes these are and rename them all to that ID: scoring needs to know. False: cancelled / failed."""
+        if not paths:
+            return True
+        from ksl.add_reference import signer_id
+        st, problem = self.st, ""
+        known = ", ".join(f"{int(k[4:])} {st['signers'].get(k) or ''}".strip() for k in st["signer_ids"])
+        while True:
+            typed = self.ask(ask_text, "수어자 번호", f"{problem}수어자 번호가 없는 파일이 {len(paths)}개 있어요. 누가 찍힌 건가요?\n번호를 적으면 "
+                             f"이 파일들의 이름에 모두 그 번호가 붙습니다.\n\n지금 있는 번호: {known or '없음'}\n(새로운 사람은 새 번호. "
+                             "여러 사람이 섞여 있으면 취소하고 목록에서 하나씩 바꿔 주세요)")
+            if typed is None:
+                return False
+            try:
+                signer = signer_id(typed)
+            except SystemExit:
+                problem = "19 같은 숫자로 적어 주세요.\n\n"
+                continue
+            if int(signer[4:]) >= FIRST_OWN_SIGNER:
+                break
+            problem = f"1~{FIRST_OWN_SIGNER - 1}번은 NIA 영상의 수어자예요. {FIRST_OWN_SIGNER}번부터 써 주세요.\n\n"
+        if signer not in st["signer_ids"]:
+            st["signers"].setdefault(signer, "")
+            save_signers(st["signers"])
+            st["signer_ids"] = sorted({*st["signer_ids"], signer}, key=lambda k: int(k[4:]))
+        try:
+            for path in paths:
+                retag_take(path, signer, st["signers"].get(signer) or None)
+        except OSError as exc:
+            print(f"{type(exc).__name__}: {exc}")
+            self.notice("파일 이름을 바꾸지 못해 학습을 시작하지 않았어요")
+            return False
+        finally:
+            self.recount()
+        return True
+
+    def trained(self):
+        """Called for every picture, whichever screen is shown. The new model's folder name once a training ended well."""
+        if not self.trainer.running:
+            return None
+        end = self.trainer.poll()
+        self.st["training"] = self.trainer.text if end is None else None
+        if end is None:
+            return None
+        name, last = end
+        print(last)
+        if name:
+            self.notice(f"{model_number(name)[0]}번 모델 완성! 인식 화면에서 V로 고르세요", "ok", 60)
+            print(f"달라진 것과 점수: models/{name}/CHANGES.md")
+        else:
+            self.notice("학습하지 못했어요 (이유는 터미널에)", "rec", 60)
+            print(f"자세한 내용: {os.path.abspath(self.trainer.log)}")
+        return name
+
     def new_path(self, suffix):
         tag = f"_{self.st['signer']}" if self.st["signer"] else ""
         return f"{TAKES}/{self.word}/{self.cls}/{self.word}_{self.cls}{tag}_{time.strftime('%Y%m%d_%H%M%S')}{suffix}"
@@ -2555,6 +2721,8 @@ class Capture:
         if self.cam.recording:                           # window closed mid-take: keep what was recorded
             self.save()
         self.close_review()
+        if self.trainer.running:
+            print(f"학습은 창을 닫아도 계속됩니다 (끝나면 models/ 에 저장). 진행 상황: {os.path.abspath(self.trainer.log)}")
 
 
 def live(src, cams, forced_unmirror=None, model="ksl", mode="recognize", capture=None):
@@ -2697,6 +2865,9 @@ def live(src, cams, forced_unmirror=None, model="ksl", mode="recognize", capture
             times.append(t)
             st["fps"], st["kp_fps"] = rate(times), rate(kp_times)
             screen.tick()
+            new = screens["capture"].trained()
+            if new and screens["recognize"].loaded:
+                screens["recognize"].new_model(new)
             layout = screen.layout(img)
             if layout != fitted:                         # first frame, another picture size, screen, or DTW panel on / off
                 aspect.ratio = layout[0] / layout[1]

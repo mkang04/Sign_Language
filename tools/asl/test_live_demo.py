@@ -577,6 +577,88 @@ class ProgramTests(unittest.TestCase):
             self.play([None, None, "t", ("click", "play", ...), None, None, 27, None], mode="capture")
         self.assertEqual(rounds, [True, False, True])
 
+    def test_train_button(self):
+        """Photos without a signer get one, the chosen class is trained, and the new model shows up on both screens."""
+        started, got, forms = [], [], []
+
+        def popen(cmd, **options):
+            started.append(cmd)
+            code = ("print('[1/2] 키포인트 a.jpg'); print('[2/3] 채점 REAL19'); import time; time.sleep(.7); "
+                    r"print(r'Saved C:\x\models\ksl_07_mine; words 90%')")
+            return real([sys.executable, "-u", "-c", code], **options)
+
+        def form(title, intro, checks, fields):
+            forms.append((intro, checks, fields))
+            return [on for _, on, _ in checks], ["한글" if len(forms) == 1 else "mine", "메모"]
+
+        def wait(st):
+            t0 = time.time()
+            while st["mode"] == "capture" and st["training"] and time.time() - t0 < 10:
+                time.sleep(.55)
+                got.append(st["training"])
+                return
+
+        real = L.subprocess.Popen
+        with patch.object(L.subprocess, "Popen", popen), patch.object(L, "ask_form", form):
+            seen = self.play([None, ("click", "class_add", None), ("click", "signer", None), "t", None, ("click", "train", None),
+                              *[wait] * 6, lambda st: got.append(st["notice"][0]), L.KEY_TAB, None],
+                             mode="capture", answers=["무동작", "3", "24"])
+        self.assertEqual(forms[0][1], [(c + "   (영상 0, 사진 0)", False, False) for c in list(L.CLASS_INFO)[1:]]
+                         + [("무동작   (영상 0, 사진 1)", True, True)])
+        self.assertIn("영어, 숫자", forms[1][0])                       # asked again because of the name
+        self.assertEqual(started[0][started[0].index("--name"):], ["--name", "mine", "--note=메모", "--add", "무동작"])
+        self.assertIn("NIA 영상의 수어자", seen.questions[-1])
+        self.assertTrue(self.takes(".jpg")[0].split(os.sep)[-1].startswith("no_무동작_REAL24_"))
+        self.assertIn("채점 2/3", got)
+        self.assertIn("7번 모델 완성", got[-1])
+        self.assertIsNone(seen.st["training"])
+        self.assertIn("models/ksl_07_mine/CHANGES.md", seen.printed)
+
+    def test_training_can_be_stopped_or_goes_on_after_closing(self):
+        procs, real = [], L.subprocess.Popen
+
+        def popen(cmd, **options):
+            if cmd[0] == "taskkill":
+                return real(cmd, **options)
+            procs.append(real([sys.executable, "-c", "import time; time.sleep(60)"], **options))
+            return procs[-1]
+
+        with patch.object(L.subprocess, "Popen", popen), patch.object(L, "ask_form", lambda *a: ([False] * 7, ["x", ""])):
+            seen = self.play([None, ("click", "train", None), None, ("click", "train", None), None, ("click", "train", None),
+                              None], mode="capture", answers=[True])
+        self.addCleanup(procs[1].wait)
+        self.addCleanup(procs[1].kill)
+        self.assertIsNotNone(procs[0].poll())                        # stopped
+        self.assertIsNone(procs[1].poll())                           # still running although the window is closed
+        self.assertIn("창을 닫아도 계속", seen.printed)
+
+    def test_a_training_that_ends_while_being_asked_to_stop_is_kept(self):
+        real, procs, got = L.subprocess.Popen, [], []
+        done = "print('[1/2] 채점 REAL01'); import time; time.sleep(1.5); print('Saved models/ksl_07_x; words 90%')"
+
+        def popen(cmd, **options):
+            procs.append(real([sys.executable, "-c", done], **options))
+            return procs[-1]
+
+        def yes():                                                   # the answer comes after the training has ended
+            procs[0].wait()
+            yield True
+
+        with patch.object(L.subprocess, "Popen", popen), patch.object(L, "ask_form", lambda *a: ([False] * 7, ["x", ""])):
+            self.play([None, ("click", "train", None), None, ("click", "train", None), lambda st: time.sleep(.6), None,
+                       lambda st: got.append((st["notice"][0], st["training"]))], mode="capture", answers=yes())
+        self.assertEqual(got, [("7번 모델 완성! 인식 화면에서 V로 고르세요", None)])
+
+    def test_a_failed_training_says_so(self):
+        real = L.subprocess.Popen
+        fail = lambda cmd, **o: real([sys.executable, "-c", "raise SystemExit('no data')"], **o)  # noqa: E731
+        got = []
+        with patch.object(L.subprocess, "Popen", fail), patch.object(L, "ask_form", lambda *a: ([False] * 7, ["x", ""])):
+            seen = self.play([None, ("click", "train", None), *[lambda st: time.sleep(.3)] * 6,
+                              lambda st: got.append((st["notice"][0], st["training"]))], mode="capture")
+        self.assertEqual(got, [("학습하지 못했어요 (이유는 터미널에)", None)])
+        self.assertIn("no data", seen.printed)
+
     def test_shared_camera_settings(self):
         seen = self.play([L.KEY_TAB, "m", "c", None, None, L.KEY_TAB, None])
         self.assertEqual(seen.saved, [{"cam0": {"unmirror": True}}])
