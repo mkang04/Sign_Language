@@ -172,7 +172,85 @@ def fit(x, y, epochs, seed, classes=len(WORDS), arch="cnn"):
     return net.eval()
 
 
-def train(out, epochs=100, seed=0, nia_only=False, none=False, vel=False, gru=False):
+def nia_augmentations(templates, seed, mode="both"):
+    """Keep the source index so a held-out signer never contributes augmented training data."""
+    from tools.experiments.augment_keypoints import augment, load_reference
+
+    for i, template in enumerate(templates):
+        word, name = template["word"], template["name"]
+        if word not in ("hello", "yes") or not name.startswith("NIA_"):
+            continue
+        record, _, path, bounds = load_reference(word, signer(name))
+        if path.stem != name or list(bounds) != template["range"]:
+            raise ValueError(f"Augmentation source mismatch: {name}")
+        speed = 0.85 if int(signer(name)[4:]) % 2 else 1.15
+        hands = ("left", "right") if word == "hello" else ("right",)
+        for method, kind, value in (("speed", "속도", speed), ("noise", "검출", 0.005)):
+            if mode not in ("both", method):
+                continue
+            changed = augment(record, kind, value, seed + i, hands=hands, dropout=0)
+            yield i, features(rd.sequence(changed))
+
+
+def own_position_augmentations(templates):
+    from tools.experiments.augment_keypoints import move_point, shoulder
+
+    for i, template in enumerate(templates):
+        name = template["name"]
+        if template["word"] != "yes" or not name.startswith("OWN_"):
+            continue
+        record = rd.ew.read_record(rd.OWN_REF_ROOT / "kr_yes" / f"{name}.json")
+        frames = list(rd.ew.frames_in_range(record, template["range"])[2])
+        width = np.median([shoulder(f)[1] for f in frames
+                           if all(rd.ew.pose_point(f, j) is not None for j in (11, 12))])
+        if not np.isfinite(width):
+            raise ValueError(f"Missing shoulder width: {name}")
+        shift = np.array([width * (0.03 if int(signer(name)[4:]) % 2 else -0.03), 0])
+        for frame in frames:
+            if frame.get("right_hand"):
+                frame["right_hand"] = [move_point(p, lambda xy: xy + shift) for p in frame["right_hand"]]
+            if frame.get("pose"):
+                frame["pose"][16] = move_point(frame["pose"][16], lambda xy: xy + shift)
+        yield i, features(rd.sequence(record, template["range"]))
+
+
+def own_no_augmentations(templates, mode):
+    """Change one hand in a copy of each OWN no clip, keeping its original timeline."""
+    for i, template in enumerate(templates):
+        name = template["name"]
+        if template["word"] != "no" or not name.startswith("OWN_"):
+            continue
+        record = rd.ew.read_record(rd.OWN_REF_ROOT / "kr_no" / f"{name}.json")
+        frames = list(rd.ew.frames_in_range(record, template["range"])[2])
+        hand = ("left", "right")[i % 2]
+        count = 1 + (i // 2) % 2
+        if mode == "gap":
+            for side in (hand, "right" if hand == "left" else "left"):
+                key, wrist = side + "_hand", rd.WRIST[side]
+                starts = [j for j in range(1, len(frames) - count)
+                          if all(f.get(key) for f in frames[j-1:j+count+1])]
+                if starts:
+                    break
+            if not starts:
+                raise ValueError(f"No continuous hand track: {name}")
+            start = min(starts, key=lambda j: abs(2*j + count - len(frames)))
+            for frame in frames[start:start+count]:
+                frame[key] = None
+                if frame.get("pose"):
+                    frame["pose"][wrist] = None
+        else:
+            key, wrist = hand + "_hand", rd.WRIST[hand]
+            for j in range(len(frames)-1, -1, -1):
+                frame = frames[j]
+                previous = frames[max(0, j-count)]
+                frame[key] = previous.get(key)
+                if frame.get("pose"):
+                    frame["pose"][wrist] = (previous.get("pose") or [None]*33)[wrist]
+        yield i, features(rd.sequence(record, template["range"]))
+
+
+def train(out, epochs=100, seed=0, nia_only=False, none=False, vel=False, gru=False, augment_nia=False,
+          augmentation=None):
     """gru: CNNGRUNet. vel: velocity input (VelNet). none: also learn NONE from none_clips(). The word results then count a "none" answer as not recognized."""
     if epochs < 1:
         raise ValueError("epochs must be positive")
@@ -190,18 +268,34 @@ def train(out, epochs=100, seed=0, nia_only=False, none=False, vel=False, gru=Fa
     x = np.stack([features(t["seq"]) for t in templates])
     y = np.array([labels.index(t["word"]) for t in templates], dtype=np.int64)
     groups = np.array([signer(t["name"]) for t in templates])
+    if augment_nia:
+        augmentation = "both"
+    if augmentation in ("gap", "timing"):
+        variants = list(own_no_augmentations(templates, augmentation))
+    elif augmentation == "position":
+        variants = list(own_position_augmentations(templates))
+    elif augmentation:
+        variants = list(nia_augmentations(templates, seed, augmentation))
+    else:
+        variants = []
+    if augmentation and not variants:
+        raise ValueError("No eligible signs to augment")
+    source_ids = np.array([i for i, _ in variants], dtype=int)
+    train_x = np.concatenate([x, np.stack([v for _, v in variants])]) if variants else x
+    train_y = np.concatenate([y, y[source_ids]])
     rows, folds, truth, predicted = [], [], [], []
     for group in sorted(set(groups)):
         held = groups == group
         training = eligible & ~held
-        missing = sorted(set(range(len(labels))) - set(y[training]))
+        training = np.concatenate([training, training[source_ids]])
+        missing = sorted(set(range(len(labels))) - set(train_y[training]))
         fold = {"group": group, "train_count": int(training.sum()), "eval_count": int(held.sum())}
         if missing:
             fold.update(status="not_evaluable", missing_training_labels=[labels[i] for i in missing])
             folds.append(fold)
             print(f"{group}: skipped, missing training labels {fold['missing_training_labels']}", flush=True)
             continue
-        net = fit(x[training], y[training], epochs, seed, len(labels), arch)
+        net = fit(train_x[training], train_y[training], epochs, seed, len(labels), arch)
         with torch.no_grad():
             probs = net(torch.from_numpy(x[held])).softmax(-1).numpy()
         pred, words = probs.argmax(1), y[held] < len(WORDS)
@@ -223,6 +317,8 @@ def train(out, epochs=100, seed=0, nia_only=False, none=False, vel=False, gru=Fa
     on_none = [(r, a) for r, a in zip(rows, answered) if r["target"] == NONE]
     report = {
         "nia_only": nia_only, "labels": list(labels), "epochs": epochs, "seed": seed,
+        "augment_nia": augmentation in ("both", "speed", "noise"), "augmentation": augmentation,
+        "augmented_count": len(variants),
         "feature_version": "dtw_features_v1", "arch": arch, "channels": CHANNELS,
         "evaluation": "leave-one-group-out; fixed epochs, no model selection or independent test",
         "limitations": ["OWN recordings without signer IDs excluded",
@@ -242,7 +338,8 @@ def train(out, epochs=100, seed=0, nia_only=False, none=False, vel=False, gru=Fa
             target_names=list(labels), output_dict=True, zero_division=0),
         "confusion_matrix": confusion_matrix(truth, predicted, labels=ids).tolist(),
     }
-    net = fit(x[eligible], y[eligible], epochs, seed, len(labels), arch)
+    final = np.concatenate([eligible, eligible[source_ids]])
+    net = fit(train_x[final], train_y[final], epochs, seed, len(labels), arch)
     torch.save({"state_dict": net.state_dict(), "labels": list(labels),
                 "feature_version": "dtw_features_v1", "length": rd.L,
                 "f_in": x.shape[-1], "arch": arch, "channels": CHANNELS}, out / "model.pt")
@@ -292,6 +389,10 @@ def main():
     training.add_argument("--vel", action="store_true", help="velocity input (recommended with --none)")
     training.add_argument("--gru", action="store_true", help="CNN followed by a GRU")
     training.add_argument("--nia-only", action="store_true", help="Use only NIA for hello and what")
+    augment = training.add_mutually_exclusive_group()
+    augment.add_argument("--augment-nia", action="store_true", help="Add speed and landmark noise to NIA hello and yes")
+    augment.add_argument("--augmentation", choices=("speed", "noise", "position", "gap", "timing"),
+                         help="NIA hello/yes speed or noise, OWN yes shift, or OWN no hand gap or delay")
     training.add_argument("--epochs", type=int, default=100)
     training.add_argument("--seed", type=int, default=0)
     inference = commands.add_parser("predict")
@@ -302,7 +403,8 @@ def main():
     torch.set_num_threads(1)
     if args.command == "train":
         out = args.output or new_model_dir(args.name or ("cnn_none" if args.none else "cnn"))
-        train(out, args.epochs, args.seed, args.nia_only, args.none, args.vel, args.gru)
+        train(out, args.epochs, args.seed, args.nia_only, args.none, args.vel, args.gru, args.augment_nia,
+              args.augmentation)
     else:
         print(json.dumps(Recognizer(args.model).predict_keypoints(
             rd.ew.read_record(args.record), args.trimmed), ensure_ascii=False, indent=2))
