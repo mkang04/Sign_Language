@@ -73,6 +73,7 @@ tools/
 │   ├── evaluate_recognizer.py    🟡  수어자별 인식 평가 및 준비·마무리 동작 거절 효과 검증 (--background)
 │   │                                 frame_review.py --export face / ranges / preview / all-views 중 하나로 출력
 │   ├── cnn_baseline.py           🟢  DTW 특징으로 학습한 KSL CNN → models/ksl_<번호>_<이름>. 앱은 3번을 씀 (app/engine.py의 KSL_MODEL)
+│   ├── model_record.py           🟢  모델마다 무엇이 추가되고 달라졌는지 기록 → models/ksl_<번호>_<이름>/CHANGES.md, models/KSL_MODELS.md (학습하면 자동)
 │   └── tests/test_*.py               단위 테스트 (cnn_baseline, evaluate_wrist, frame_review,
 │                                     openpose, recognize_dtw, sign_feedback, sign_rules)
 │
@@ -121,11 +122,11 @@ sign_app.py
 |---|---|
 | 앱 실행 | `tools\app\sign_app.py` |
 | 실시간 데모 | `tools\asl\live_demo.py` (`--asl`로 ASL 모드, `--ksl-model 번호`로 KSL 모델 지정(1 = DTW), `--list`로 카메라 목록, Tab으로 촬영 화면) |
-| KSL 모델 학습 | `-m tools.ksl.cnn_baseline train --none --vel --name 이름` → `models/ksl_<다음 번호>_이름` |
+| KSL 모델 학습 | `-m tools.ksl.cnn_baseline train --none --vel --name 이름` → `models/ksl_<다음 번호>_이름`. `--add none_paper`로 촬영한 클래스를 "수어 아님"에 추가. 모델별 변경 기록은 폴더 안 `CHANGES.md`와 [models/KSL_MODELS.md](../models/KSL_MODELS.md)에 자동 저장 |
 | ASL 모델 학습 | `tools\asl\train.py --background --vel` → `models/en_v3` |
 | ASL 자체 점검 | `tools\asl\infer.py --check` |
 | KSL 인식 점검 | `tools\ksl\evaluate_recognizer.py --all-examples` |
-| KSL 예제 촬영 | `tools\asl\live_demo.py --capture` (Space 영상, T 사진, 클래스 카드에서 클래스 추가·이름 변경·삭제. `--signer 19 --name 이름`으로 수어자 지정) |
+| KSL 예제 촬영 | `tools\asl\live_demo.py --capture` (Space 영상, T 사진, 클래스 카드에서 클래스 추가·이름 변경·삭제, **모델 학습** 버튼으로 고른 클래스를 "수어 아님"에 넣어 새 모델 학습. `--signer 19 --name 이름`으로 수어자 지정) |
 | KSL 정답 추가 | `tools\ksl\add_reference.py` |
 | live_demo 기록을 KSL 정답으로 옮기기 | `tools\ksl\add_reference.py --live <기록 폴더> --signer 19` |
 | 전체 테스트 | `python -m unittest` 뒤에 `tools.<폴더>.test_<이름>` 모듈 나열 (예: `tools.test_nets tools.ksl.tests.test_recognize_dtw`) |

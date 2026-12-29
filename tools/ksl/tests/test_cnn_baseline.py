@@ -166,5 +166,102 @@ class BaselineTests(unittest.TestCase):
             self.assertEqual(cnn.Recognizer(Path(directory) / 'model.pt').labels, [*cnn.WORDS, cnn.NONE])
 
 
+class AddedClassTests(unittest.TestCase):
+    """Photos / videos recorded in live_demo.py as "not a sign", and the record of what each model changed."""
+
+    def setUp(self):
+        torch.set_num_threads(1)
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        self.clip = record(line((0, 0), (.5, .2), 20))
+        self.records = {}
+        for patcher in (patch.object(cnn, 'EXAMPLES', self.root / 'example'), patch.object(cnn, 'MODELS', self.root / 'models'),
+                        patch.object(cnn.model_record, 'MODELS', self.root / 'models'),
+                        patch.object(cnn, 'example_record', lambda p: self.records.get(p.stem, self.clip))):
+            patcher.start()
+            self.addCleanup(patcher.stop)
+        (self.root / 'models').mkdir()
+
+    def take(self, name):
+        word, rest = name.split('_', 1)
+        path = self.root / 'example' / word / rest.split('_REAL')[0].split('_2026')[0] / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.touch()
+
+    def train(self, name, words=cnn.WORDS, **options):
+        seq = cnn.rd.sequence(self.clip)
+        clips = [dict(word=w, name=f'OWN_{w}_REAL{n}_F', range=[0, 19], seq=seq) for w in words for n in (19, 20)]
+        nones = [dict(word=cnn.NONE, name=f'OWN_no_REAL{n}_F', phase='after', range=[0, 19], seq=seq) for n in (19, 20)]
+        with patch.object(cnn.rd, 'load_templates', return_value=clips), \
+                patch.object(cnn.rd, '_part_templates', return_value=options.pop('more', [])), \
+                patch.object(cnn, 'none_clips', return_value=nones):
+            return cnn.train(None, epochs=1, none=True, vel=True, name=name, **options)
+
+    def test_a_photo_is_a_hand_held_still_and_a_video_is_cut(self):
+        self.records['what_paper_REAL19_20261229_100000'] = {**self.clip, 'frames': self.clip['frames'][:1]}
+        for name in ('what_paper_REAL19_20261229_100000.jpg', 'no_paper_REAL20_20261229_100001.mp4', 'no_paper_REAL20_20261229_100001.capture.json'):
+            self.take(name)
+        with patch.object(cnn.rd, 'segment', return_value=(3, 15)):
+            clips, skipped = cnn.example_clips(['paper'])
+        self.assertEqual([(t['phase'], t['range'], t['class'], t['word']) for t in clips],
+                         [('video', [3, 15], 'paper', 'none'), ('photo', [0, 29], 'paper', 'none')])
+        photo = cnn.features(clips[1]['seq'])
+        self.assertTrue(photo[:, 36:].any())
+        np.testing.assert_allclose(photo, np.repeat(photo[:1], len(photo), 0), atol=1e-6)
+        self.assertEqual(skipped, [])
+
+    def test_takes_that_cannot_be_used_are_reported(self):
+        with self.assertRaisesRegex(ValueError, 'paper'):
+            cnn.example_clips(['paper'])                                  # nothing recorded
+        self.take('what_paper_20261229_100000.jpg')
+        with self.assertRaisesRegex(ValueError, '수어자 번호가 없는 파일이 1개'):
+            cnn.example_clips(['paper'])
+        for path in (self.root / 'example/what/paper').iterdir():
+            path.unlink()
+        empty = {**self.clip, 'frames': [{'frame': 0, 'pose': self.clip['frames'][0]['pose'], 'left_hand': None, 'right_hand': None}]}
+        self.records['what_paper_REAL19_20261229_100001'] = empty
+        self.take('what_paper_REAL19_20261229_100001.jpg')
+        with self.assertRaisesRegex(ValueError, '손이 보이는'):
+            cnn.example_clips(['paper'])
+        self.take('what_paper_REAL19_20261229_100002.jpg')
+        clips, skipped = cnn.example_clips(['paper'])
+        self.assertEqual((len(clips), skipped), (1, ['what_paper_REAL19_20261229_100001.jpg']))
+
+    def test_every_model_records_what_changed(self):
+        first = self.train('plain')
+        self.take('what_paper_REAL21_20261229_100000.jpg')
+        more = [dict(word='what', name='OWN_what_new_REAL22_F', range=[0, 19], seq=cnn.rd.sequence(self.clip))]
+        report = self.train('paper', extra=['paper'], note='open | palm', more=more)
+        self.assertEqual(first['extra'], {})
+        self.assertEqual(report['extra'], {'paper': {'photos': 1, 'videos': 0, 'signers': ['REAL21']}})
+        self.assertEqual(report['none']['count'], 2)                      # the added class is counted apart
+        models = self.root / 'models'
+        old, new = ((models / f / 'CHANGES.md').read_text(encoding='utf-8') for f in ('ksl_02_plain', 'ksl_03_paper'))
+        self.assertIn('첫 학습 모델', old)
+        for text in ('- 메모: open | palm', '비교한 모델: 2번 plain', '- what 1개 추가', '- 수어 아님: paper 1개 추가',
+                     '- what_paper_REAL21_20261229_100000', '- OWN_what_new_REAL22_F', '한 사람만 찍은 클래스'):
+            self.assertIn(text, new)
+        self.assertNotIn('no: ', new)
+        table = (models / 'KSL_MODELS.md').read_text(encoding='utf-8')
+        self.assertIn('what +1; paper +1', table)
+        self.assertIn('open / palm', table)
+        (models / 'ksl_03_paper' / 'CHANGES.md').write_text('my notes', encoding='utf-8')
+        self.train('again')                                               # without the class
+        self.assertEqual((models / 'ksl_03_paper' / 'CHANGES.md').read_text(encoding='utf-8'), 'my notes')
+        self.assertIn('paper 1개 제외', (models / 'ksl_04_again' / 'CHANGES.md').read_text(encoding='utf-8'))
+
+    def test_a_failed_training_leaves_no_numbered_folder(self):
+        for options in (dict(extra=['paper']), dict(name='../x')):
+            with self.assertRaises(ValueError):
+                self.train(**{'name': 'x', **options})
+        with self.assertRaises(ValueError):
+            cnn.train(None, name='x', extra=['paper'])                    # needs the none class
+        self.assertEqual(list((self.root / 'models').iterdir()), [])
+
+    def test_folds_in_other_processes_give_the_same_answers(self):
+        self.assertEqual(self.train('one')['predictions'], self.train('two', workers=2)['predictions'])
+
+
 if __name__ == '__main__':
     unittest.main()
