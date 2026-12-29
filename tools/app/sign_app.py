@@ -681,7 +681,7 @@ class CameraView(QWidget):
         text, dot = self._pill_text()
         self._pill(p, outer.left() + 18, outer.top() + 18, text, dot)
 
-    def _pill_text(self):
+    def _pill_text(self, english=False):
         st = self.status
         if not self.target:
             if not self.ready:
@@ -702,7 +702,7 @@ class CameraView(QWidget):
         if self.stage == "success":
             return "Correct!", C["ok"]
         lang = STAGE_LANG.get(self.stage, "")
-        word = info["label"] if self.stage == "asl" else info["ko"]
+        word = info["label"] if english or self.stage == "asl" else info["ko"]
         if st.get("recording"):
             return "Watching" + ("." * self.dots if MOTION else "…"), C["rec"]
         if st.get("waiting"):
@@ -720,7 +720,11 @@ class CameraView(QWidget):
         ic = QRectF(r.center().x() - size / 2, r.center().y() - 96, size, size)
         p.setBrush(QColor(255, 255, 255, 30))
         p.drawEllipse(ic.adjusted(-18, -18, 18, 18))
-        if self.mode == "searching":
+        if self.mode == "phone":
+            icons.paint(p, "camera", "#FFFFFF", ic, 1.8)
+            title = "Waiting for your phone"
+            sub = "Open the phone demo link and allow camera access."
+        elif self.mode == "searching":
             icons.paint(p, "camera", "#FFFFFF", ic, 1.8)
             title = "Looking for your camera" + ("." * self.dots if MOTION else "…")
             sub = "This takes a few seconds."
@@ -2211,7 +2215,7 @@ class MainWindow(QWidget):
             "word": "Keys:  Esc skip practice   ·   P watch the video again   ·   S camera settings",
             "bonus": "Keys:  Esc back to main   ·   S camera settings"}
 
-    def __init__(self, guides_path=None):
+    def __init__(self, guides_path=None, phone=False):
         super().__init__()
         from engine import Engine
         from live_demo import MAX_SEC, STILL_SEC
@@ -2234,6 +2238,7 @@ class MainWindow(QWidget):
         self.showing_result = False
 
         self.engine = Engine(guides_path)
+        self.engine.phone = phone
         self.engine.frame_ready.connect(self.on_frame)
         self.engine.status.connect(self.on_status)
         self.engine.step.connect(self.on_step)
@@ -2399,6 +2404,9 @@ class MainWindow(QWidget):
         self.home_cam = Card(pad=0)
         self.home_cam.body.setContentsMargins(SHADOW + 10, SHADOW + 8, SHADOW + 10, SHADOW + 12)
         self.camera = CameraView(self.rescan, self.open_settings)        # one camera view, moved between pages
+        if self.engine.phone:
+            self.phone_timer = QTimer(self, interval=80, timeout=self._phone_overlay)
+            self.phone_timer.start()
         self.home_cam.body.addWidget(self.camera)
         bottom.addWidget(self.home_cam, 1)
         self.panel = FeedbackPanel(self.try_again, self.next_word)
@@ -2984,6 +2992,17 @@ class MainWindow(QWidget):
             self.engine.active = True
 
     # ------------------------------------------------------------ engine signals
+    def _phone_overlay(self):
+        camera = self.camera
+        text, color = camera._pill_text(english=True)
+        signing = camera.ready and camera.stage in ("asl", "ksl")
+        self.engine.phone_overlay = {
+            "type": "camera", "text": text, "color": color,
+            "line": camera.status.get("line") if signing else None,
+            "recording": signing and bool(camera.status.get("recording")),
+            "countdown": camera.countdown, "notice": camera.notice,
+        }
+
     def on_frame(self, img):
         self.camera.set_image(img)
 
@@ -3212,7 +3231,7 @@ def main(args):
     app.setFont(font(16, 500))
     app.setStyleSheet(theme.stylesheet())
     sounds.init(app)                          # 효과음: 버튼 클릭 · 카드 호버 · 카운트다운
-    win = MainWindow()
+    win = MainWindow(phone="--phone" in args)
     screen = app.primaryScreen().availableGeometry()
     w, h = min(1440, int(screen.width() * 0.92)), min(940, int(screen.height() * 0.92))
     win.resize(max(w, win.minimumWidth()), max(h, win.minimumHeight()))

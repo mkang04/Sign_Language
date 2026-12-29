@@ -518,6 +518,29 @@ class BonusStageTests(unittest.TestCase):
 
 
 class EngineTests(unittest.TestCase):
+    def test_phone_preview_holds_only_missing_parts_briefly(self):
+        worker = engine.Engine()
+        points = {"pose": None, "left_hand": [[1, 2]], "right_hand": None}
+        worker._display_points(points, 640, 480, 1.0)
+        missing = dict(points, left_hand=None, right_hand=[[3, 4]])
+        preview = worker._display_points(missing, 640, 480, 1.1)
+        self.assertEqual(preview["left_hand"], points["left_hand"])
+        self.assertEqual(preview["right_hand"], missing["right_hand"])
+        self.assertIsNone(missing["left_hand"])
+        self.assertIsNone(worker._display_points(missing, 640, 480, 1.3)["left_hand"])
+        self.assertIsNone(worker._display_points(missing, 480, 640, 1.1)["left_hand"])
+
+    def test_phone_skeleton_preserves_orientation(self):
+        from tools.phone_demo.server import to_keypoints
+        from tools.phone_demo.test_server import frame_msg
+
+        worker = engine.Engine()
+        for w, h in ((720, 1280), (1280, 720)):
+            kp, width, height = to_keypoints(frame_msg(w=w, h=h))
+            image = worker._skeleton(kp, width, height)
+            self.assertEqual(image.width() * h, image.height() * w)
+            self.assertNotEqual(image.pixel(0, 0), image.pixel(image.width() - 75, 150))
+
     """The real camera thread's loop with a fake camera, extractor (slower than the camera) and pipeline."""
 
     def play(self, commands, frames=60, extract_sec=.05):
