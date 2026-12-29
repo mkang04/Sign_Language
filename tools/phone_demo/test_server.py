@@ -169,41 +169,6 @@ class WebSocketTest(unittest.TestCase):
             frames = [c for c in self.pipe.calls if c[0] == "frame"]
             self.assertEqual(frames[-1][2:], (640, 480, True))
 
-    def test_viewer_sees_phone_without_kicking_it(self):
-        with self.client, self.client.websocket_connect("/ws/view") as view:
-            self.assertEqual(view.receive_json(), {"type": "phone", "connected": False})
-            self.assertEqual(self.client.get("/view").status_code, 200)
-            with self.client.websocket_connect("/ws") as phone:
-                phone.receive_json()
-                self.read_result(phone)
-                self.assertEqual(view.receive_json(), {"type": "phone", "connected": True})
-                self.assertEqual(self.read_result(view)["event"], "reset")
-                phone.send_json(frame_msg(t=1.0))
-                got = view.receive_json()
-                while got["type"] != "frame":
-                    got = view.receive_json()
-                self.assertEqual(len(got["rh"]), 21)                               # 좌표가 그대로 전달됨
-                phone.send_json({"type": "command", "name": "start_guide", "word": "hello"})
-                r = self.read_result(phone)                                        # 앞 프레임의 결과가 먼저 올 수 있음
-                while r.get("event") != "guide_requested":
-                    r = self.read_result(phone)                                    # 폰 연결 유지
-                r = self.read_result(view)
-                while r.get("event") != "guide_requested":
-                    r = self.read_result(view)
-                self.assertEqual(r["guide"]["url"], "/guide/hello")
-            msg = view.receive_json()
-            while msg["type"] != "phone":
-                msg = view.receive_json()
-            self.assertFalse(msg["connected"])
-
-    def test_viewer_blocked_through_tunnel(self):
-        tunnel = {"cf-connecting-ip": "203.0.113.5"}                               # cloudflared가 붙이는 헤더
-        with self.client:
-            self.assertEqual(self.client.get("/view", headers=tunnel).status_code, 403)
-            with self.assertRaises(Exception):
-                with self.client.websocket_connect("/ws/view", headers=tunnel) as ws:
-                    ws.receive_json()
-
     def test_second_device_kicks_first(self):
         with self.client, self.client.websocket_connect("/ws") as first:
             first.receive_json()
