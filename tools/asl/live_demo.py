@@ -1006,14 +1006,6 @@ def exclude_you(r):
     return r | {"probs": probs}
 
 
-def exclude_you(r):
-    probs = {word: score for word, score in r["probs"].items() if word != "you"}
-    if r["label"] == "you":
-        return r | dict(id=None, label=None, asl=None, recognized=False, confidence=0.0,
-                        probs=probs, reason="excluded_word")
-    return r | {"probs": probs}
-
-
 def cnn_result(r, name, threshold):
     """cnn_baseline.Recognizer result -> the dict the panel / log use. confidence = the model's top score."""
     if r["label"] == "you":
@@ -1263,7 +1255,7 @@ def draw_panel(h, text, st):
     # history card: as many recent rows as fit above the shortcuts
     row_h = 3 * S
     top = y
-    keys = [("1–6", "정답 (0 수어 아님)"), ("Space", "수동 녹화"), ("- / =", "기준값"),
+    keys = [(f"1–{len(TRUTH_WORDS)}", "정답 (0 수어 아님)"), ("Space", "수동 녹화"), ("- / =", "기준값"),
             ("F", "거울 보기" + (" 켬" if st["mirror"] else " 끔")), ("M", "좌우 보정" + (" 켬" if st["unmirror"] else " 끔")),
             ("C", "카메라 바꾸기"), ("K", "ASL / KSL"), ("V", "KSL 모델"), ("Q", "종료")]
     keys = [k for k in keys if k[0] != "C"]               # c is written on the camera card
