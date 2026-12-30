@@ -1,92 +1,67 @@
 # 폰 시연 (C 방식)
 
-폰을 카메라로 쓰고, 인식은 PC가 맡는 시연용 웹페이지와 서버입니다. 앱 설치는 필요 없습니다.
+휴대폰 브라우저에서 MediaPipe가 카메라 영상의 관절 좌표를 추출해 PC로 보내요. PC가 수어와 자세를 판정하고 결과를 휴대폰에 표시해요. 영상은 휴대폰에만 남고, 별도 앱 설치는 필요 없어요.
 
-```
+```text
 폰 브라우저 (static/)                                      PC (server.py)
 카메라 → MediaPipe Holistic JS → 관절 좌표 ── WebSocket /ws ──→ SignPipeline (앱과 같은 인식·판정)
                      화면에 결과 표시 ←────────── 결과 (상태, 안내 문구, 노란 선) ──┘
 ```
 
-- 카메라 영상은 폰 밖으로 나가지 않습니다. 좌표(프레임당 약 3KB)만 보냅니다.
-- 판정은 데스크톱 앱과 똑같은 `tools/pipeline` `SignPipeline(form_check=True)`이 합니다.
-- 시연용이라 **한 번에 한 기기만** 연결할 수 있습니다. 다른 기기가 접속하면 이전 기기의 연결이 끊깁니다.
+## 처음 설치할 때
 
-## 1. 설치
+Windows에 Python 3.12를 설치한 뒤 프로젝트 루트에서 PowerShell을 열고 실행하세요. 이미 설치한 항목은 건너뛰세요.
 
 ```powershell
-.venv\Scripts\pip install -r requirements.txt     # fastapi, uvicorn, websockets, httpx 추가됨
-```
-
-## 2. 서버 켜기 (프로젝트 루트에서)
-
-```powershell
-.venv\Scripts\python.exe -m tools.phone_demo.server            # 기본 포트 8000
-```
-
-처음 접속하면 모델을 불러오느라 몇 초(약 3~10초) 걸립니다.
-
-## 3-a. PC에서 먼저 시험하기
-
-PC 브라우저(Chrome)에서 <http://localhost:8000> 을 엽니다. `localhost`는 HTTPS가 아니어도 카메라가 켜집니다.
-
-## 3-b. 폰에서 접속하기 (HTTPS 필요)
-
-폰 브라우저는 **HTTPS 주소에서만** 카메라를 켭니다. `http://192.168.x.x:8000`으로는 카메라가 켜지지 않습니다.
-가장 쉬운 방법은 무료 터널로 임시 HTTPS 주소를 만드는 것입니다. 서버를 켠 채로 **새 터미널**에서 실행하세요.
-
-**cloudflared (계정 필요 없음, 추천)**
-
-```powershell
+py -3.12 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
 winget install --id Cloudflare.cloudflared
-cloudflared tunnel --url http://localhost:8000
 ```
 
-출력에 나오는 `https://<임의 이름>.trycloudflare.com` 주소를 폰에서 엽니다. 끄면 주소가 사라지고, 다시 켜면 새 주소가 나옵니다.
+## 설치 후 매번 실행할 때
 
-**ngrok (가입 필요)**
+프로젝트 루트에서 PowerShell 창 두 개를 열고 아래 두 방식 중 하나를 선택하세요.
+
+### 1. Sign App에서 휴대폰을 카메라로 사용하기 (8001)
+
+첫 번째 창에서 Sign App을 실행하면 휴대폰 연결 서버도 자동으로 시작돼요.
 
 ```powershell
-ngrok http 8000
+.\.venv\Scripts\python.exe tools/app/sign_app.py --phone
 ```
 
-> 주소를 아는 사람은 누구나 접속할 수 있으니 시연이 끝나면 터널을 꺼 주세요.
-> PC가 켜져 있어야 하고, 폰과 PC가 같은 와이파이일 필요는 없습니다.
+두 번째 창에서 터널을 여세요.
 
-## 4. 사용 순서
-
-4. 3초 카운트다운 뒤 한국수어를 합니다. 손을 **노란 선 위로** 올렸다가 내리면 한 동작으로 잘려 판정됩니다.
-
-폰은 세워서 가슴~머리가 다 보이게, 1~1.5m 떨어진 곳에 두면 가장 잘 됩니다.
-
-## 주소 옵션
-
-| 옵션 | 기본값 | 설명 |
-|---|---|---|
-| `?mc=2` | 1 | MediaPipe 모델 크기. 학습 데이터는 2로 뽑았지만 폰에서는 느려서 기본 1. 최신 폰이면 2로 시험해 보세요 |
-| `?fps=12` | 15 | 좌표를 보내는 최대 초당 횟수. 폰이 뜨거워지거나 느리면 낮추세요 (12fps에서도 구간 자르기 검증됨) |
-
-예: `https://<주소>/?mc=2`
-
-## 주의
-
-- **MediaPipe 버전 차이**: 폰은 Holistic JS(`@mediapipe/holistic@0.5.1675471629`), 학습은 Python `mediapipe==0.10.21`입니다.
-  같은 계열 모델이지만 좌표가 완전히 같지는 않아서, 웹캠 앱보다 인식률이 조금 낮을 수 있습니다.
-- MediaPipe JS 파일은 jsDelivr CDN에서 받으므로 **폰에 인터넷이 연결돼 있어야** 합니다.
-- 안내 영상은 `data/kr_temp/`(국립국어원 한국수어사전)에서 보냅니다. 저작권 때문에 이 서버를 공개 주소로 오래 열어 두지 마세요.
-
-## 파일
-
-```
-tools/phone_demo/
-├── server.py        FastAPI 서버: /, /guide/{word}, WebSocket /ws, /static
-├── test_server.py   가짜 파이프라인으로 메시지 변환·시계·WebSocket 흐름 테스트
-└── static/
-    ├── index.html   폰 화면 구성
-    ├── style.css    앱과 같은 색 (tools/app/theme.py)
-    ├── app.js       카메라, MediaPipe JS, 좌표 전송, 결과 표시
+```powershell
+cloudflared tunnel --url http://127.0.0.1:8001
 ```
 
-테스트: `.venv\Scripts\python.exe -m unittest tools.phone_demo.test_server`
+---
 
-메시지 형식은 [server.py](server.py) 맨 위 설명을 보세요.
+### 2. 휴대폰에서 웹 시연만 하기 (8000)
+
+PC에서 Sign App 창을 띄우지 않고 휴대폰 화면만으로 수어 인식과 자세 안내를 보여 줄 때 사용해요. 예를 들어 시연자가 휴대폰에서 직접 연습을 시작하고 결과까지 확인할 때 이 방식을 선택하세요. PC에서는 웹 서버와 터널을 계속 실행해 두세요.
+
+첫 번째 창에서 웹 서버를 실행하세요.
+
+```powershell
+.\.venv\Scripts\python.exe -m tools.phone_demo.server
+```
+
+두 번째 창에서 터널을 여세요.
+
+```powershell
+cloudflared tunnel --url http://127.0.0.1:8000
+```
+
+---
+
+### 휴대폰 연결 및 종료 (공통)
+
+두 번째 PowerShell 창에서 `cloudflared tunnel`을 실행한 직후 **출력 초반**을 보세요. `Your quick Tunnel has been created! Visit it at` 문구 바로 아래에 `https://…trycloudflare.com` 주소가 나와요. 로그가 많이 내려갔다면 위로 스크롤해 `trycloudflare.com`을 찾으세요.
+
+그 줄의 HTTPS 주소 전체를 휴대폰 브라우저에서 열고 카메라 접근을 허용하세요. 터널을 다시 시작하면 새 주소가 나와요.
+
+팀원마다 PC와 휴대폰이 한 대씩 있으면 각자 동시에 실행할 수 있어요. 각자 자기 PC에 표시된 주소를 사용하세요. 터널 하나에는 휴대폰 한 대만 연결할 수 있어요.
+
+시연 중에는 두 창을 열어 두세요. 주소를 아는 사람은 누구나 접속할 수 있으니 끝나면 터널 창에서 Ctrl+C를 누르고 Sign App을 닫거나 웹 서버를 종료하세요.
