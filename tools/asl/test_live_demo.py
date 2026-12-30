@@ -158,8 +158,24 @@ class WindowTests(unittest.TestCase):
                 self.assertEqual(out.shape, (size[1], size[0], 3))
                 x0, y0, x1, y1 = next(h for h in st["hits"] if h[4] == "unmirror")[:4]
                 s, (ox, oy) = st["scale"], st["origin"]
-                x, y = L.to_layout(st, round(ox + (1280 + x0 + 2) * s), round(oy + (y0 + 2) * s))
+                x, y = L.to_layout(st, round(ox + (L.LEFT_W + x0 + 2) * s), round(oy + (y0 + 2) * s))
                 self.assertTrue(x0 <= x <= x1 and y0 <= y <= y1)
+
+    def test_the_camera_size_does_not_change_the_text_size_and_models_can_be_clicked(self):
+        st, text = self.state() | {"ksl_models": [f"ksl_{i:02d}_cnn_gru_five_mixed" for i in range(2, 12)]}, L.Text()
+        kp, seg, layouts = {"pose": None, "left_hand": None, "right_hand": None}, SimpleNamespace(line_y=lambda: None), set()
+        for w, h in ((640, 480), (1920, 1080), (720, 1280)):
+            img = L.np.full((h, w, 3), 255, L.np.uint8)
+            layouts.add(L.picture_size(img, st, text))
+            out = L.draw_picture((1230, 993), img, kp, seg, text, st)
+            ys, xs = L.np.nonzero((out[:, :int(L.LEFT_W * st["scale"])] == 255).all(axis=2))    # the white camera picture
+            vw, vh, _ = L.view_size(img)
+            self.assertAlmostEqual(vw / vh, w / h)
+            self.assertGreaterEqual(len(xs), .98 * vw * vh * st["scale"] ** 2)                    # all of it is there
+            models = [hit for hit in st["hits"] if hit[4] == "model"]
+            self.assertEqual(len(models), 2 + 11)                                                # ASL / KSL, DTW + 10 models
+            self.assertTrue(all(-L.LEFT_W < x0 < x1 < 0 and L.PAD + vh < y0 < y1 for x0, y0, x1, y1, *_ in models))
+        self.assertEqual(layouts, {(L.LEFT_W + L.PANEL_W, L.MIN_H)})
 
     def test_dragging_keeps_the_ratio_and_the_smallest_size(self):
         from ctypes import wintypes
@@ -679,14 +695,17 @@ class ProgramTests(unittest.TestCase):
                 return {"id": None, "label": "no", "asl": "NO", "confidence": .9, "recognized": True,
                         "probs": {"no": .9}, "model": name}
 
-        real_compose = L.compose
+        real_compose, real_person = L.compose, L.draw_person
 
-        def compose(size, layout, img, text, st, *rest):
+        def compose(size, layout, text, st, *rest):
             seen.st = st
             seen.modes.append(st["mode"])
-            seen.shapes.append(img.shape[:2])
             seen.reviews += bool(st["mode"] == "capture" and st["review"])
-            return real_compose(size, layout, img, text, st, *rest)
+            return real_compose(size, layout, text, st, *rest)
+
+        def draw_person(img, *rest):
+            seen.shapes.append(img.shape[:2])
+            return real_person(img, *rest)
 
         def key(_):
             time.sleep(.012)                                         # let the camera thread run
@@ -714,7 +733,7 @@ class ProgramTests(unittest.TestCase):
         real_capture = L.cv2.VideoCapture
         cams = [{"index": i, "name": f"cam{i}", "ok": True, "live": True} for i in (0, 1)]
         nothing = lambda *a, **k: None  # noqa: E731
-        fakes = dict(ROOT=tmp.name, Models=FakeModels, compose=compose, ask_text=ask, ask_yes=ask, no_ime=nothing, dpi_aware=nothing,
+        fakes = dict(ROOT=tmp.name, Models=FakeModels, compose=compose, draw_person=draw_person, ask_text=ask, ask_yes=ask, no_ime=nothing, dpi_aware=nothing,
                      has_guide=lambda w: False, client_size=lambda w: (1000, 640), load_cam_settings=dict,
                      fit_window=lambda *a, scale=None: seen.scales.append(scale) or True, save_cam_settings=seen.saved.append)
         window = dict(VideoCapture=open_cap, waitKeyEx=key, setMouseCallback=lambda w, f: mouse.append(f),
@@ -735,9 +754,10 @@ class ProgramTests(unittest.TestCase):
         self.assertEqual(seen.shapes[0], (480, 640))
         self.assertEqual(seen.shapes[-1], (720, 1280))
         self.assertEqual(len(seen.caps), 1)                          # the camera stays open
-        first, _, back, _ = seen.scales                              # 인식 comes back as large as it was left
+        first, new, back, _ = seen.scales                            # 인식 comes back as large as it was left
         self.assertIsNone(first)
-        self.assertAlmostEqual(back, min(1000 / (640 + L.PANEL_W), 640 / L.MIN_H))
+        self.assertAlmostEqual(new * L.CAPTURE_MIN_H, back * L.MIN_H)   # 촬영 for the first time: as high as the window was
+        self.assertAlmostEqual(back, min(1000 / (L.LEFT_W + L.PANEL_W), 640 / L.MIN_H))
 
     def test_a_take_is_recorded_and_keeps_the_screen(self):
         seen = self.play([L.KEY_TAB, None, None, " ", None, L.KEY_TAB, "c", "m", ("click", "mode", "recognize"), None, None, " "])

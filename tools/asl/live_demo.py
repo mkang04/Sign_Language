@@ -160,6 +160,8 @@ Segmenter (수동 자르기 규칙의 스트림 버전. 실시간 fps(CPU에서 
 
 창 크기: 모서리를 끌면 가로세로 비율이 유지된다. 글자는 창 크기에 맞는 글꼴로 매번 새로 그려서 줄여도 흐려지지 않는다.
     글자를 읽을 수 있는 크기(MIN_SCALE)보다 작게는 줄어들지 않는다. 최대화하면 남는 곳은 배경색으로 채운다.
+    인식 화면의 카메라 그림은 카메라 해상도와 관계없이 같은 칸(VIEW_BOX)에 맞춰 그린다. 전에는 해상도가 높은 카메라일수록
+    글자가 작아졌다. 그림만 줄이는 것이고, 인식과 저장에는 카메라가 준 크기 그대로 쓴다.
 
 키 (두 화면 공통):
     Tab  인식 / 촬영 화면 전환      q / Esc  종료 (Esc는 리뷰 중이면 리뷰만 닫음)
@@ -632,9 +634,12 @@ GAP = 2 * S               # between cards (16)
 RADIUS = 10
 FS = {"caption": 13, "body": 15, "title": 17, "result": 44}   # type scale (Malgun Gothic, Korean legible >= 13)
 PANEL_W = 400
+LEFT_W = 640              # 인식 screen, left column: camera picture, models, shortcuts
+VIEW_BOX = LEFT_W - 2 * PAD, 45 * S   # the camera picture is drawn as large as fits in here, whatever the camera's own size
+MODEL_COLS = 3            # KSL models per row
 WEIGHT_W = 320            # DTW weights, to the right of the main panel
 WEIGHT_STEP = 0.25
-MIN_H = 1112              # the panel needs this height; smaller camera images are padded below
+MIN_H = 848               # the panel needs this height. The lower, the larger the text: a screen is wide but not high
 MIN_SCALE = 0.7           # smallest window the user can drag to: the 13 px text is still ~9 px there
 
 
@@ -798,8 +803,7 @@ def no_picture_warning(view, st, busy):
     """Banner on the camera image when the current camera gave no live picture when it was checked."""
     cur = next((c for c in st["cams"] if c["index"] == st["cam_src"]), None)
     if cur is not None and not cur["live"] and not busy:
-        pill(view, 3 * S, 3 * S, "NO PICTURE from this camera - pick another one (c) or 'rescan' in the panel",
-             bgr("warn"))
+        pill(view, 3 * S, 3 * S, "NO PICTURE - pick another camera (c) or rescan", bgr("warn"))
 
 
 def model_number(name):
@@ -838,19 +842,17 @@ def shorten(t, label, font, width):
 
 
 def model_card_height(t, st):
-    cap_h = t.height("caption")
-    rows = (len(st["ksl_models"]) + 2) // 2  # DTW included
+    cap_h, chip_h = t.height("caption"), t.height("body") + S
+    rows = -(-(len(st["ksl_models"]) + 1) // MODEL_COLS)  # DTW included
     note_h = S // 2 + cap_h if st.get("model_note") or not st["ksl_models"] else 0
-    return (2 * CARD_PAD + 2 * (cap_h + S // 2) + cap_h + 2 * S
-            + rows * (cap_h + S + S // 2) - S // 2 + note_h)
+    return 2 * CARD_PAD + 2 * (cap_h + S // 2) + chip_h + S + rows * (chip_h + S // 2) - S // 2 + note_h
 
 
 def draw_model_card(t, y, x0, x1, st, hits):
-    """인식 모델 card: ASL / KSL (click or k), then one chip per KSL model, two per row (click or v): DTW + every
+    """인식 모델 card: ASL / KSL (click or k), then one chip per KSL model, MODEL_COLS per row (click or v): DTW + every
     trained model found. A model that failed to load shows why, in amber text."""
     ix0, ix1 = x0 + CARD_PAD, x1 - CARD_PAD
-    cap_h = t.height("caption")
-    chip_h = cap_h + S
+    cap_h, chip_h = t.height("caption"), t.height("body") + S
     note = st.get("model_note")
     ksl = ["ksl", *st["ksl_models"]]
     title = "KSL 모델  (클릭 또는 v)"
@@ -865,26 +867,47 @@ def draw_model_card(t, y, x0, x1, st, hits):
         sel = key == st["model"]
         t.box(cx, yy, cx + cw, yy + chip_h, fill="track" if sel else None, outline=None if sel else "line",
               r=chip_h // 2)
-        t.text(cx + cw // 2, yy + chip_h // 2, label, "caption", "fg" if sel else "muted", bold=sel, anchor="mm")
+        t.text(cx + cw // 2, yy + chip_h // 2, label, "body", "fg" if sel else "muted", bold=sel, anchor="mm")
         hits.append((cx, yy, cx + cw, yy + chip_h, "model", key))
         cx += cw + S // 2
     yy += chip_h + S
     t.text(ix0, yy, title, "caption", "muted")
     yy += cap_h + S // 2
+    cw = (ix1 - ix0 - (MODEL_COLS - 1) * S // 2) // MODEL_COLS
     for i, key in enumerate(ksl):
-        cx = ix0 + (i % 2) * (cw + S // 2)
+        cx = ix0 + (i % MODEL_COLS) * (cw + S // 2)
         sel = key == st["ksl_model"]
         used = sel and st["model"] == key
         t.box(cx, yy, cx + cw, yy + chip_h, fill="track" if used else None, outline=None if used else "line",
               r=chip_h // 2)
-        label = shorten(t, model_label(key)[4:], t.font(FS["caption"], sel), cw - 2 * S)
-        t.text(cx + cw // 2, yy + chip_h // 2, label, "caption", "fg" if sel else "muted", bold=sel, anchor="mm")
+        label = shorten(t, model_label(key)[4:], t.font(FS["body"], sel), cw - 2 * S)
+        t.text(cx + cw // 2, yy + chip_h // 2, label, "body", "fg" if sel else "muted", bold=sel, anchor="mm")
         hits.append((cx, yy, cx + cw, yy + chip_h, "model", key))
-        if i % 2 or i == len(ksl) - 1:
+        if i % MODEL_COLS == MODEL_COLS - 1 or i == len(ksl) - 1:
             yy += chip_h + S // 2
     if note:
         t.text(ix0, yy, note, "caption", "warn" if st.get("model_note") else "muted")
     return y + card_h
+
+
+SHORTCUT_COLS, SHORTCUT_H = 3, 2 * GAP + 3 * 4 * S    # divider and three rows
+
+
+def draw_shortcuts(t, h, x0, x1, st):
+    """Keycap + description, SHORTCUT_COLS columns, pinned to the bottom of a canvas h high."""
+    keys = [(f"1–{len(TRUTH_WORDS)}", "정답 (0 수어 아님)"), ("Space", "수동 녹화"), ("- / =", "기준값"),
+            ("F", "거울 보기" + (" 켬" if st["mirror"] else " 끔")), ("M", "좌우 보정" + (" 켬" if st["unmirror"] else " 끔")),
+            ("K", "ASL / KSL"), ("V", "KSL 모델"), ("Q", "종료")]             # c is written on the camera card
+    y = h - PAD - SHORTCUT_H + GAP
+    t.d.line((x0, y, x1, y), fill=C["line"], width=1)
+    y += GAP
+    col_w = (x1 - x0) // SHORTCUT_COLS
+    for k, (key, desc) in enumerate(keys):
+        cx, cy = x0 + (k % SHORTCUT_COLS) * col_w, y + (k // SHORTCUT_COLS) * 4 * S
+        kw = int(t.font(FS["caption"], True).getlength(key)) + 2 * S
+        t.box(cx, cy, cx + kw, cy + 3 * S, "track", "line", r=6)
+        t.text(cx + kw // 2, cy + 3 * S // 2, key, "caption", "fg", True, anchor="mm")
+        t.text(cx + kw + S, cy + 3 * S // 2, desc, "caption", "muted", anchor="lm")
 
 
 def draw_weights_panel(h, text, st, rec):
@@ -1079,19 +1102,27 @@ def show_weights(st):
     return st["model"] == "ksl" or (is_cnn(st["model"]) and st.get("dtw_check", False))
 
 
+def view_size(img):
+    """(width, height, zoom) of the camera picture on the 인식 screen, in layout units; zoom = units per camera pixel."""
+    h, w = img.shape[:2]
+    zoom = min(VIEW_BOX[0] / w, VIEW_BOX[1] / h)
+    return w * zoom, h * zoom, zoom
+
+
 def picture_size(img, st, text):
-    """(width, height) of the whole window picture in layout units: camera, panel and (DTW) the weights panel."""
-    width = img.shape[1] + PANEL_W + (WEIGHT_W if show_weights(st) else 0)
-    return width, max(img.shape[0] + model_card_height(text, st) + 2 * GAP, MIN_H)
+    """(width, height) of the whole window picture in layout units: left column, panel and (DTW) the weights panel."""
+    width = LEFT_W + PANEL_W + (WEIGHT_W if show_weights(st) else 0)
+    return width, max(round(PAD + view_size(img)[1] + GAP + model_card_height(text, st) + SHORTCUT_H + PAD), MIN_H)
 
 
-def compose(size, layout, img, text, st, draw_view_at, panels):
+def compose(size, layout, text, st, draw_view_at, panels):
     """The whole window at exactly `size` (w, h) px, so the window never stretches it. If the window has another shape
-    (maximized), the picture is centred. layout: its (w, h) in layout units. draw_view_at(scale) -> the camera part;
-    panels: (width, draw(height)) from left to right. Sets st["scale"] / st["origin"] / st["view_w"] for to_layout()."""
+    (maximized), the picture is centred. layout: its (w, h) in layout units. draw_view_at(scale) -> the part with the
+    camera, as wide as the panels leave; panels: (width, draw(height)) from left to right. Sets st["scale"] / st["origin"] /
+    st["view_w"] for to_layout()."""
     lw, lh = layout
     s = text.scale = min(size[0] / lw, size[1] / lh)
-    x = st["view_w"] = img.shape[1]
+    x = st["view_w"] = lw - sum(width for width, _ in panels)
     parts = [(0, draw_view_at(s))]
     for width, draw in panels:
         parts.append((x, draw(lh)))
@@ -1108,25 +1139,30 @@ def compose(size, layout, img, text, st, draw_view_at, panels):
 
 def draw_picture(size, img, kp, seg, text, st, rec=None):
     """The 인식 screen at `size` px (compose)."""
+    layout = picture_size(img, st, text)
+
     def view(scale):
         busy = st["recording"] or st["manual"]
         rule = (st["last"] or {}).get("rule", {})
-        out = draw_view(img, kp, seg, st["mirror"], busy, st["manual"], scale, st.get("box"),
-                        "fg" if "box" not in rule else "ok" if rule["passed"] else "warn")
-        no_picture_warning(out, st, busy)
-        height, width = img.shape[:2]
-        t = text.canvas(width, model_card_height(text, st) + 2 * GAP)
+        w, h, zoom = view_size(img)
+        camera = draw_view(img, kp, seg, st["mirror"], busy, st["manual"], scale * zoom, st.get("box"),
+                           "fg" if "box" not in rule else "ok" if rule["passed"] else "warn")
+        no_picture_warning(camera, st, busy)
+        t = text.canvas(LEFT_W, layout[1])
         hits = []
-        draw_model_card(t, GAP, PAD, width - PAD, st, hits)
-        # Click coordinates are relative to the main panel, to the right of the camera.
-        st["hits"] = [(x0 - width, y0 + height, x1 - width, y1 + height, action, value)
-                      for x0, y0, x1, y1, action, value in hits]
-        return np.vstack((out, t.bgr()))
+        draw_model_card(t, PAD + round(h) + GAP, PAD, LEFT_W - PAD, st, hits)
+        draw_shortcuts(t, layout[1], PAD, LEFT_W - PAD, st)
+        # Click coordinates are relative to the main panel, to the right of this column.
+        st["hits"] = [(x0 - LEFT_W, y0, x1 - LEFT_W, y1, action, value) for x0, y0, x1, y1, action, value in hits]
+        out = t.bgr()
+        x, y = round((LEFT_W - w) / 2 * scale), round(PAD * scale)
+        out[y:y + camera.shape[0], x:x + camera.shape[1]] = camera
+        return out
 
     panels = [(PANEL_W, lambda h: draw_panel(h, text, st))]
     if show_weights(st):
         panels.append((WEIGHT_W, lambda h: draw_weights_panel(h, text, st, rec)))
-    return compose(size, picture_size(img, st, text), img, text, st, view, panels)
+    return compose(size, layout, text, st, view, panels)
 
 
 def to_layout(st, x, y):
@@ -1227,6 +1263,7 @@ def draw_panel(h, text, st):
         y += t.height("caption")
         hint = r["form_hint"] or "숫자 키로 목표 단어 지정"
         t.text(ix0, y, shorten(t, hint, t.font(FS["caption"]), ix1 - ix0), "caption", "fg")
+        y += t.height("caption")
     elif "form" in (r or {}):                             # what the app would say about the form of the word in the answer
         good, line = r["form"]["line"]
         y += S // 2
@@ -1258,16 +1295,10 @@ def draw_panel(h, text, st):
         y += t.height("caption")
     y = top + card_h + GAP
 
-    # history card: as many recent rows as fit above the shortcuts
+    # history card: as many recent rows as fit
     row_h = 3 * S
     top = y
-    keys = [(f"1–{len(TRUTH_WORDS)}", "정답 (0 수어 아님)"), ("Space", "수동 녹화"), ("- / =", "기준값"),
-            ("F", "거울 보기" + (" 켬" if st["mirror"] else " 끔")), ("M", "좌우 보정" + (" 켬" if st["unmirror"] else " 끔")),
-            ("C", "카메라 바꾸기"), ("K", "ASL / KSL"), ("V", "KSL 모델"), ("Q", "종료")]
-    keys = [k for k in keys if k[0] != "C"]               # c is written on the camera card
-    key_rows = (len(keys) + 1) // 2
-    foot = h - PAD - key_rows * 4 * S - GAP              # top of the shortcut divider
-    fit = (foot - GAP - top - CARD_PAD * 2 - t.height("caption")) // row_h
+    fit = (h - PAD - top - CARD_PAD * 2 - t.height("caption")) // row_h
     hist = st["history"][::-1][:max(1, min(5, fit))]
     if fit >= 1:                                         # no room (many models, a note, a recorded answer): left out
         card_h = CARD_PAD * 2 + t.height("caption") + S + max(1, len(hist)) * row_h - S
@@ -1283,18 +1314,6 @@ def draw_panel(h, text, st):
             t.text(ix0 + 80, mid, e["label"], "caption", e["col"] if k == 0 else "fg", k == 0, anchor="lm")
             t.text(ix1, mid, f"{e['conf']:.2f}", "caption", "muted", anchor="rm")
             y += row_h
-
-    # shortcuts: keycap + description, 2 columns, pinned to the bottom
-    row_h = 4 * S
-    y = foot + GAP
-    t.d.line((x0, y - GAP, x1, y - GAP), fill=C["line"], width=1)
-    col_w = (x1 - x0) // 2
-    for k, (key, desc) in enumerate(keys):
-        cx, cy = x0 + (k % 2) * col_w, y + (k // 2) * row_h
-        kw = int(t.font(FS["caption"], True).getlength(key)) + 2 * S
-        t.box(cx, cy, cx + kw, cy + 3 * S, "track", "line", r=6)
-        t.text(cx + kw // 2, cy + 3 * S // 2, key, "caption", "fg", True, anchor="mm")
-        t.text(cx + kw + S, cy + 3 * S // 2, desc, "caption", "muted", anchor="lm")
     return t.bgr()
 
 
@@ -2637,7 +2656,7 @@ class Capture:
                 pill(out, 3 * S, 3 * S, "PHOTO SAVED", bgr("ok"))
             return out
 
-        return compose(size, self.layout(img), img, self.text, st, view,
+        return compose(size, self.layout(img), self.text, st, view,
                        [(CAPTURE_PANEL_W, lambda h: draw_capture_panel(h, self.text, st))])
 
     def close_review(self):
@@ -3052,7 +3071,9 @@ def live(src, cams, forced_unmirror=None, model=None, mode="recognize", capture=
             return
         screen.reset()
         scales[st["mode"]] = st["scale"]
-        scale = scales.get(name, st["scale"])
+        scale = scales.get(name)
+        if scale is None and fitted:                     # first visit: the window stays as high as it is
+            scale = st["scale"] * fitted[1] / new.layout(img)[1]
         screen, st["mode"], st["mode_failed"], st["recording"] = new, name, None, False
         cam.request(new.cam_size)
         redraw()                                         # the new panel now; the camera may need a moment
