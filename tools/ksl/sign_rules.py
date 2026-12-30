@@ -49,6 +49,29 @@ def check_frames(frames, pose_point, hand_side="right"):
                            'along_range': [MIN_ALONG, MAX_ALONG]}}
 
 
+def no_thumb_offsets(frames, pose_point):
+    """손목에서 엄지 끝까지의 어깨축 투영 거리. 바깥쪽이 양수, 단위는 어깨너비."""
+    offsets = {"left": [], "right": []}
+    for frame in frames:
+        left, right = pose_point(frame, 11), pose_point(frame, 12)
+        if left is None or right is None:
+            continue
+        axis = np.subtract(left[:2], right[:2])
+        width_squared = axis @ axis
+        if width_squared <= 0:
+            continue
+        for side, direction in (("left", 1), ("right", -1)):
+            hand = frame.get(f"{side}_hand")
+            if not hand or len(hand) < 5 or hand[0] is None or hand[4] is None:
+                continue
+            delta = np.subtract(hand[4][:2], hand[0][:2])
+            if np.isfinite(delta).all():
+                offsets[side].append(direction * (delta @ axis) / width_squared)
+    # shortcut: 마지막 1/3은 손을 내리는 구간에 민감하므로 오안내가 많으면 회전 구간을 분리한다.
+    return {side: float(np.median(values[(2 * len(values)) // 3:]))
+            for side, values in offsets.items() if len(values) >= 7}
+
+
 def sweep_hint(frames, pose_point):
     """따라 하기 안내용 (불합격 아님): 어느 손으로든 반대쪽 팔을 쓸었으면 None.
     아니면 (코드, 쓰는 손, 진행량). sweep_short = 팔 근처지만 덜 움직임, sweep_far = 손끝이 팔에서 멂.

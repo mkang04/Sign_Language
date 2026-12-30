@@ -198,17 +198,21 @@ class HomeRecognitionTests(unittest.TestCase):
         self.assertEqual(self.win.word_page.stars.extra, 1)
         self.win.camera.set_image(ui.QImage(640, 480, ui.QImage.Format_RGB888))
         self.assertFalse(self.win.camera.grab().isNull())              # the card can be drawn
-        for i in (2, 3):
-            self.win.on_step(self.result(target={'label': 'hello'}))   # the next round: the card is gone
-            self.assertIsNone(self.win.camera.notice)
-            shown = self.hello_try('sweep_far')                        # the tip again: still 4
-            self.assertIsNone(self.win.camera.notice)
-            self.assertEqual(shown[1], f'Correct! {i} of 4')
-            self.assertNotIn('added', shown[3])
-        self.assertNotIn('hello', self.win.progress['done'])
+        self.win.on_step(self.result(target={'label': 'hello'}))
+        self.assertIsNone(self.win.camera.notice)
         shown = self.hello_try('sweep_far')
+        self.assertIsNone(self.win.camera.notice)
+        self.assertEqual(shown[1], 'Correct! 2 of 4')
+        self.assertNotIn('added', shown[3])
+        self.assertNotIn('hello', self.win.progress['done'])
+        for _ in range(2):
+            shown = self.hello_try('sweep_far')
+            self.assertEqual(shown[0], 'almost')
+            self.assertEqual(self.win.reps, 2)
+            self.assertNotIn('hello', self.win.progress['done'])
+        self.hello_try()
+        shown = self.hello_try()
         self.assertEqual(shown[1], 'All 4 done. Great job!')
-        self.assertIn('close to your other arm', shown[2])
         self.assertIn('hello', self.win.progress['done'])
         self.open_hello()                                              # a new visit starts from 3 again
         self.assertEqual((self.win.reps, self.win.need, self.win.word_page.stars.total), (0, 3, 3))

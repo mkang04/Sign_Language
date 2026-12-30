@@ -3,7 +3,19 @@ from unittest.mock import patch
 import numpy as np
 
 from tools.ksl import recognize_dtw as rd
-from tools.ksl.sign_rules import MIN_SEEN, PhraseOrder, check_frames, sweep_hint
+from tools.ksl.sign_rules import MIN_SEEN, PhraseOrder, check_frames, no_thumb_offsets, sweep_hint
+
+
+class NoThumbTests(unittest.TestCase):
+    def test_final_direction_and_mirror(self):
+        for mirror in (1, -1):
+            frames = []
+            for x in [-30] * 6 + [30] * 3:
+                frames.append({"pose": [None] * 11 + [[100 * mirror, 0], [0, 0]],
+                               "left_hand": [[0, 0], None, None, None, [x * mirror, 0]],
+                               "right_hand": [[0, 0], None, None, None, [x * mirror, 0]]})
+            self.assertEqual(no_thumb_offsets(frames, rd.ew.pose_point), {"left": .3, "right": -.3})
+            self.assertEqual(no_thumb_offsets(frames[:6], rd.ew.pose_point), {})
 
 
 def clip(values):
