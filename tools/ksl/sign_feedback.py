@@ -67,9 +67,9 @@ except ImportError:
     import recognize_dtw as rd
 from face_anchors import mediapipe_anchors      # recognize_dtw puts tools/ on sys.path
 if __package__:
-    from .sign_rules import WAVE_FULL, WAVE_MIN_FPS, WAVE_PASS, WAVE_WORDS, no_thumb_offsets, sweep_hint, wave_moves
+    from .sign_rules import WAVE_FULL, WAVE_MIN_FPS, WAVE_PASS, WAVE_WORDS, no_thumb_offsets, sweep_hint, wave_span
 else:
-    from sign_rules import WAVE_FULL, WAVE_MIN_FPS, WAVE_PASS, WAVE_WORDS, no_thumb_offsets, sweep_hint, wave_moves
+    from sign_rules import WAVE_FULL, WAVE_MIN_FPS, WAVE_PASS, WAVE_WORDS, no_thumb_offsets, sweep_hint, wave_span
 
 MISS_MAX = 0.3
 EXTRA_MAX = 0.5
@@ -101,7 +101,7 @@ BOX_MIN_FRAMES = 2              # 이 프레임 수 이상 손이 네모 안에 
 BOX_ANCHORS = ("nose", "chin", "ear_left", "ear_right")
 THUMB_TIP, INDEX_TIP = 4, 8     # 손 21점 중 엄지 끝, 검지 끝 (MediaPipe와 OpenPose 번호가 같다)
 ORDER = ("hand_missing", "both_hands", "extra_hand", "out_of_box", "out_of_chest_box", "out_of_chest",
-         "too_low", "too_high", "no_wave", "too_small", "too_big", "sweep_short", "sweep_far", "few_waves",
+         "too_low", "too_high", "no_wave", "wave_fingers", "too_small", "too_big", "sweep_short", "sweep_far", "few_waves",
          "thumb_inward", "hand_shape")
 HANDS = ("left", "right")
 KO_HAND = {"left": "왼손", "right": "오른손"}
@@ -185,6 +185,24 @@ def form_tips(target, measures, found):
     return [{"code": code, "hand": hand, "value": round(float(value), 3), "blocking": False} for code, hand, value in tips]
 
 
+def wave_check(frames, hand):
+    moves, span = wave_span(frames, rd.ew.pose_point, hand)
+    if moves is None or moves < WAVE_PASS:
+        return moves, None
+    valid = wrong = 0
+    for i in span:
+        points = frames[i][f"{hand}_hand"]
+        angles = rd._angles(points) if len(points) >= 21 else None
+        if angles is None:
+            continue
+        valid += 1
+        # shortcut: 2D 관절 각도 임시 기준, 실제 촬영에서 정상 손 모양이 거절되면 재보정
+        index = min(angles[2:4]) >= math.radians(140)
+        folded = all(min(angles[j:j + 2]) <= math.radians(130) for j in (4, 6, 8))
+        wrong += not (index and folded)
+    return moves, wrong / valid if valid >= 3 else None
+
+
 def wave_issues(found, measures, record):
     """흔드는 단어: 검지를 좌우로 흔들지 않았으면 no_wave(불합격), 한 번만 왕복했으면 few_waves(안내)를 더한다.
     안 보인 손(hand_missing)과 너무 느리게 찍힌 동작은 세지 않는다. too_small은 검지 끝의 범위로 다시 판정하고, 흔들지
@@ -195,10 +213,12 @@ def wave_issues(found, measures, record):
     for hand, m in measures.items():
         if not m["used"] or hand in missing:
             continue
-        moves = None if slow else wave_moves(record["frames"], rd.ew.pose_point, hand)
+        moves, wrong = (None, None) if slow else wave_check(record["frames"], hand)
         size, add = m.get("tip_size", m.get("size", 0.)), []
         if moves is not None and moves < WAVE_PASS:
             add.append(("no_wave", moves, True))
+        elif wrong is not None and wrong > .5:
+            add.append(("wave_fingers", wrong, True))
         else:
             if size <= WAVE_SMALL_LOG:
                 add.append(("too_small", size, True))
@@ -321,9 +341,10 @@ def wave_count(record):
     except ValueError:
         return None
     for hand in order:                   # the other hand: 왼손으로 했는데 오른팔도 화면에 잡혀 left_only가 아닐 때
-        moves = wave_moves(record["frames"], rd.ew.pose_point, hand)
+        moves, wrong = wave_check(record["frames"], hand)
         if moves is not None:
-            return {"moves": moves, "passed": moves >= WAVE_PASS}
+            return {"moves": moves, "passed": moves >= WAVE_PASS and (wrong is None or wrong <= .5),
+                    "wrong_fingers": wrong}
     return None
 
 
@@ -335,6 +356,10 @@ def answer_rule(record, word):
     if word in WAVE_WORDS and (wave := wave_count(record)) is not None:
         if wave["moves"] is None:
             return wave | {"note": f"느려서 흔들기 확인 못 함 (초당 {record['fps']:.1f}장)", "warn": True}
+        if wave["wrong_fingers"] is not None and wave["wrong_fingers"] > .5:
+            return wave | {"note": "검지만 펴고 나머지 세 손가락을 접어 주세요"}
+        if wave["moves"] >= WAVE_PASS and wave["wrong_fingers"] is None:
+            return wave | {"note": "손가락 모양 확인 불가", "warn": True}
         return wave | {"note": f"흔들기 왕복 {wave['moves'] / 2:g}번"}
     return None
 
@@ -434,6 +459,7 @@ def message_ko(issue):
         "sweep_short": f"{hand}으로 {arm}을 손목 쪽으로 더 쓸어 주세요.",
         "sweep_far": f"{hand}을 {arm} 가까이 대고 손목 쪽으로 쓸어 주세요.",
         "no_wave": f"{hand} 검지를 좌우로 흔들어 주세요.",
+        "wave_fingers": f"{hand} 검지만 펴고 중지, 약지, 새끼손가락은 접어 주세요.",
         "few_waves": f"{hand} 검지를 좌우로 두 번 왕복해 주세요.",
         "thumb_inward": f"{hand} 엄지가 몸 바깥쪽을 향하도록 손을 돌려 주세요.",
         "hand_shape": f"{hand} 모양을 영상과 맞춰 주세요.",
@@ -447,7 +473,7 @@ def short_ko(issue):
         "hand_missing": f"{hand} 보이게", "both_hands": "양손으로", "extra_hand": f"{hand} 내리기",
         "out_of_box": "손을 얼굴 앞으로", "out_of_chest_box": f"손을 {side} 가슴 앞으로",
         "out_of_chest": "손목을 가슴 높이로", "too_low": "더 높게", "too_high": "더 낮게",
-        "no_wave": "검지 흔들기", "too_small": "더 크게", "too_big": "더 작게",
+        "no_wave": "검지 흔들기", "wave_fingers": "검지만 펴기", "too_small": "더 크게", "too_big": "더 작게",
         "sweep_short": "팔을 더 길게 쓸기", "sweep_far": "팔 가까이 대고 쓸기", "few_waves": "두 번 왕복하기",
         "thumb_inward": "엄지를 바깥으로", "hand_shape": "손 모양",
     }[issue["code"]]
