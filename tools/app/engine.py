@@ -13,6 +13,8 @@ Keypoints are extracted by live_demo.Tracker in a thread of its own (~10 a secon
 so the picture moves at the camera's speed. The pipeline gets process_keypoints(), never process_frame(), once per
 extracted frame. The image extracted from is the left/right corrected one; mirroring is display only.
 """
+from collections import deque
+from contextlib import nullcontext
 import os
 import queue
 import sys
@@ -53,6 +55,13 @@ class Engine(QThread):
 
     def __init__(self, guides_path=None):
         super().__init__()
+        self.phone = False
+        self.phone_frames = deque(maxlen=1)
+        self.phone_results = deque(maxlen=60)
+        self.phone_session = None
+        self.phone_overlay = None
+        self._visible_points = {}
+        self._phone_size = None
         self._cmds = queue.Queue()
         self._stop = False
         self.active = True             # home also recognises ASL without a selected word
@@ -115,7 +124,20 @@ class Engine(QThread):
 
     def run(self):
         try:
-            self._run()
+            if self.phone:
+                import uvicorn
+                from tools.phone_demo.server import create_app
+                config = uvicorn.Config(create_app(desktop=self), host="127.0.0.1", port=8001, ws_max_size=1 << 20)
+                server = uvicorn.Server(config)
+                thread = threading.Thread(target=server.run, daemon=True)
+                thread.start()
+                try:
+                    self._run()
+                finally:
+                    server.should_exit = True
+                    thread.join(2)
+            else:
+                self._run()
         except Exception as exc:                 # never die silently: tell the UI, print the details
             import traceback
             traceback.print_exc()
@@ -181,23 +203,31 @@ class Engine(QThread):
         threading.Thread(target=self._load_pipeline, daemon=True).start()
         from evaluate_wrist import pose_point
 
-        settings = load_cam_settings()
-        self.camera_state.emit("searching", "")
-        cams = find_cameras()
-        src = default_camera(cams)
-        self.cameras_found.emit(cams, src)
-        grab = self._open(src, cams, settings) if src is not None else None
-        if src is None:
-            self.camera_state.emit("failed", "no camera")
+        if self.phone:
+            from tools.phone_demo.server import to_keypoints
+            grab = None
+            self.camera_state.emit("phone", "")
+        else:
+            settings = load_cam_settings()
+            self.camera_state.emit("searching", "")
+            cams = find_cameras()
+            src = default_camera(cams)
+            self.cameras_found.emit(cams, src)
+            grab = self._open(src, cams, settings) if src is not None else None
+            if src is None:
+                self.camera_state.emit("failed", "no camera")
         # self.seg mirrors the pipeline's own Segmenter (same frames, same times, reset on the same events);
         # it only drives the on-screen cues: start line, "watching" border, hold-still meter.
         self.seg, n, times = Segmenter(line_frac=LINE_RATIO), -1, []
 
-        with Tracker() as tracker:
-            tracker.watch(grab)
+        with (nullcontext() if self.phone else Tracker()) as tracker:
+            if tracker:
+                tracker.watch(grab)
             while not self._stop:
                 while not self._cmds.empty():
                     cmd, value = self._cmds.get()
+                    if self.phone and cmd in ("camera", "rescan", "unmirror"):
+                        continue
                     if cmd in ("camera", "rescan"):
                         if grab is not None:
                             grab.close()
@@ -222,15 +252,35 @@ class Engine(QThread):
                         save_cam_settings(settings)
                     elif cmd in ("reset", "skip_guide", "guide_finished", "replay_guide", "start_ksl", "start_guide"):
                         self._step(self._pipe_command(cmd, value))
-                if grab is None:                 # no camera: keep the countdown going
+                if self.phone:
+                    msg = self.phone_frames.pop() if self.phone_frames else None
+                    if msg is not None:
+                        try:
+                            kp, w, h = to_keypoints(msg)
+                        except (ValueError, TypeError, OverflowError):
+                            continue
+                        if any(abs(v) > 1e6 for part in ("pose", "left_hand", "right_hand")
+                               for point in kp[part] or [] for v in point):
+                            continue
+                        img = self._skeleton(self._display_points(kp, w, h, time.monotonic()), w, h)
+                        samples = [(kp, time.time(), (w, h))]
+                    else:
+                        if times and time.monotonic() - times[-1] > 2:
+                            self.camera_state.emit("phone", "")
+                            times.clear()
+                            self._visible_points.clear()
+                if grab is None and (not self.phone or msg is None):  # no camera: keep the countdown going
                     if self._ready():
                         self._step(self._call(self.pipe.tick, now=self._now()))
-                    self._emit(False, (1, 1), None, times)
+                    if not self.phone or not times:
+                        self._emit(False, (1, 1), None, times)
                     time.sleep(0.05)
                     continue
 
-                img, _, n = grab.read(n)
-                for kp, t, (w, h) in tracker.take():
+                if tracker:
+                    img, _, n = grab.read(n)
+                    samples = tracker.take()
+                for kp, t, (w, h) in samples:
                     now = self._now(t)
                     times = (times + [now])[-30:]
                     live = False
@@ -252,13 +302,18 @@ class Engine(QThread):
                             self._step(pipe)
                     self._recent.append(kp)
                     self._emit(live, (w, h), kp, times)
-                self.frame_ready.emit(self._view(img, tracker.kp or NO_KP))
+                self.frame_ready.emit(self._view(img, tracker.kp or NO_KP) if tracker else img)
         if grab is not None:
             grab.close()
 
     def _step(self, result):
         if result is not None:
             self.step.emit(result | {"gen": self.gen})
+            if self.phone:
+                if self.phone_session is None:
+                    from tools.phone_demo.server import Session
+                    self.phone_session = Session(self.pipe)
+                self.phone_results.append(self.phone_session.view(result) | {"desktop": True})
 
     def _box(self, w, h, line):
         """The chest box of the target word (이름) while it is its turn (countdown and KSL), as the picture is shown."""
@@ -289,6 +344,36 @@ class Engine(QThread):
             "hands": bool(kp and (kp["left_hand"] or kp["right_hand"])),
             "box": self._box(w, h, LINE_RATIO * h) if kp else None,
         })
+
+    def _display_points(self, kp, w, h, now):
+        # Keep brief tracking gaps out of the preview only.
+        if self._phone_size != (w, h):
+            self._visible_points.clear()
+            self._phone_size = (w, h)
+        visible = kp.copy()
+        for part in ("pose", "left_hand", "right_hand"):
+            if kp[part]:
+                self._visible_points[part] = (now, kp[part])
+            elif part in self._visible_points:
+                seen, points = self._visible_points[part]
+                if now - seen <= 0.2:
+                    visible[part] = points
+        return visible
+
+    def _skeleton(self, kp, w, h):
+        scale = 960 / max(w, h)
+        image = np.full((max(1, round(h * scale)), max(1, round(w * scale)), 3), (43, 28, 31), np.uint8)
+        pose = kp["pose"]
+        if pose:
+            points = [(round(x * scale), round(y * scale)) for x, y, *_ in pose]
+            for a, b in ((11, 12), (11, 13), (13, 15), (12, 14), (14, 16), (11, 23), (12, 24), (23, 24)):
+                cv2.line(image, points[a], points[b], (210, 210, 210), 3, cv2.LINE_AA)
+            cv2.circle(image, points[0], 6, (255, 255, 255), -1, cv2.LINE_AA)
+        for point in kp["face_anchors"].values():
+            if point and all(abs(v) < 1e6 for v in point):
+                cv2.circle(image, tuple(round(v * scale) for v in point), 3, (180, 180, 180), -1, cv2.LINE_AA)
+        hands = {part: [(x * scale, y * scale) for x, y, *_ in kp[part] or []] for part in HAND_COLORS}
+        return self._view(image, hands)
 
     def _view(self, img, kp):
         """Camera image for display: soft hand skeletons, optional R / L badges, mirrored when mirror view is on."""

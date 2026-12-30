@@ -199,17 +199,21 @@ class HomeRecognitionTests(unittest.TestCase):
         self.assertEqual(self.win.word_page.stars.extra, 1)
         self.win.camera.set_image(ui.QImage(640, 480, ui.QImage.Format_RGB888))
         self.assertFalse(self.win.camera.grab().isNull())              # the card can be drawn
-        for i in (2, 3):
-            self.win.on_step(self.result(target={'label': 'hello'}))   # the next round: the card is gone
-            self.assertIsNone(self.win.camera.notice)
-            shown = self.hello_try('sweep_far')                        # the tip again: still 4
-            self.assertIsNone(self.win.camera.notice)
-            self.assertEqual(shown[1], f'Correct! {i} of 4')
-            self.assertNotIn('added', shown[3])
-        self.assertNotIn('hello', self.win.progress['done'])
+        self.win.on_step(self.result(target={'label': 'hello'}))
+        self.assertIsNone(self.win.camera.notice)
         shown = self.hello_try('sweep_far')
+        self.assertIsNone(self.win.camera.notice)
+        self.assertEqual(shown[1], 'Correct! 2 of 4')
+        self.assertNotIn('added', shown[3])
+        self.assertNotIn('hello', self.win.progress['done'])
+        for _ in range(2):
+            shown = self.hello_try('sweep_far')
+            self.assertEqual(shown[0], 'almost')
+            self.assertEqual(self.win.reps, 2)
+            self.assertNotIn('hello', self.win.progress['done'])
+        self.hello_try()
+        shown = self.hello_try()
         self.assertEqual(shown[1], 'All 4 done. Great job!')
-        self.assertIn('close to your other arm', shown[2])
         self.assertIn('hello', self.win.progress['done'])
         self.open_hello()                                              # a new visit starts from 3 again
         self.assertEqual((self.win.reps, self.win.need, self.win.word_page.stars.total), (0, 3, 3))
@@ -617,6 +621,29 @@ class SignBoxTests(unittest.TestCase):
 
 
 class EngineTests(unittest.TestCase):
+    def test_phone_preview_holds_only_missing_parts_briefly(self):
+        worker = engine.Engine()
+        points = {"pose": None, "left_hand": [[1, 2]], "right_hand": None}
+        worker._display_points(points, 640, 480, 1.0)
+        missing = dict(points, left_hand=None, right_hand=[[3, 4]])
+        preview = worker._display_points(missing, 640, 480, 1.1)
+        self.assertEqual(preview["left_hand"], points["left_hand"])
+        self.assertEqual(preview["right_hand"], missing["right_hand"])
+        self.assertIsNone(missing["left_hand"])
+        self.assertIsNone(worker._display_points(missing, 640, 480, 1.3)["left_hand"])
+        self.assertIsNone(worker._display_points(missing, 480, 640, 1.1)["left_hand"])
+
+    def test_phone_skeleton_preserves_orientation(self):
+        from tools.phone_demo.server import to_keypoints
+        from tools.phone_demo.test_server import frame_msg
+
+        worker = engine.Engine()
+        for w, h in ((720, 1280), (1280, 720)):
+            kp, width, height = to_keypoints(frame_msg(w=w, h=h))
+            image = worker._skeleton(kp, width, height)
+            self.assertEqual(image.width() * h, image.height() * w)
+            self.assertNotEqual(image.pixel(0, 0), image.pixel(image.width() - 75, 150))
+
     """The real camera thread's loop with a fake camera, extractor (slower than the camera) and pipeline."""
 
     def play(self, commands, frames=60, extract_sec=.05):

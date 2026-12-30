@@ -66,9 +66,9 @@ except ImportError:
     import recognize_dtw as rd
 from face_anchors import mediapipe_anchors      # recognize_dtw puts tools/ on sys.path
 if __package__:
-    from .sign_rules import WAVE_FULL, WAVE_MIN_FPS, WAVE_PASS, WAVE_WORDS, sweep_hint, wave_moves
+    from .sign_rules import WAVE_FULL, WAVE_MIN_FPS, WAVE_PASS, WAVE_WORDS, no_thumb_offsets, sweep_hint, wave_moves
 else:
-    from sign_rules import WAVE_FULL, WAVE_MIN_FPS, WAVE_PASS, WAVE_WORDS, sweep_hint, wave_moves
+    from sign_rules import WAVE_FULL, WAVE_MIN_FPS, WAVE_PASS, WAVE_WORDS, no_thumb_offsets, sweep_hint, wave_moves
 
 MISS_MAX = 0.3
 EXTRA_MAX = 0.5
@@ -100,7 +100,8 @@ BOX_MIN_FRAMES = 2              # 이 프레임 수 이상 손이 네모 안에 
 BOX_ANCHORS = ("nose", "chin", "ear_left", "ear_right")
 THUMB_TIP, INDEX_TIP = 4, 8     # 손 21점 중 엄지 끝, 검지 끝 (MediaPipe와 OpenPose 번호가 같다)
 ORDER = ("hand_missing", "both_hands", "extra_hand", "out_of_box", "out_of_chest_box", "out_of_chest",
-         "too_low", "too_high", "no_wave", "too_small", "too_big", "sweep_short", "sweep_far", "few_waves", "hand_shape")
+         "too_low", "too_high", "no_wave", "too_small", "too_big", "sweep_short", "sweep_far", "few_waves",
+         "thumb_inward", "hand_shape")
 HANDS = ("left", "right")
 KO_HAND = {"left": "왼손", "right": "오른손"}
 
@@ -403,6 +404,10 @@ def check(recognizer, record, target):
         found.append({"code": code, "hand": hand, "value": round(progress, 3), "blocking": False})
     if target in WAVE_WORDS:
         found = wave_issues(found, measures, record)
+    if target == "no":
+        for hand, offset in no_thumb_offsets(record["frames"], rd.ew.pose_point).items():
+            if offset <= -0.20:
+                found.append({"code": "thumb_inward", "hand": hand, "value": round(offset, 3), "blocking": False})
     found += form_tips(target, measures, found)
     found.sort(key=lambda i: (ORDER.index(i["code"]), HANDS.index(i["hand"])))
     return {"passed": not any(i["blocking"] for i in found), "issues": found,
@@ -429,5 +434,6 @@ def message_ko(issue):
         "sweep_far": f"{hand}을 {arm} 가까이 대고 손목 쪽으로 쓸어 주세요.",
         "no_wave": f"{hand} 검지를 좌우로 흔들어 주세요.",
         "few_waves": f"{hand} 검지를 좌우로 두 번 왕복해 주세요.",
+        "thumb_inward": f"{hand} 엄지가 몸 바깥쪽을 향하도록 손을 돌려 주세요.",
         "hand_shape": f"{hand} 모양을 영상과 맞춰 주세요.",
     }[issue["code"]]

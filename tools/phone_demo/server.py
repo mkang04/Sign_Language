@@ -7,7 +7,6 @@
     .venv\\Scripts\\python.exe -m tools.phone_demo.server              # http://localhost:8000 (PC 브라우저로 바로 시험)
     .venv\\Scripts\\python.exe -m tools.phone_demo.server --port 8080
 폰에서 쓰려면 HTTPS 주소가 필요하다 (폰 브라우저는 HTTPS에서만 카메라를 켠다). tools/phone_demo/README.md 참고.
-PC 관전 화면: http://localhost:8000/view (보기 전용, 서버 PC에서만 열림. 폰 연결을 끊지 않는다)
 
 규칙
     - 파이프라인 호출은 전용 스레드 하나에서 순서대로 실행한다 (tools/pipeline/README.md).
@@ -39,7 +38,7 @@ ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from fastapi import FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect  # noqa: E402
+from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect  # noqa: E402
 from fastapi.responses import FileResponse  # noqa: E402
 from fastapi.staticfiles import StaticFiles  # noqa: E402
 
@@ -189,31 +188,30 @@ class Session:
         return out
 
 
-# ---------------------------------------------------------------- PC 관전 화면
-LOCAL_HOSTS = ("127.0.0.1", "::1", "localhost", "testclient")      # testclient = fastapi TestClient
-PROXY_HEADERS = ("cf-connecting-ip", "x-forwarded-for", "forwarded")
+def log_event(msg):
+    if msg["type"] == "phone":
+        text = "폰 연결됨" if msg["connected"] else "폰 연결 끊김"
+    elif msg["type"] == "error":
+        text = "⚠ " + msg["message"]
+    elif msg["type"] == "result":
+        text = {
+            "reset": "처음으로", "guide_requested": "단어 선택", "prepare_started": "준비 시작",
+            "ksl_started": "한국수어 시작", "unrecognized": "인식 안 됨", "mismatched": "다른 단어",
+            "form_mismatch": "자세 다름", "matched": "성공",
+        }.get(msg["event"])
+        if not text:
+            return
+        if msg["event"] == "guide_requested" and msg.get("target"):
+            text += " · " + msg["target"]["korean"]
+        label = (msg.get("prediction") or {}).get("label")
+        if label:
+            text += " · " + label
+    else:
+        return
+    print(time.strftime("%H:%M:%S"), " ".join(text.splitlines()), flush=True)
 
 
-def is_local(conn):
-    """PC 본인 접속인지. 터널(cloudflared, ngrok)도 서버에는 127.0.0.1로 들어오므로 프록시 헤더가 있으면 외부로 본다."""
-    host = conn.client.host if conn.client else ""
-    return host in LOCAL_HOSTS and not any(h in conn.headers for h in PROXY_HEADERS)
-
-
-class Viewer:
-    """관전 화면 하나. 느려도 폰 처리를 막지 않도록 보낼 메시지를 큐에 넣고, 가득 차면 오래된 것부터 버린다."""
-
-    def __init__(self, size=60):
-        self.queue = asyncio.Queue(maxsize=size)
-
-    def push(self, msg):
-        while self.queue.full():
-            self.queue.get_nowait()
-        self.queue.put_nowait(msg)
-
-
-# ---------------------------------------------------------------- 서버
-def create_app(make_pipeline=None):
+def create_app(make_pipeline=None, desktop=None):
     """make_pipeline: SignPipeline을 만드는 함수 (테스트에서 바꿔 끼운다). 기본: form_check=True (앱과 같음)."""
     if make_pipeline is None:
         def make_pipeline():
@@ -221,11 +219,7 @@ def create_app(make_pipeline=None):
             return SignPipeline(form_check=True)
 
     worker = concurrent.futures.ThreadPoolExecutor(max_workers=1, thread_name_prefix="pipeline")
-    state = {"session": None, "socket": None, "warm": False, "viewers": set(), "last": None}
-
-    def broadcast(msg):
-        for viewer in list(state["viewers"]):
-            viewer.push(msg)
+    state = {"session": None, "socket": None, "warm": False, "last": None}
 
     @contextlib.asynccontextmanager
     async def lifespan(_app):
@@ -258,8 +252,11 @@ def create_app(make_pipeline=None):
     @app.get("/guide/{word}")
     async def guide(word: str):
         # 파이프라인의 안내 설정에 있는 단어만 (임의 경로 접근 방지)
-        session = await run(get_session)
-        info = session.p.guides.get(word)
+        if desktop is not None:
+            info = desktop.pipe.guides.get(word) if desktop.pipe else None
+        else:
+            session = await run(get_session)
+            info = session.p.guides.get(word)
         path = (ROOT / info["video"]).resolve() if info and info.get("video") else None
         if path is None or not path.is_file():
             raise HTTPException(404, "안내 영상이 없습니다.")
@@ -274,36 +271,54 @@ def create_app(make_pipeline=None):
                 await old.close(code=4000, reason="다른 기기가 연결했어요.")
             except Exception:
                 pass
-        broadcast({"type": "phone", "connected": True})
+        if desktop is not None:
+            log_event({"type": "phone", "connected": True})
         await socket.send_json({"type": "status", "message": "모델을 불러오는 중이에요..."})
-        session = await run(get_warm_session)
+        session = await run(get_warm_session) if desktop is None else None
         latest = {"frame": None}
         commands = asyncio.Queue()
         wake = asyncio.Event()
         sent = {"key": None, "at": 0.0}
 
         async def send(snapshot, force=False):
-            view = await run(session.view, snapshot)
+            view = await run(session.view, snapshot) if desktop is None else snapshot
             key = (view["state"], view["event"], view["message"], round(view.get("remaining_seconds") or 0, 1),
                    json.dumps(view["segmenter"], sort_keys=True))
             now = time.monotonic()
             if force or view["event"] or (key != sent["key"] and now - sent["at"] >= SEND_EVERY):
                 sent["key"], sent["at"] = key, now
-                state["last"] = view
-                broadcast(view)
+                if desktop is not None:
+                    state["last"] = view
+                    log_event(view)
                 await socket.send_json(view)
 
         async def receive():
             while True:
                 msg = await socket.receive_json()
+                if not isinstance(msg, dict) or state["socket"] is not socket:
+                    continue
                 if msg.get("type") == "frame":
+                    if desktop is not None:
+                        if any(type(msg.get(k)) is not int or not 1 <= msg[k] <= 8192 for k in ("w", "h")):
+                            continue
+                        desktop.phone_frames.append(msg)
                     latest["frame"] = msg                     # 밀리면 이전 프레임은 버린다
-                    broadcast(msg)                            # 관전 화면에 골격 그리기용 (서버가 받은 좌표 그대로)
-                elif msg.get("type") == "command":
+                elif desktop is None and msg.get("type") == "command":
                     await commands.put(msg)
                 wake.set()
 
         async def process():
+            if desktop is not None:
+                if state["last"] is not None:
+                    await socket.send_json(state["last"])
+                overlay = None
+                while True:
+                    await asyncio.sleep(0.03)
+                    if desktop.phone_overlay != overlay:
+                        overlay = desktop.phone_overlay
+                        await socket.send_json(overlay)
+                    while desktop.phone_results and state["socket"] is socket:
+                        await send(desktop.phone_results.popleft())
             await send(await run(session.command, "reset"), force=True)
             while True:
                 try:
@@ -318,9 +333,10 @@ def create_app(make_pipeline=None):
                     frame, latest["frame"] = latest["frame"], None
                     await send(await run(session.frame, frame) if frame else await run(session.tick))
                 except (ValueError, RuntimeError) as e:       # 잘못된 명령·상태: 연결은 유지하고 알려 준다
-                    broadcast({"type": "error", "message": str(e)})
                     await socket.send_json({"type": "error", "message": str(e)})
 
+        if desktop is not None:
+            desktop.phone_frames.append(None)
         tasks = [asyncio.create_task(receive()), asyncio.create_task(process())]
         try:
             done, _ = await asyncio.wait(tasks, return_when=asyncio.FIRST_EXCEPTION)
@@ -333,43 +349,10 @@ def create_app(make_pipeline=None):
             for t in tasks:
                 t.cancel()
             if state["socket"] is socket:
+                if desktop is not None:
+                    desktop.phone_frames.append(None)
+                    log_event({"type": "phone", "connected": False})
                 state["socket"] = None
-                broadcast({"type": "phone", "connected": False})
-
-    @app.get("/view")
-    async def view_page(request: Request):
-        if not is_local(request):
-            raise HTTPException(403, "관전 화면은 서버 PC에서만 열 수 있어요 (http://localhost:8000/view).")
-        return FileResponse(STATIC / "view.html", headers={"Cache-Control": "no-store"})
-
-    @app.websocket("/ws/view")
-    async def ws_view(socket: WebSocket):
-        """보기 전용. 폰 연결을 끊지 않고, 명령도 받지 않는다."""
-        if not is_local(socket):
-            await socket.close(code=4003)
-            return
-        await socket.accept()
-        viewer = Viewer()
-        viewer.push({"type": "phone", "connected": state["socket"] is not None})
-        if state["last"] is not None:
-            viewer.push(state["last"])
-        state["viewers"].add(viewer)
-
-        async def pump():
-            while True:
-                await socket.send_json(await viewer.queue.get())
-
-        async def drain():                                    # 끊김 감지용 (보낸 내용은 무시)
-            while True:
-                await socket.receive_text()
-
-        tasks = [asyncio.create_task(pump()), asyncio.create_task(drain())]
-        try:
-            await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
-        finally:
-            for t in tasks:
-                t.cancel()
-            state["viewers"].discard(viewer)
 
     app.mount("/static", StaticFiles(directory=STATIC), name="static")
     return app
