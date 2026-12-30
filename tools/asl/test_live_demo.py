@@ -275,6 +275,50 @@ class KslModelTests(unittest.TestCase):
             self.assertEqual([models.predict(n, still)["recognized"] for n in ("ksl_a", "ksl", "asl")], [False, False, True])
             self.assertTrue(models.predict("ksl", self.wave([300, 320] * 6))["recognized"])
 
+    def test_a_left_handed_sign_is_mirrored_for_a_trained_model(self):
+        models, got = self.without_answers(), []
+        def predict(kp, trimmed):
+            got.append(kp)
+            return {"label": "yes", "probs": {"yes": .8, "no": .2}}
+        models.loaded["ksl_a"], models.threshold["ksl_a"] = SimpleNamespace(predict_keypoints=predict), .5
+        right, left = self.wave([300] * 6), self.wave([300] * 6, "left_hand", right_arm=False)
+        both = self.wave([300] * 6)
+        for f in both["frames"]:
+            f["left_hand"] = [list(p) for p in f["right_hand"]]
+        no_shoulders = L.to_kp([frame(330.0) | {"pose": None}] * 6, FPS, 640, 480)
+        with patch.object(L, "is_cnn", lambda name: name == "ksl_a"):
+            results = [models.predict("ksl_a", kp) for kp in (right, left, both)]
+            lost = models.predict("ksl_a", no_shoulders)
+        self.assertEqual([r["mirrored"] for r in results], [False, True, False])
+        self.assertIs(got[0], right)
+        self.assertIs(got[2], both)
+        self.assertEqual((got[1]["frames"][0]["left_hand"], got[1]["frames"][0]["right_hand"][0]), (None, [640 - 300.0, 330.0]))
+        self.assertIsNone(left["frames"][0]["right_hand"])                            # what is saved stays as it was
+        self.assertEqual((lost["label"], len(got)), (None, 3))
+
+    def test_dtw_compares_you_but_never_answers_it(self):
+        def dtw(label, distances):
+            return {"id": 4, "label": label, "ratio": .9, "margin": .3, "recognized": True, "reason": None, "nearest": {},
+                    "distances": distances}
+        you, yes = dtw("you", {"you": .1, "yes": .2, "what": .4}), dtw("yes", {"yes": .1, "you": .2, "what": .4})
+        r = L.ksl_result(you)
+        self.assertEqual((r["label"], r["recognized"], r["reason"], r["model"]), (None, False, "excluded_word", "ksl"))
+        self.assertEqual((list(r["probs"]), list(r["values"])), (["what", "yes"], ["what", "yes"]))
+        self.assertEqual((L.ksl_result(yes)["label"], L.ksl_result(yes)["recognized"]), ("yes", True))
+        made = []
+        def recognizer(words):
+            made.append(words)
+            return SimpleNamespace(max_ratio=2.0, predict_keypoints=lambda kp, trimmed: you)
+        models = self.without_answers()
+        models.loaded["ksl_a"], models.threshold["ksl_a"] = SimpleNamespace(
+            predict_keypoints=lambda kp, trimmed: {"label": "yes", "probs": {"yes": .8, "no": .2}}), .5
+        models.dtw_check = True
+        with patch.object(L, "is_cnn", lambda name: name == "ksl_a"), \
+                patch.dict(sys.modules, {"recognize_dtw": SimpleNamespace(DTWRecognizer=recognizer)}):
+            both = models.predict("ksl_a", self.wave([300] * 6))
+        self.assertIn("you", made[0])                                                 # without it 당신 would be 무엇 or 맞다
+        self.assertEqual((both["label"], both["recognized"], both["dtw_label"], both["dtw_excluded"]), ("yes", False, None, True))
+
     def test_the_apps_form_check_is_shown_and_never_changes_the_answer(self):
         from tools.ksl import sign_feedback as fb
         models, clip = self.without_answers(), self.wave([300, 320] * 6)
