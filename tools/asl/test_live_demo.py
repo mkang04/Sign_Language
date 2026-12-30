@@ -113,6 +113,16 @@ class SegmenterTests(unittest.TestCase):
 
 
 class WindowTests(unittest.TestCase):
+    def test_final_status_uses_target_and_form(self):
+        result = {"recognized": True, "label": "yes", "form": {"passed": False}}
+        self.assertEqual(L.final_status(result, None)[0], "실패")
+        result["form"]["passed"] = True
+        self.assertEqual(L.final_status(result, None)[0], "성공")
+        self.assertEqual(L.final_status(result, "hello")[0], "실패")
+        self.assertEqual(L.final_status(dict(result, form_pass=0), "yes")[0], "실패")
+        self.assertEqual(L.final_status(dict(result, recognized=False), None)[0], "실패")
+        self.assertEqual(L.final_status(dict(result, form={}), None)[0], "판정 보류")
+
     """The resizable window (drawing only, no real window)."""
 
     def state(self):

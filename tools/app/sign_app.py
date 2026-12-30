@@ -948,6 +948,7 @@ FIX = {   # code -> (title, sentence); {who} = "Your right hand" / "Both hands",
     "too_low": ("A little higher", "{who} {was} lower than in the video. Raise {it} a little."),
     "too_high": ("A little lower", "{who} {was} higher than in the video. Lower {it} a little."),
     "no_wave": ("Wave your finger", "Wave your {hand}'s index finger left and right, two times."),
+    "wave_fingers": ("Point with your index finger", "Keep your index finger straight and curl your middle, ring and little fingers."),
     "too_small": ("Bigger movement", "Your movement was smaller than in the video. Make it bigger."),
     "too_big": ("Smaller movement", "Your movement was bigger than in the video. Make it smaller."),
     "sweep_short": ("Sweep further", "Sweep your {hand} further along your other arm, toward the wrist."),
@@ -2871,9 +2872,7 @@ class MainWindow(QWidget):
             self.go_home()
 
     def _bonus_step(self, r):
-        """Pipeline results on the bonus page. A part counts when its word is recognised (the form check is for
-        practice, so basic words accept form_mismatch here; what_name requires matched). Bonus signs also require a recognised
-        matching label; an arbitrary completed movement is never enough. Otherwise retry the same part."""
+        """Advance only when the pipeline accepts both the word and its form."""
         ev, state = r["event"], r["state"]
         b = self.bonus
         self._set_stage(state)
@@ -2886,10 +2885,9 @@ class MainWindow(QWidget):
         finished = ev in ("matched", "mismatched", "form_mismatch", "unrecognized")
         if ev == "ksl_started":
             coach.show_ready_line(sign, b["part"] + 1, steps)
-        elif finished and (ev in ("matched", "form_mismatch") and pred.get("recognized") and seen == sign
-                           and (sign != "what_name" or ev == "matched")):
-            self.engine.active = False             # nothing counts until the next part / line (form_mismatch
-            done = b["part"] + 1                   # keeps the pipeline listening)
+        elif ev == "matched" and pred.get("recognized") and seen == sign:
+            self.engine.active = False
+            done = b["part"] + 1
             if done < steps:
                 b["bubble"].set_done(done, current=False)
                 coach.show_result("ok", "Good!", f"“{sign_ko(sign)}” done. Next: “{line['parts'][done]['ko']}”.")
