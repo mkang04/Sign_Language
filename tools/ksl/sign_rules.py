@@ -113,30 +113,41 @@ def tune_segmenter(seg, word):
 
 
 def wave_moves(frames, pose_point, side="right"):
+    moves, _ = wave_span(frames, pose_point, side)
+    return moves
+
+
+def wave_span(frames, pose_point, side="right"):
     """검지 끝이 좌우로 방향을 바꿔 가며 움직인 횟수. 한쪽으로 WAVE_MIN 넘게 갈 때마다 1번이라 작은 떨림은 세지 않는다.
     어깨나 손이 안 보여 셀 수 없으면 None. 손을 올릴 때의 흔들림도 1번으로 세어질 때가 많다."""
-    widths, xs = [], []
-    for frame in frames:
+    widths, xs, indices = [], [], []
+    for i, frame in enumerate(frames):
         left, right = pose_point(frame, 11), pose_point(frame, 12)
         if left is not None and right is not None:
             widths.append(math.dist(left[:2], right[:2]))
         hand = frame.get(f"{side}_hand")
         if hand and len(hand) > 8 and hand[8] is not None and math.isfinite(hand[8][0]):
             xs.append(hand[8][0])
+            indices.append(i)
     step = WAVE_MIN * float(np.median(widths)) if widths else 0.
     if step <= 0 or not xs:
-        return None
+        return None, []
+    start = end = 0
     moves, way, turn, low, high = 0, 0, xs[0], xs[0], xs[0]    # way: 지금 가는 쪽(+1 / -1), turn: 그쪽으로 가장 멀리 간 곳
-    for x in xs[1:]:
+    for i, x in enumerate(xs[1:], 1):
         if way == 0:
             low, high = min(low, x), max(high, x)
             if x - low >= step or high - x >= step:
                 moves, way, turn = 1, 1 if x - low >= step else -1, x
+                start = xs.index(low if way == 1 else high)
+                end = i
         elif way * (x - turn) > 0:
             turn = x
+            end = i
         elif way * (turn - x) >= step:
             moves, way, turn = moves + 1, -way, x
-    return moves
+            end = i
+    return moves, indices[start:end + 1]
 
 
 MIN_PHASE = 4       # 32개 정규화 샘플 중 각 동작에 최소 4개 필요

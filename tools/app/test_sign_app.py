@@ -557,6 +557,10 @@ class BonusStageTests(unittest.TestCase):
         self.assertEqual(self.requested(win), [('start_ksl', (win.gen, 'hello'))])
         self.assertEqual(b['bubble'].part_texts(), [('안녕하세요', False)])            # grey until signed
         self.assertTrue(win.camera.answer_hidden)
+        win.on_step(ksl(win, 'form_mismatch', 'hello', feedback=LOW))
+        self.assertEqual(b['bubble'].part_texts(), [('안녕하세요', False)])
+        self.assertEqual((b['part'], b['answered']), (0, 0))
+        self.assertTrue(win.engine.active)
         win.on_step(ksl(win, 'mismatched', 'no'))
         win.on_step(ksl(win, 'mismatched', 'no'))
         self.assertEqual(b['bubble'].part_texts(), [('안녕하세요', False)])

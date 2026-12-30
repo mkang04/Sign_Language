@@ -114,6 +114,16 @@ class SegmenterTests(unittest.TestCase):
 
 
 class WindowTests(unittest.TestCase):
+    def test_final_status_uses_target_and_form(self):
+        result = {"recognized": True, "label": "yes", "form": {"passed": False}}
+        self.assertEqual(L.final_status(result, None)[0], "실패")
+        result["form"]["passed"] = True
+        self.assertEqual(L.final_status(result, None)[0], "성공")
+        self.assertEqual(L.final_status(result, "hello")[0], "실패")
+        self.assertEqual(L.final_status(dict(result, form_pass=0), "yes")[0], "실패")
+        self.assertEqual(L.final_status(dict(result, recognized=False), None)[0], "실패")
+        self.assertEqual(L.final_status(dict(result, form={}), None)[0], "판정 보류")
+
     """The resizable window (drawing only, no real window)."""
 
     def state(self):
@@ -309,10 +319,27 @@ class KslModelTests(unittest.TestCase):
         """The wrist stays where it is, the index fingertip goes through xs (shoulders are 100 px apart)."""
         frames = [frame(330.0, 300.0) for _ in xs]
         for f, x in zip(frames, xs):
-            f["right_hand"][8] = [float(x), 280.0]
+            f["right_hand"][5:9] = [[float(x), y] for y in (310, 300, 290, 280)]
+            for base in (1, 9, 13, 17):
+                f["right_hand"][base:base + 4] = [[x, 310], [x, 300], [x + 10, 300], [x + 10, 310]]
             f["left_hand"], f["right_hand"] = (f["right_hand"], None) if hand == "left_hand" else (None, f["right_hand"])
             f["pose"][16] = f["pose"][16] if right_arm else None
         return L.to_kp(frames, fps, 640, 480)
+
+    def test_what_requires_only_index_extended_during_wave(self):
+        straight = [[0, 0], [0, -10], [0, -20], [0, -30]]
+        bent = [[0, 0], [0, -10], [10, -10], [10, 0]]
+        for side in ("right_hand", "left_hand"):
+            for wrong in (None, 5, 9, 13, 17):
+                clip = self.wave([300, 320, 300, 320, 300], side, right_arm=side == "right_hand")
+                for frame in clip["frames"]:
+                    points = frame[side]
+                    x = points[8][0]
+                    for base in (1, 5, 9, 13, 17):
+                        extended = (base == 5) != (base == wrong)
+                        points[base:base + 4] = [[x + dx, 310 + dy] for dx, dy in (straight if extended else bent)]
+                result = L.check_rule({"label": "what", "recognized": True}, clip)
+                self.assertEqual(result["recognized"], wrong is None, (side, wrong))
 
     def test_what_has_to_be_waved(self):
         probs = {"hello": .05, "no": .05, "what": .8, "name": .05, "yes": .05}

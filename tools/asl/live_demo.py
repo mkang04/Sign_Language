@@ -1179,6 +1179,15 @@ def to_layout(st, x, y):
     return (x - st["origin"][0]) / st["scale"] - st["view_w"], (y - st["origin"][1]) / st["scale"]
 
 
+def final_status(result, truth):
+    if not result["recognized"] or (truth and truth != result["label"]):
+        return "실패", "warn"
+    passed = result.get("form_pass") if truth else result.get("form", {}).get("passed", result.get("form_pass"))
+    if passed in (None, ""):
+        return "판정 보류", "muted"
+    return ("성공", "ok") if passed else ("실패", "warn")
+
+
 def draw_panel(h, text, st):
     t = text.canvas(PANEL_W, h)
     x0, x1 = PAD, PANEL_W - PAD                         # card edges
@@ -1260,6 +1269,10 @@ def draw_panel(h, text, st):
             if r.get("cnn_pass"):
                 sub = f"{r['asl']} · DTW 거절 ({r['dtw_label'] or ('제외된 동작' if r.get('dtw_excluded') else '후보 없음')})"
     t.text(ix0, y, big, "result", col, True)
+    if r and st["model"] != "asl":
+        status, color = final_status(r, st["truth"])
+        left = ix0 + t.d.textlength(big, t.font(FS["result"], True)) + S
+        t.text(left, y + t.height("result", True) // 2, status, "body", color, True, anchor="lm")
     y += t.height("result", True) + S
     size = "body" if t.d.textlength(sub, t.font(FS["body"])) <= ix1 - ix0 else "caption"
     t.text(ix0, y, shorten(t, sub, t.font(FS[size]), ix1 - ix0), size, "fg")
