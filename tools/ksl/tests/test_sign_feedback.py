@@ -71,6 +71,42 @@ class FeedbackTests(unittest.TestCase):
         self.assertFalse(result["passed"])
         self.assertIn("thumb_inward", [i["code"] for i in result["issues"] if i["blocking"]])
 
+    def test_no_needs_the_index_fingers_open(self):
+        def clip(right, left, frames=10):
+            def one(kind):
+                if kind is None:
+                    return None
+                points = [[100., 200.]] + [[60. - 10 * k, 180.] for k in range(4)]                  # wrist, open thumb
+                points += {"open": [[90., 150.], [90., 120.], [90., 100.], [90., 80.]],
+                           "folded": [[90., 150.], [90., 120.], [95., 140.], [97., 160.]],
+                           "to_camera": [[90., 150.], [86., 140.], [70., 128.], [84., 118.]]}[kind]     # looks bent, still far
+                for x in (105., 120., 135.):
+                    points += [[x, 150.], [x, 120.], [x + 3, 140.], [x + 4, 155.]]
+                return points
+            return {"frames": [{"pose": None, "right_hand": one(right if i < 10 else "folded"), "left_hand": one(left)}
+                               for i in range(frames)]}
+
+        ref = {"left": hand(), "right": hand()}
+        rec = SimpleNamespace(templates=[{"word": w, "name": w, "seq": ref} for w in ("no", "hello")],
+                              weights={w: dict(rd.DEFAULT_WEIGHTS) for w in rd.WORDS})
+
+        def result(record, word="no"):
+            with patch.object(rd, "sequence", return_value=ref), patch.object(fb, "chest_band", return_value=None):
+                form = fb.check(rec, record, word)
+            rule = fb.answer_rule(record, word)
+            self.assertEqual(form["passed"], rule is None or rule["passed"])              # the app and live_demo agree
+            return form["passed"], [(i["code"], i["hand"]) for i in form["issues"] if i["blocking"]]
+
+        self.assertEqual(result(clip("open", "open")), (True, []))
+        self.assertEqual(result(clip("to_camera", "to_camera")), (True, []))
+        self.assertEqual(result(clip("folded", "folded")), (False, [("index_folded", "left")]))
+        self.assertEqual(result(clip("folded", None)), (False, [("index_folded", "right")]))
+        self.assertEqual(result(clip("open", None, 22)), (True, []))                      # 10 of 22 frames = 0.4545...
+        self.assertEqual(result(clip("open", None, 23)), (False, [("index_folded", "right")]))
+        self.assertEqual(result(clip("folded", None, 7)), (True, []))                     # seen too little to judge
+        self.assertEqual(result(clip("folded", "folded"), "hello"), (True, []))           # only 아니
+        self.assertIn("검지", fb.answer_rule(clip("folded", "folded"), "no")["note"])
+
     def test_size_is_not_checked_for_size_free_words(self):
         tiny = {"left": hand(swing=0.01), "right": hand(swing=0.01)}
         ref = {"left": hand(), "right": hand()}

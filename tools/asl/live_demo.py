@@ -26,6 +26,8 @@ Tab 또는 패널 맨 위 버튼으로 두 화면을 오간다. 카메라, 좌�
                      밖이면 주황이 된다.
          WHAT(무엇)  검지를 좌우로 흔들어서: 왕복 1번 이상. 인식이 초당 3.5장보다 느리면 셀 수 없어서 통과시키고
                      "확인 못 함"으로 보여 준다.
+         NO(아니)    엄지와 검지를 둘 다 펴서: 양손을 합쳐 검지를 편 프레임이 45% 이상이어야 한다 (엄지만 펴면 인식 불가).
+                     엄지는 몸 바깥쪽을 향해야 한다.
          결과 아래의 "앱 자세 검사" 줄은 같은 동작을 앱에서 했을 때의 자세 검사 결과다 (sign_feedback.check: 높이, 크기, 얼굴
          네모 등). 보여 주기만 하고 인식 결과는 바꾸지 않는다. 모델이 답한 단어의 정답과 비교하므로 다른 단어로 잘못
          인식했으면 그 단어 기준이다. 고칠 점 전체는 터미널에 나온다.
@@ -1045,9 +1047,9 @@ def cnn_result(r, name, threshold):
 
 
 def check_rule(r, kp):
-    """A KSL answer whose word has a condition of its own (이름: in the chest box, 무엇: the finger waved) is not recognized
-    when the condition was not met. r["rule"] = sign_feedback.answer_rule(): {"passed", "note", ...}; no key for the other
-    words or when it cannot be measured."""
+    """A KSL answer whose word has a condition of its own (이름: in the chest box, 무엇: the finger waved, 아니: index
+    fingers open and thumbs outward) is not recognized when the condition was not met. r["rule"] =
+    sign_feedback.answer_rule(): {"passed", "note", ...}; no key for the other words or when it cannot be measured."""
     if ROOT not in sys.path:
         sys.path.insert(0, ROOT)
     from tools.ksl.sign_feedback import answer_rule

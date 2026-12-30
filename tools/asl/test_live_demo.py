@@ -372,6 +372,19 @@ class KslModelTests(unittest.TestCase):
                 result = L.check_rule({"label": "no", "recognized": True}, clip)
                 self.assertEqual(result["recognized"], offset >= 0)
 
+    def test_no_with_folded_index_fingers_is_not_recognized(self):
+        for side in ("right_hand", "left_hand"):
+            for points, passed in (([[300, y] for y in (310, 280, 260, 240)], True),
+                                   ([[300, 310], [300, 280], [305, 295], [306, 305]], False)):
+                clip = self.wave([300] * 9, side)
+                for f in clip["frames"]:
+                    f[side][5:9] = [[float(x), float(y)] for x, y in points]
+                    f[side][4] = [300 + (-30 if side == "right_hand" else 30), 330]
+                result = L.check_rule({"label": "no", "recognized": True}, clip)
+                self.assertEqual((result["recognized"], L.broke_rule(result)), (passed, not passed))
+                if not passed:
+                    self.assertEqual(result["rule"]["note"], "엄지와 함께 검지도 펴 주세요")
+
     def test_every_ksl_model_uses_the_rules_and_asl_does_not(self):
         models, still = self.without_answers(), self.wave([300] * 12)
         probs = {"hello": .05, "no": .05, "what": .8, "name": .05, "yes": .05}

@@ -14,6 +14,8 @@ recognize_dtw와 같은 특징(sequence: 어깨 중심 / 어깨너비 단위)으
     sweep_far     안녕하세요: 손과 팔은 보이는데 손끝이 팔에서 멂                             -> 팔 가까이 대고 쓸기
     no_wave       무엇: 검지 끝이 좌우로 WAVE_PASS번 미만 움직임 (왕복 한 번 = 2번, sign_rules.py)  -> 좌우로 흔들기
     few_waves     무엇: WAVE_FULL번 미만 (한 번만 왕복)                                      -> 두 번 왕복하기
+    index_folded  아니: 양손을 합쳐 검지를 편 프레임이 INDEX_OPEN_SHARE 미만 (엄지만 폄)     -> 검지도 펴기
+    thumb_inward  아니: 엄지 끝이 손목보다 몸 안쪽에 있음 (sign_rules.py)                    -> 엄지를 바깥쪽으로 돌리기
     hand_shape    손가락 관절 10개 중 가장 많이 다른 관절의 평균 각도 차이 >= SHAPE_DEG      -> 손 모양
                   (범위 = 경로 위 손목 위치의 가로세로 폭 대각선, c = SIZE_PAD 어깨너비)
 
@@ -33,7 +35,7 @@ recognize_dtw와 같은 특징(sequence: 어깨 중심 / 어깨너비 단위)으
     인식된 기록 6개는 0.27 이하였다. 왼손으로 하면 오른쪽 가슴이 기준이다. 어깨가 안 보이면 원래 높이 검사를 쓴다.
 
 live_demo는 정답과 자세를 비교하지 않고 단어만 인식하므로 check() 대신 answer_rule()을 부른다. 단어마다 꼭 지켜야 하는 조건
-(이름: 가슴 네모, 무엇: 흔들기)만 check()와 같은 기준으로 보고, 못 지켰으면 모델이 그 단어로 답해도 인식 불가다.
+(이름: 가슴 네모, 무엇: 흔들기, 아니: 검지 펴기와 엄지 방향)만 check()와 같은 기준으로 보고, 못 지켰으면 모델이 그 단어로 답해도 인식 불가다.
 나머지 항목은 인식 결과를 바꾸지 않고, 모델이 답한 단어로 check()한 결과를 한 줄로 보여 주기만 한다 (form_line).
 
 hand_shape는 참고용(blocking=False): 웹캠과 정답 영상의 손가락 검출 차이가 커서 정답 영상도 자주 걸린다.
@@ -97,12 +99,20 @@ TIP_BIG_WORDS, TIP_BIG_LOG = ("what",), 0.7
 # 무엇의 too_small 기준 (검지 끝의 범위). 2026-12-30, 초당 10장: 정상 17개 -0.33 이상, 일부러 작게 한 3개 -0.54 이하.
 # 손목의 범위로는 정상 -0.63 이상, 작게 -0.44 이상이라 구분되지 않았다.
 WAVE_SMALL_LOG = -0.4
+# 아니는 엄지와 검지를 둘 다 편다. 검지를 편 프레임 = 두 마디가 모두 INDEX_OPEN_DEG 이상으로 곧거나, 손목~손끝이
+# 손목~가운데 마디의 INDEX_OPEN_REACH배보다 멂. 손을 돌리다 검지가 카메라를 향하면 편 손도 접힌 것처럼 보이므로 한쪽만
+# 맞아도 편 것으로 치고, 양손을 합친 비율로 판정한다 (한 손씩 보면 제대로 한 동작도 걸린다). 2026-12-30: 검지를 접고 한
+# 18개는 0.43 이하, 편 12개는 0.64 이상, 정답 녹화 15개를 실시간처럼 초당 7.5~15장으로 자르면 0.56 이상이었다.
+# 예전 기록 중 검지가 카메라를 오래 향한 것 하나가 0.47이라 기준을 0.45로 했다. 임시값이다.
+INDEX_OPEN_WORDS = ("no",)
+INDEX_OPEN_DEG, INDEX_OPEN_REACH, INDEX_OPEN_SHARE = 140, 1.15, 0.45
+INDEX_MIN_SEEN = 8              # 양손을 합쳐 손이 이보다 적게 잡히면 판단하지 않는다 (통과)
 BOX_MIN_FRAMES = 2              # 이 프레임 수 이상 손이 네모 안에 있어야 OK (한 프레임짜리 검출 튐은 무시)
 BOX_ANCHORS = ("nose", "chin", "ear_left", "ear_right")
 THUMB_TIP, INDEX_TIP = 4, 8     # 손 21점 중 엄지 끝, 검지 끝 (MediaPipe와 OpenPose 번호가 같다)
 ORDER = ("hand_missing", "both_hands", "extra_hand", "out_of_box", "out_of_chest_box", "out_of_chest",
          "too_low", "too_high", "no_wave", "wave_fingers", "too_small", "too_big", "sweep_short", "sweep_far", "few_waves",
-         "thumb_inward", "hand_shape")
+         "index_folded", "thumb_inward", "hand_shape")
 HANDS = ("left", "right")
 KO_HAND = {"left": "왼손", "right": "오른손"}
 
@@ -353,9 +363,32 @@ def inward_thumbs(record):
     return {hand: value for hand, value in offsets.items() if value < 0}
 
 
+def index_open(record):
+    """검지를 편 프레임의 비율 (양손 합쳐서) -> {"share", "passed", "hand"}, hand = 덜 편 손. 손이 적게 보였으면 None."""
+    seen = {hand: [] for hand in HANDS}
+    for frame in record["frames"]:
+        for hand in HANDS:
+            points = frame.get(f"{hand}_hand") or []
+            angles = rd._angles(points) if len(points) >= 21 else None
+            if angles is None:
+                continue
+            straight = min(angles[2:4]) >= math.radians(INDEX_OPEN_DEG)
+            wrist, middle, tip = points[0], points[INDEX_TIP - 2], points[INDEX_TIP]
+            far = rd._finite(wrist) and math.dist(wrist[:2], tip[:2]) > INDEX_OPEN_REACH * math.dist(wrist[:2], middle[:2])
+            seen[hand].append(straight or far)
+    both = seen["left"] + seen["right"]
+    if len(both) < INDEX_MIN_SEEN:
+        return None
+    share = sum(both) / len(both)
+    return {"share": share, "passed": share >= INDEX_OPEN_SHARE,
+            "hand": min((hand for hand in HANDS if seen[hand]), key=lambda hand: sum(seen[hand]) / len(seen[hand]))}
+
+
 def answer_rule(record, word):
     """모델이 word로 답한 동작이 그 단어의 조건을 지켰는지 -> {"passed", "note", ...}. 조건이 없는 단어거나 잴 수 없으면 None.
     note = 화면에 보일 짧은 설명, warn = True면 통과했어도 보여 준다. live_demo는 이 함수만 부르므로, 새 단어의 조건은 여기와 check()에 같이 넣는다."""
+    if word in INDEX_OPEN_WORDS and (index := index_open(record)) is not None and not index["passed"]:
+        return index | {"note": "엄지와 함께 검지도 펴 주세요"}
     if word == "no" and inward_thumbs(record):
         return {"passed": False, "note": "엄지를 몸 바깥쪽으로 돌려 주세요"}
     if word in CHEST_BOX_WORDS and (place := chest_place(record)) is not None:
@@ -437,6 +470,8 @@ def check(recognizer, record, target):
         found.append({"code": code, "hand": hand, "value": round(progress, 3), "blocking": False})
     if target in WAVE_WORDS:
         found = wave_issues(found, measures, record)
+    if target in INDEX_OPEN_WORDS and (index := index_open(record)) is not None and not index["passed"]:
+        found.append({"code": "index_folded", "hand": index["hand"], "value": round(index["share"], 3), "blocking": True})
     if target == "no":
         for hand, offset in inward_thumbs(record).items():
             found.append({"code": "thumb_inward", "hand": hand, "value": round(offset, 3), "blocking": True})
@@ -467,6 +502,7 @@ def message_ko(issue):
         "no_wave": f"{hand} 검지를 좌우로 흔들어 주세요.",
         "wave_fingers": f"{hand} 검지만 펴고 중지, 약지, 새끼손가락은 접어 주세요.",
         "few_waves": f"{hand} 검지를 좌우로 두 번 왕복해 주세요.",
+        "index_folded": "엄지와 함께 검지도 펴 주세요.",
         "thumb_inward": f"{hand} 엄지가 몸 바깥쪽을 향하도록 손을 돌려 주세요.",
         "hand_shape": f"{hand} 모양을 영상과 맞춰 주세요.",
     }[issue["code"]]
@@ -481,7 +517,7 @@ def short_ko(issue):
         "out_of_chest": "손목을 가슴 높이로", "too_low": "더 높게", "too_high": "더 낮게",
         "no_wave": "검지 흔들기", "wave_fingers": "검지만 펴기", "too_small": "더 크게", "too_big": "더 작게",
         "sweep_short": "팔을 더 길게 쓸기", "sweep_far": "팔 가까이 대고 쓸기", "few_waves": "두 번 왕복하기",
-        "thumb_inward": "엄지를 바깥으로", "hand_shape": "손 모양",
+        "index_folded": "검지도 펴기", "thumb_inward": "엄지를 바깥으로", "hand_shape": "손 모양",
     }[issue["code"]]
 
 
