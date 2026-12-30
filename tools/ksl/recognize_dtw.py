@@ -130,16 +130,23 @@ def _finite(p):
     return p is not None and len(p) >= 2 and all(map(math.isfinite, p[:2]))
 
 
+def joint_angle(hand, a, b, c):
+    if len(hand) <= c or not all(_finite(hand[i]) for i in (a, b, c)):
+        return None
+    u = np.subtract(hand[a][:2], hand[b][:2])
+    v = np.subtract(hand[c][:2], hand[b][:2])
+    if not np.any(u) or not np.any(v):
+        return None
+    return math.atan2(abs(u[0] * v[1] - u[1] * v[0]), float(u @ v))
+
+
 def _angles(hand):
     out = []
     for a, b, c in ew.FINGER_JOINTS:
-        if not all(_finite(hand[i]) for i in (a, b, c)):
+        angle = joint_angle(hand, a, b, c)
+        if angle is None:
             return None
-        u = np.subtract(hand[a][:2], hand[b][:2])
-        v = np.subtract(hand[c][:2], hand[b][:2])
-        if not np.any(u) or not np.any(v):
-            return None
-        out.append(math.atan2(abs(u[0] * v[1] - u[1] * v[0]), float(u @ v)))
+        out.append(angle)
     return out
 
 

@@ -10,8 +10,8 @@ recognize_dtw와 같은 특징(sequence: 어깨 중심 / 어깨너비 단위)으
     too_high      dy <= HIGH_DY                                                             -> 낮추기
     too_small     움직임 크기 비율 log((시도 범위 + c) / (정답 범위 + c)) <= SMALL_LOG      -> 크게
     too_big       같은 값 >= BIG_LOG                                                        -> 작게
-    sweep_short   안녕하세요: 손끝이 팔 근처에 있지만 손목 쪽으로 덜 움직임 (sign_rules.py)   -> 손목 쪽으로 더 쓸기
-    sweep_far     안녕하세요: 손과 팔은 보이는데 손끝이 팔에서 멂                             -> 팔 가까이 대고 쓸기
+    sweep_short   안녕하세요: 손목이 팔 근처에 있지만 손목 쪽으로 덜 움직임 (sign_rules.py)   -> 손목 쪽으로 더 쓸기
+    sweep_far     안녕하세요: 손과 팔은 보이는데 손목이 팔에서 멂                             -> 팔 가까이 대고 쓸기
     no_wave       무엇: 검지 끝이 좌우로 WAVE_PASS번 미만 움직임 (왕복 한 번 = 2번, sign_rules.py)  -> 좌우로 흔들기
     few_waves     무엇: WAVE_FULL번 미만 (한 번만 왕복)                                      -> 두 번 왕복하기
     index_folded  아니: 양손을 합쳐 검지를 편 프레임이 INDEX_OPEN_SHARE 미만 (엄지만 폄)     -> 검지도 펴기
@@ -110,7 +110,7 @@ INDEX_MIN_SEEN = 8              # 양손을 합쳐 손이 이보다 적게 잡�
 BOX_MIN_FRAMES = 2              # 이 프레임 수 이상 손이 네모 안에 있어야 OK (한 프레임짜리 검출 튐은 무시)
 BOX_ANCHORS = ("nose", "chin", "ear_left", "ear_right")
 THUMB_TIP, INDEX_TIP = 4, 8     # 손 21점 중 엄지 끝, 검지 끝 (MediaPipe와 OpenPose 번호가 같다)
-ORDER = ("hand_missing", "both_hands", "extra_hand", "out_of_box", "out_of_chest_box", "out_of_chest",
+ORDER = ("hand_missing", "both_hands", "extra_hand", "out_of_box", "yes_fingers", "out_of_chest_box", "out_of_chest",
          "too_low", "too_high", "no_wave", "wave_fingers", "too_small", "too_big", "sweep_short", "sweep_far", "few_waves",
          "index_folded", "thumb_inward", "hand_shape")
 HANDS = ("left", "right")
@@ -428,6 +428,33 @@ def box_issues(found, measures, record, box, point_index=INDEX_TIP, code="out_of
     return sorted(found, key=lambda i: (ORDER.index(i["code"]), HANDS.index(i["hand"])))
 
 
+def yes_fingers(record, hand, box):
+    angles = {base: [] for base in (5, 9, 13, 17)}
+    for frame in record["frames"]:
+        points = frame.get(f"{hand}_hand") or []
+        if box is not None:
+            if len(points) <= INDEX_TIP or not points[INDEX_TIP]:
+                continue
+            x, y = points[INDEX_TIP][:2]
+            if not (box[0] <= x <= box[2] and box[1] <= y <= box[3]):
+                continue
+        for base, samples in angles.items():
+            first = rd.joint_angle(points, base, base + 1, base + 2)
+            second = rd.joint_angle(points, base + 1, base + 2, base + 3)
+            if first is not None and second is not None:
+                samples.append(math.degrees(min(first, second)))
+    # shortcut: 2D 각도 기준은 정면 촬영에서 오판이 늘면 실제 영상으로 재보정
+    for base in (5, 17):
+        samples = angles[base]
+        if len(samples) < 2 or np.median(samples) < 140:
+            return False
+    for base in (9, 13):
+        samples = angles[base]
+        if len(samples) >= 3 and sum(angle <= 120 for angle in samples) > len(samples) / 2:
+            return False
+    return True
+
+
 def check(recognizer, record, target):
     """record: keypoints.py 형식의 동작 구간 (반전되지 않은 영상, 사람의 오른손 = right_hand).
     target의 정답 템플릿 중 DTW로 가장 가까운 것과 비교한다. 어깨가 없어 비교할 수 없으면 None.
@@ -458,6 +485,11 @@ def check(recognizer, record, target):
     box = face_box(record) if target in FACE_BOX_WORDS else None
     if box is not None:
         found = box_issues(found, measures, record, box)
+    if target == "yes":
+        for hand, m in measures.items():
+            if m["used"] and not any(i["blocking"] and i["hand"] == hand for i in found):
+                if not yes_fingers(record, hand, box):
+                    found.append({"code": "yes_fingers", "hand": hand, "value": 0, "blocking": True})
     if target in CHEST_BOX_WORDS and (box := chest_box(record)) is not None:
         found = box_issues(found, measures, record, box, code="out_of_chest_box")
     band = chest_band(record) if target in CHEST_BAND_WORDS else None
@@ -491,6 +523,7 @@ def message_ko(issue):
         "both_hands": f"이 수어는 양손으로 해요. {hand}도 {other}처럼 올려 주세요.",
         "extra_hand": f"이 수어는 {other}만 써요. {hand}은 내려 주세요.",
         "out_of_box": f"{hand}을 얼굴 앞, 코와 턱 사이로 가져와 주세요.",
+        "yes_fingers": "엄지를 제외한 네 손가락을 펴 주세요.",
         "out_of_chest_box": f"{hand}의 엄지와 검지를 {side} 가슴 앞에 두고 해 주세요.",
         "out_of_chest": f"{hand}의 손목을 턱 아래부터 가슴 부근 범위로 가져와 주세요.",
         "too_low": f"{hand}을 조금 더 높여 주세요.",
@@ -514,6 +547,7 @@ def short_ko(issue):
     return {
         "hand_missing": f"{hand} 보이게", "both_hands": "양손으로", "extra_hand": f"{hand} 내리기",
         "out_of_box": "손을 얼굴 앞으로", "out_of_chest_box": f"손을 {side} 가슴 앞으로",
+        "yes_fingers": "엄지 빼고 네 손가락 펴기",
         "out_of_chest": "손목을 가슴 높이로", "too_low": "더 높게", "too_high": "더 낮게",
         "no_wave": "검지 흔들기", "wave_fingers": "검지만 펴기", "too_small": "더 크게", "too_big": "더 작게",
         "sweep_short": "팔을 더 길게 쓸기", "sweep_far": "팔 가까이 대고 쓸기", "few_waves": "두 번 왕복하기",

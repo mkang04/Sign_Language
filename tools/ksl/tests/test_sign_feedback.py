@@ -173,6 +173,10 @@ class FeedbackTests(unittest.TestCase):
             pose = [None] * 33
             pose[11], pose[12] = [200., 0.], [100., 0.]
             points = [[[0., 0.]] * 8 + [[x, 5.]] + [[0., 0.]] * 12 for x in xs]
+            if word == "yes":
+                for p in points:
+                    for base in (5, 17):
+                        p[base:base + 4] = [[0, y] for y in (35, 25, 15, 5)]
             frames = [{"frame": i, "pose": pose, "left_hand": p if left else None, "right_hand": None if left else p}
                       for i, p in enumerate(points)]
             with patch.object(rd, "sequence", return_value=attempt or ref), \
@@ -209,7 +213,9 @@ def face_frames(tip_xy, n=4, face=FACE, knuckle_xy=(0, 0)):
     """n frames, the right index fingertip (8) at tip_xy, the wrist 60 px below it and the middle knuckle (9)
     at knuckle_xy; left hand down."""
     hand = [None] * 21
-    hand[0], hand[8], hand[9] = [tip_xy[0], tip_xy[1] + 60], list(tip_xy), list(knuckle_xy)
+    hand[0], hand[9] = [tip_xy[0], tip_xy[1] + 60], list(knuckle_xy)
+    for base in (5, 17):
+        hand[base:base + 4] = [[tip_xy[0], tip_xy[1] + dy] for dy in (30, 20, 10, 0)]
     return [{"face_anchors": face, "left_hand": None, "right_hand": hand} for _ in range(n)]
 
 
@@ -230,6 +236,19 @@ class FaceBoxTests(unittest.TestCase):
         box = [50.0, 100.0, 150.0, 200.0]
         self.assertEqual(fb.face_box({"frames": face_frames((0, 0), 3) + face_frames((0, 0), 1, covered)}), box)
         self.assertEqual(fb.face_box({"frames": face_frames((0, 0), 3, mirrored)}), box)
+
+    def test_yes_fingers_required_and_repeated_folds(self):
+        for base in (5, 9, 13, 17):
+            frames = [face_frames((110, 190), 1)[0] for _ in range(4)]
+            for frame in frames:
+                frame["right_hand"][base:base + 4] = [[100, 200], [100, 190], [110, 190], [110, 180]]
+            result = self.run_check(frames)
+            self.assertFalse(result["passed"], base)
+            self.assertEqual(result["issues"][0]["code"], "yes_fingers")
+            self.assertTrue(self.run_check(frames[:1] + face_frames((110, 190), 3))["passed"])
+        frames = face_frames((110, 190))
+        frames[0]["right_hand"][17:21] = [None] * 4
+        self.assertFalse(self.run_check(frames)["passed"])
 
     def test_the_index_fingertip_in_the_box_is_enough(self):
         frames = face_frames((300, 300), 3) + face_frames((110, 190), 2)    # wrist stays below the chin
