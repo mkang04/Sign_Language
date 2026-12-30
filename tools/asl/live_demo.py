@@ -7,7 +7,7 @@ Tab 또는 패널 맨 위 버튼으로 두 화면을 오간다. 카메라, 좌�
 ====================================================================== 수어 인식
 두 가지 모드 (k 또는 패널 클릭으로 전환, 기본 KSL):
     ASL  학습된 모델 models/en_v3 (5단어 + none 거절, infer.Recognizer: infer.py와 같은 전처리 + 모델)
-    KSL  학습 없는 DTW 최근접 단어 (tools/ksl/recognize_dtw.DTWRecognizer: KSL 정답 25개와 DTW 비교)
+    KSL  학습 없는 DTW 최근접 단어 (tools/ksl/recognize_dtw.DTWRecognizer: 안녕·아니·무엇·맞다 정답 자료와 비교)
          data/morpheme과 output/keypoints/kr_* (tools/ksl/prepare_reference.py)가 있어야 한다.
          기본은 가장 높은 번호의 학습 모델이며, 없으면 DTW로 시작한다. v 또는 패널 클릭으로 바꿀 수 있다.
          번호는 학습한 순서다: 1 = DTW, 2부터 models/ksl_<번호>_<이름>/model.pt. cnn_baseline.py로 학습하면 다음 번호로
@@ -161,7 +161,7 @@ Segmenter (수동 자르기 규칙의 스트림 버전. 실시간 fps(CPU에서 
     f  거울 보기 켜기/끄기 (화면만)      m  좌우 보정 켜기/끄기 (인식과 저장에 쓰는 영상)      c  다음 카메라
 키 (인식 화면):
     space  수동 녹화 시작/종료 (자동 자르기 무시)      k  ASL / KSL 모드 전환      v  다음 KSL 모델
-    1..6  마지막 결과에서 실제로 한 수어 (1 hello 2 no 3 what 4 yes 5 you 6 name)   0  수어가 아니었음
+    1..5  마지막 결과에서 실제로 한 수어 (1 hello 2 no 3 what 4 yes 5 name)   0  수어가 아니었음
     - / =  기준값 (ASL 신뢰도 -0.05 / +0.05, KSL 거리 비율 -0.25 / +0.25)
 키 (촬영 화면):
     space  영상 촬영 시작/저장      t  사진      ← → (또는 a d)  단어      ↑ ↓ (또는 w s) / 1..9  클래스
@@ -201,8 +201,8 @@ from cameras import (camera_key, default_camera, find_cameras, load_cam_settings
 from demo_window import AspectLock, ask_form, ask_text, ask_yes, client_size, dpi_aware, fit_window, no_ime  # noqa: E402
 from ksl import evaluate_wrist as evaluation  # noqa: E402
 
-WORDS = ("hello", "no", "what", "yes", "you")     # 표현 ID 0..4, 키 1..5 (ASL / KSL 공통)
-TRUTH_WORDS = WORDS + ("name",)                   # 정답 기록 키 1..6 (이름은 KSL CNN만 배운 단어)
+WORDS = ("hello", "no", "what", "yes")
+TRUTH_WORDS = WORDS + ("name",)
 MODELS = {"asl": "ASL · 학습 모델 en_v3", "ksl": "KSL · DTW (학습 없음)"}
 CNN_THRESHOLD = 0.5       # 임시값: 점수가 정답 확률로 보정되지 않음 (cnn_baseline.py). - / = 로 조절
 NONE, NOT_SIGN = "none", "수어 아님"               # the "not a sign" class of a CNN trained with --none, and its name
@@ -354,7 +354,7 @@ def simulate(raise_line=RAISE_LINE):
     from infer import Recognizer
     rec = Recognizer()
     meta = [m for m in csv.DictReader(open(os.path.join(ROOT, "data/processed/en_T32/meta.csv"), encoding="utf-8-sig"))
-            if m["split"] == "test"]
+            if m["split"] == "test" and m["word"] in WORDS]
     for target_fps in (None, 12):
         ok = miss = 0
         wrong = []
@@ -374,7 +374,7 @@ def simulate(raise_line=RAISE_LINE):
                 wrong.append((m["video"], m["word"], "no segment"))
                 continue
             s = max(segs, key=lambda s: len(s["frames"]))
-            r = rec.predict_keypoints(to_kp(s["frames"], s["fps"]), trimmed=True)
+            r = exclude_you(rec.predict_keypoints(to_kp(s["frames"], s["fps"]), trimmed=True))
             ok += r["label"] == m["word"]
             if r["label"] != m["word"]:
                 wrong.append((m["video"], m["word"], f"-> {r['label']} {r['confidence']:.3f}, {len(segs)} segs"))
@@ -627,7 +627,7 @@ GAP = 2 * S               # between cards (16)
 RADIUS = 10
 FS = {"caption": 13, "body": 15, "title": 17, "result": 44}   # type scale (Malgun Gothic, Korean legible >= 13)
 PANEL_W = 400
-WEIGHT_W = 320            # KSL 단어별 가중치 panel (KSL mode only), right of the main panel
+WEIGHT_W = 320            # DTW weights, to the right of the main panel
 WEIGHT_STEP = 0.25
 MIN_H = 1112              # the panel needs this height; smaller camera images are padded below
 MIN_SCALE = 0.7           # smallest window the user can drag to: the 13 px text is still ~9 px there
@@ -992,12 +992,22 @@ def ksl_result(r):
             "reason": r.get("reason"), "background_distance": r.get("background_distance")}
 
 
+def exclude_you(r):
+    probs = {word: score for word, score in r["probs"].items() if word != "you"}
+    if r["label"] == "you":
+        return r | dict(id=None, label=None, asl=None, recognized=False, confidence=0.0,
+                        probs=probs, reason="excluded_word")
+    return r | {"probs": probs}
+
+
 def cnn_result(r, name, threshold):
     """cnn_baseline.Recognizer result -> the dict the panel / log use. confidence = the model's top score."""
+    if r["label"] == "you":
+        return exclude_you(r) | {"model": name}
     if r["label"] is None:
         return {"id": None, "label": None, "asl": None, "confidence": 0.0, "recognized": False, "probs": {},
                 "model": name, "reason": r.get("reason", "")}
-    order = [w for w in TRUTH_WORDS if w in r["probs"]] + [w for w in r["probs"] if w not in TRUTH_WORDS]
+    order = [w for w in TRUTH_WORDS if w in r["probs"]] + [w for w in r["probs"] if w not in TRUTH_WORDS and w != "you"]
     conf = r["probs"][r["label"]]
     return {"id": None, "label": r["label"], "asl": NOT_SIGN if r["label"] == NONE else r["label"].upper(),
             "confidence": conf, "recognized": r["label"] != NONE and conf >= threshold, "probs": {w: r["probs"][w] for w in order}, "model": name}
@@ -1059,9 +1069,13 @@ def draw_view(img, kp, seg, mirror, recording, manual, scale=1.0, box=None, box_
     return view
 
 
+def show_weights(st):
+    return st["model"] == "ksl" or (is_cnn(st["model"]) and st.get("dtw_check", False))
+
+
 def picture_size(img, st, text):
     """(width, height) of the whole window picture in layout units: camera, panel and (DTW) the weights panel."""
-    width = img.shape[1] + PANEL_W + (WEIGHT_W if st["model"] == "ksl" else 0)
+    width = img.shape[1] + PANEL_W + (WEIGHT_W if show_weights(st) else 0)
     return width, max(img.shape[0] + model_card_height(text, st) + 2 * GAP, MIN_H)
 
 
@@ -1104,7 +1118,7 @@ def draw_picture(size, img, kp, seg, text, st, rec=None):
         return np.vstack((out, t.bgr()))
 
     panels = [(PANEL_W, lambda h: draw_panel(h, text, st))]
-    if st["model"] == "ksl":
+    if show_weights(st):
         panels.append((WEIGHT_W, lambda h: draw_weights_panel(h, text, st, rec)))
     return compose(size, picture_size(img, st, text), img, text, st, view, panels)
 
@@ -1173,7 +1187,8 @@ def draw_panel(h, text, st):
     if r is None:
         big, col, sub = "—", "muted", "아직 인식한 동작이 없어요"
     elif r["label"] is None:
-        big, col, sub = "인식 불가", "warn", "손이나 어깨가 보이지 않았어요"
+        big, col = "인식 불가", "warn"
+        sub = "인식 대상에서 제외된 동작이에요" if r.get("reason") == "excluded_word" else "손이나 어깨가 보이지 않았어요"
     else:
         score = (f"거리 비율 {r['confidence']:.2f} · 2등과 차이 {r['margin']:.0%}" if r.get("model") == "ksl"
                  else f"신뢰도 {r['confidence']:.2f}")
@@ -1273,7 +1288,7 @@ def draw_panel(h, text, st):
 
 class Log:
     FIELDS = ["n", "time", "model", "label", "asl", "confidence", "margin", "recognized", "threshold", "frames",
-              "seconds", "fps", "mode", "truth", "hello", "no", "what", "yes", "you", "name", "none", "keypoints",
+              "seconds", "fps", "mode", "truth", *TRUTH_WORDS, "none", "keypoints",
               "cnn_pass", "dtw_label", "dtw_ratio", "dtw_margin", "dtw_pass", "combined_pass",
               "form_target", "form_pass", "form_hint"]
 
@@ -1344,7 +1359,7 @@ class Models:
         def read():
             from tools.ksl import recognize_dtw as rd
             try:
-                self.answers = SimpleNamespace(templates=rd.load_templates((*rd.WORDS, "name")), weights=rd.load_weights())
+                self.answers = SimpleNamespace(templates=rd.load_templates(TRUTH_WORDS), weights=rd.load_weights())
             except (SystemExit, OSError, ValueError, KeyError) as exc:
                 print(f"앱 자세 검사는 보여 주지 않습니다 (정답 자료를 읽을 수 없음): {exc}")
 
@@ -1396,7 +1411,7 @@ class Models:
                 sys.path.insert(0, os.path.join(ROOT, "tools", "ksl"))
                 from recognize_dtw import DTWRecognizer
                 try:
-                    rec = DTWRecognizer()
+                    rec = DTWRecognizer(words=WORDS)
                 except (SystemExit, OSError, ValueError, KeyError) as exc:
                     raise RuntimeError(str(exc)) from exc
                 self.threshold[name] = rec.max_ratio
@@ -1414,7 +1429,7 @@ class Models:
     def predict(self, name, kp):
         rec = self.load(name)
         if name == "asl":
-            return rec.predict_keypoints(kp, trimmed=True) | {"model": "asl"}
+            return exclude_you(rec.predict_keypoints(kp, trimmed=True)) | {"model": "asl"}
         if is_cnn(name):
             try:
                 r = rec.predict_keypoints(kp, trimmed=True)
@@ -2431,14 +2446,22 @@ class Recognition:
             if new == old:
                 return
             print(f"KSL 가중치 {word}.{f} {old:.2f} -> {new:.2f}  (기준 거리 {rec_k.spread[word]:.3f})")
-        if st["last"] is not None and st["last"].get("model") == "ksl" and st["last_kp"] is not None:
-            st["last"] = self.models.predict("ksl", st["last_kp"])
-            self.check_form()
-            self.log.update_last(st["last"], st["truth"])
+        if st["last"] is not None and st["last_kp"] is not None and show_weights(st):
+            self.rescore_last()
             r = st["last"]
-            if r["label"]:
+            if st["model"] == "ksl" and r["label"]:
                 print(f"  다시 계산: {r['asl'] if r['recognized'] else '인식 불가(' + r['asl'] + ')'}  "
                       f"ratio {r['confidence']:.3f}  margin {r['margin']:.3f}")
+
+    def rescore_last(self):
+        st = self.st
+        if st["last"] is not None:
+            r = st["last"] = self.models.predict(st["model"], st["last_kp"])
+            self.check_form()
+            self.log.update_last(r, st["truth"])
+            if is_cnn(st["model"]):
+                label = r["asl"] if r["recognized"] or r["label"] == NONE else "인식 불가"
+                st["history"][-1]["label"] = label + " · " + model_label(st["model"])[4:18]
 
     def click(self, action, value, wheel=0):
         """A click on something this screen drew. False: not handled (the wheel does nothing here)."""
@@ -2462,12 +2485,7 @@ class Recognition:
                     return
             self.models.dtw_check = st["dtw_check"] = enabled
             st["model_note"] = None
-            if st["last"] is not None:
-                r = self.models.predict(st["model"], st["last_kp"])
-                st["last"] = r
-                self.check_form()
-                self.log.update_last(r, st["truth"])
-                st["history"][-1]["label"] = (r["asl"] if r["recognized"] or r["label"] == NONE else "인식 불가") + " · " + model_label(st["model"])[4:18]
+            self.rescore_last()
         elif k == ord("k") and not self.busy():
             self.switch_model(st["ksl_model"] if st["model"] == "asl" else "asl")
         elif k == ord("v") and not self.busy():
@@ -2515,7 +2533,7 @@ class Capture:
         """extractor: keypoints.Extractor (each review tracks with its own). words / signer / name / signers:
         capture_options()."""
         self.st, self.text, self.Extractor, self.cam = st, text, extractor, None
-        self.words, self.guides, self.loaded, self.secs = list(words or TRUTH_WORDS), {}, False, 0.0
+        self.words, self.guides, self.loaded, self.secs = list(words or (*WORDS, "you", "name")), {}, False, 0.0
         signers = signers or {}
         self.flash, self.trainer = 0.0, Trainer()        # flash: until then "PHOTO SAVED" is shown
         st.update(training=None, wi=0, ci=0, cam_fps=0.0, page=0, review=None, confirm=None, notice=None, classes={}, signer=signer, name=name, signers=signers,
