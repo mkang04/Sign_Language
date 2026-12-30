@@ -1006,6 +1006,14 @@ def exclude_you(r):
     return r | {"probs": probs}
 
 
+def exclude_you(r):
+    probs = {word: score for word, score in r["probs"].items() if word != "you"}
+    if r["label"] == "you":
+        return r | dict(id=None, label=None, asl=None, recognized=False, confidence=0.0,
+                        probs=probs, reason="excluded_word")
+    return r | {"probs": probs}
+
+
 def cnn_result(r, name, threshold):
     """cnn_baseline.Recognizer result -> the dict the panel / log use. confidence = the model's top score."""
     if r["label"] == "you":
