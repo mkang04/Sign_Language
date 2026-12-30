@@ -21,6 +21,9 @@ Tab 또는 패널 맨 위 버튼으로 두 화면을 오간다. 카메라, 좌�
                      밖이면 주황이 된다.
          WHAT(무엇)  검지를 좌우로 흔들어서: 왕복 1번 이상. 인식이 초당 3.5장보다 느리면 셀 수 없어서 통과시키고
                      "확인 못 함"으로 보여 준다.
+         결과 아래의 "앱 자세 검사" 줄은 같은 동작을 앱에서 했을 때의 자세 검사 결과다 (sign_feedback.check: 높이, 크기, 얼굴
+         네모 등). 보여 주기만 하고 인식 결과는 바꾸지 않는다. 모델이 답한 단어의 정답과 비교하므로 다른 단어로 잘못
+         인식했으면 그 단어 기준이다. 고칠 점 전체는 터미널에 나온다.
 
 프레임마다: keypoints.Extractor (학습과 같은 MediaPipe 설정) -> Segmenter (스트림에서 수어 하나씩 잘라냄)
 -> 현재 모드의 인식기. 두 모드는 같은 Segmenter, 같은 키포인트를 쓴다.
@@ -186,6 +189,7 @@ import threading
 import time
 import unicodedata
 from collections import deque
+from types import SimpleNamespace
 
 import cv2
 import numpy as np
@@ -626,7 +630,7 @@ FS = {"caption": 13, "body": 15, "title": 17, "result": 44}   # type scale (Malg
 PANEL_W = 400
 WEIGHT_W = 320            # KSL 단어별 가중치 panel (KSL mode only), right of the main panel
 WEIGHT_STEP = 0.25
-MIN_H = 1088              # the panel needs this height; smaller camera images are padded below
+MIN_H = 1112              # the panel needs this height; smaller camera images are padded below
 MIN_SCALE = 0.7           # smallest window the user can drag to: the 13 px text is still ~9 px there
 
 
@@ -1144,6 +1148,7 @@ def draw_panel(h, text, st):
     rows = r["probs"] if r and r["label"] else {}
     ksl = st["model"] == "ksl"
     card_h = (CARD_PAD * 2 + t.height("caption") + S + t.height("result", True) + S + t.height("body")
+              + (S // 2 + t.height("caption") if "form" in (r or {}) else 0)
               + (GAP + len(rows) * 3 * S - S if rows else 0) + (2 * S + t.height("caption") if st["truth"] else 0))
     t.box(x0, top, x1, top + card_h)
     t.text(ix0, y, "결과", "caption", "muted")
@@ -1170,6 +1175,13 @@ def draw_panel(h, text, st):
     size = "body" if t.d.textlength(sub, t.font(FS["body"])) <= ix1 - ix0 else "caption"
     t.text(ix0, y, shorten(t, sub, t.font(FS[size]), ix1 - ix0), size, "fg")
     y += t.height("body")
+    if "form" in (r or {}):                             # what the app would say about the form of the word in the answer
+        good, line = r["form"]["line"]
+        y += S // 2
+        t.text(ix0, y, "앱 자세 검사", "caption", "muted")
+        lx = ix0 + int(t.d.textlength("앱 자세 검사", font=t.font(FS["caption"]))) + S
+        t.text(lx, y, shorten(t, line, t.font(FS["caption"]), ix1 - lx), "caption", "ok" if good else "warn")
+        y += t.height("caption")
     if rows:                                            # grid: [key + word 88px] [bar] [value 40px right-aligned]
         y += GAP
         bx0, bx1 = ix0 + 88, ix1 - 48
@@ -1287,12 +1299,47 @@ class Models:
     def __init__(self):
         self.loaded, self.threshold = {}, {}
         self.paths = find_ksl_models()
+        self.answers, self.answer_thread = None, None    # what the app's form check compares with (load_answers)
+
+    def load_answers(self):
+        """Read the reference signs of the app's form check (2-3 s) in the background; the first check waits for them."""
+        if self.answer_thread is not None:
+            return
+        if ROOT not in sys.path:
+            sys.path.insert(0, ROOT)
+
+        def read():
+            from tools.ksl import recognize_dtw as rd
+            try:
+                self.answers = SimpleNamespace(templates=rd.load_templates((*rd.WORDS, "name")), weights=rd.load_weights())
+            except (SystemExit, OSError, ValueError, KeyError) as exc:
+                print(f"앱 자세 검사는 보여 주지 않습니다 (정답 자료를 읽을 수 없음): {exc}")
+
+        self.answer_thread = threading.Thread(target=read, daemon=True)
+        self.answer_thread.start()
+
+    def check_form(self, r, kp):
+        """r + "form": the app's form check (sign_feedback.check) of the word in the answer, and its "line". It never changes
+        the answer. No key for "not a sign", without shoulders or without the reference signs."""
+        if r["label"] in (None, NONE):
+            return r
+        self.load_answers()
+        self.answer_thread.join()
+        if self.answers is None or not any(t["word"] == r["label"] for t in self.answers.templates):
+            return r
+        from tools.ksl.sign_feedback import check, form_line
+        if "ksl" in self.loaded:                         # changed in the weights panel: the app reads the same file
+            self.answers.weights = self.loaded["ksl"].weights
+        form = check(self.answers, kp, r["label"])
+        return r if form is None else r | {"form": form | {"line": form_line(form)}}
 
     def rescan(self):
         self.paths = find_ksl_models()
         return list(self.paths)
 
     def load(self, name):
+        if name != "asl":
+            self.load_answers()
         if name not in self.loaded:
             if name == "asl":
                 from infer import Recognizer
@@ -1340,8 +1387,10 @@ class Models:
                 r = rec.predict_keypoints(kp, trimmed=True)
             except ValueError as exc:                    # no shoulders in the clip
                 r = {"label": None, "reason": str(exc)}
-            return check_rule(cnn_result(r, name, self.threshold[name]), kp)
-        return check_rule(ksl_result(rec.predict_keypoints(kp, trimmed=True)), kp)
+            r = cnn_result(r, name, self.threshold[name])
+        else:
+            r = ksl_result(rec.predict_keypoints(kp, trimmed=True))
+        return self.check_form(check_rule(r, kp), kp)
 
 
 # ---------------------------------------------------------------- 예제 촬영: takes, guides, panel
@@ -2242,6 +2291,10 @@ class Recognition:
         print(f"[{'KSL DTW' if st['model'] == 'ksl' else st['model']}] {shown:16s} {score} {r['confidence']:.3f}  {len(s['frames'])} frames "
               f"{s['seconds']:.2f}s {s['fps']:.1f} fps  [{mode}]"
               + (f"  {r['rule']['note']}" if "rule" in r else ""))
+        if "form" in r:
+            from tools.ksl.sign_feedback import message_ko
+            says = dict.fromkeys(("" if i["blocking"] else "(참고) ") + message_ko(i) for i in r["form"]["issues"])
+            print("  ".join([f"    앱 자세 검사 ({r['asl']}): {'통과' if r['form']['passed'] else '불합격'}", " / ".join(says)]).rstrip())
 
     def switch_model(self, name):
         """ASL, DTW or a trained KSL model. One that cannot load (e.g. DTW without data/morpheme) keeps the current."""

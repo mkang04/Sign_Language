@@ -103,6 +103,22 @@ class FeedbackTests(unittest.TestCase):
         blocked = [{"code": "too_high", "hand": "right", "value": -.4, "blocking": True}]
         self.assertEqual(fb.form_tips("what", {"right": {"used": True, "dy": -.4, "size": 0.}}, blocked), [])
 
+    def test_one_line_for_live_demo(self):
+        def line(*found):
+            issues = [{"code": c, "hand": h, "value": 0, "blocking": b} for c, h, b in found]
+            return fb.form_line({"passed": not any(i["blocking"] for i in issues), "issues": issues})
+        self.assertEqual(line(), (True, "통과"))
+        self.assertEqual(line(("hand_shape", "right", False)), (True, "통과"))
+        self.assertEqual(line(("few_waves", "right", False)), (True, "통과 · 안내: 두 번 왕복하기"))
+        self.assertEqual(line(("out_of_box", "right", True), ("hand_shape", "right", False)), (False, "불합격 · 손을 얼굴 앞으로"))
+        self.assertEqual(line(("out_of_chest", "left", True), ("out_of_chest", "right", True), ("too_small", "right", True)),
+                         (False, "불합격 · 손목을 가슴 높이로 외 1개"))
+        for code in fb.ORDER:                                      # a new check needs both texts
+            for hand in fb.HANDS:
+                issue = {"code": code, "hand": hand}
+                self.assertTrue(fb.message_ko(issue))
+                self.assertLessEqual(len(fb.short_ko(issue)), 14)
+
     def test_what_has_to_be_waved(self):
         ref = {"left": NONE, "right": hand()}
         def check(xs, word="what", fps=10., attempt=None, left=False):
