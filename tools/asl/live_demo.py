@@ -41,7 +41,7 @@ Tab 또는 패널 맨 위 버튼으로 두 화면을 오간다. 카메라, 좌�
     KSL  거리 비율 (= DTW 거리 / 그 단어 정답끼리의 거리). 기준값 이하이고 2등과 차이가 충분하면 인식,
          막대 = 가까운 정도 (1등 거리 / 그 단어 거리), 숫자 = 단어별 DTW 거리 (작을수록 가까움)
 
-KSL 단어별 가중치 (KSL 모드에서 창 오른쪽 끝 패널):
+KSL 단어별 가중치 (DTW 단독 또는 CNN에서 D 키 / DTW 버튼으로 DTW를 켜면 창 오른쪽에 표시):
     단어를 고르고 특징(손목 위치 / 검지 끝 위치 / 손가락 모양 / 손 방향)마다 - / + (0.25씩, 0~5)로 바꾼다.
     바꾸는 즉시 tools/ksl/dtw_weights.json에 저장되고, 마지막 결과를 새 가중치로 다시 계산해서 보여준다.
     자세한 의미는 tools/ksl/recognize_dtw.py 참고.
@@ -1183,10 +1183,16 @@ def draw_panel(h, text, st):
     if form:
         card_h += S + t.height("caption") * 2
     t.box(x0, top, x1, top + card_h)
-    title = "결과"
+    t.text(ix0, y, "결과", "caption", "muted")
     if is_cnn(st["model"]):
-        title += " · D DTW " + ("ON" if st.get("dtw_check") else "OFF")
-    t.text(ix0, y, title, "caption", "muted")
+        on = show_weights(st)
+        label = "DTW ON [D]" if on else "DTW OFF [D]"
+        left = ix0 + t.d.textlength("결과", t.font(FS["caption"])) + S
+        right = left + t.d.textlength(label, t.font(FS["caption"])) + 2 * S
+        bottom = y + t.height("caption")
+        t.box(left, y - 3, right, bottom + 3, fill="track", outline="ok" if on else "line", r=5)
+        t.text(left + S, y, label, "caption", "ok" if on else "fg")
+        hits.append((left, y - 3, right, bottom + 3, "dtw", None))
     t.text(ix1, y, f"기준 거리 비율 ≤ {st['threshold']:.2f}" if ksl else f"기준 {st['threshold']:.2f}",
            "caption", "muted", anchor="ra")
     y += t.height("caption") + S
@@ -2479,6 +2485,8 @@ class Recognition:
             return False
         if action == "model":
             self.switch_model(value)
+        elif action == "dtw":
+            self.key(ord("d"))
         else:
             self.change_weight(action, value)
 
