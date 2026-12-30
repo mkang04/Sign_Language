@@ -14,7 +14,8 @@ from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
 import numpy as np
-from PySide6.QtCore import QObject, Signal, QTimer, Qt
+from PySide6.QtCore import QObject, QRect, Signal, QTimer, Qt
+from PySide6.QtGui import QFontMetrics, QImage
 from PySide6.QtWidgets import QApplication, QWidget, QLabel
 from PySide6.QtTest import QTest
 
@@ -219,6 +220,14 @@ class HomeRecognitionTests(unittest.TestCase):
         self.assertNotIn('added', self.win.word_page.goal.text())
         self.assertEqual(self.win.word_page.stars.extra, 0)
 
+    def test_a_try_not_counted_for_the_same_tip_goes_on_listening(self):
+        self.open_hello()
+        self.hello_try('sweep_short'), self.hello_try('sweep_short')
+        self.win.engine.request.reset_mock()
+        self.assertEqual(self.hello_try('sweep_short')[0], 'almost')
+        self.assertEqual((self.win.reps, self.win.stage), (2, 'ksl'))
+        self.win.engine.request.assert_called_once_with('keep_listening', self.win.gen)    # it had stopped at success
+
     def test_sweep_tip_on_the_last_try_still_adds_one(self):
         self.open_hello()
         self.hello_try(), self.hello_try()
@@ -260,6 +269,84 @@ class HomeRecognitionTests(unittest.TestCase):
         self.hello_try(), self.hello_try()
         self.assertEqual(self.hello_try()[1], 'All 3 done. Great job!')
 
+    def screen(self):
+        """What the KSL card of the word page says: title, main text, small line."""
+        coach = self.win.coach
+        return coach.title.text(), coach.text.text(), coach.detail.full
+
+    def test_what_to_fix_stays_while_signing_again(self):
+        self.open_hello()
+        self.win.on_step(ksl(self.win, 'ksl_started', 'hello'))
+        self.win.on_step(ksl(self.win, 'form_mismatch', 'hello', feedback=LOW | {'issues': LOW['issues'] + SMALL['issues']}))
+        shown = self.screen()
+        self.assertEqual(shown, ('A little higher', 'Right word! Your right hand was lower than in the video. '
+                                                    'Raise it a little.', ''))        # one fix, no score
+        coach = self.win.coach
+        for _ in range(2):                                             # the second time: too short, no result came
+            signing(self.win, .5)
+            self.assertEqual(self.screen(), shown)
+            self.assertTrue(coach.meter.isVisibleTo(self.win) and not coach.kicker.isVisibleTo(self.win))
+            self.assertAlmostEqual(coach.meter.bar.value, .5)
+            signing(self.win, None)
+            self.assertEqual(self.screen(), shown)
+            self.assertTrue(coach.kicker.isVisibleTo(self.win) and not coach.meter.isVisibleTo(self.win))
+        self.win.on_step(ksl(self.win, 'form_mismatch', 'hello', feedback=SMALL))      # the next result replaces it
+        self.assertEqual(self.screen()[0], 'Bigger movement')
+
+    def test_an_unclear_try_keeps_the_last_fix_until_the_form_check_no_longer_finds_it(self):
+        self.open_hello()
+        self.win.on_step(unclear(self.win, 'hello'))
+        self.assertEqual(self.screen()[1], 'Lower your hands, then perform the whole sign again.')     # nothing to keep
+        self.win.on_step(ksl(self.win, 'form_mismatch', 'hello', feedback=LOW))
+        self.win.on_step(unclear(self.win, 'hello'))                   # a preparation movement: no form check
+        title, text, _ = self.screen()
+        self.assertIn('preparation movement', title)
+        self.assertEqual(text, 'Remember: Your right hand was lower than in the video. Raise it a little.')
+        self.win.on_step(unclear(self.win, 'hello', 'low_confidence', feedback={'passed': True, 'issues': []}))
+        self.assertEqual(self.screen()[0], "Hmm, I couldn't tell")
+        self.assertNotIn('Remember', self.screen()[1])                 # compared: the height is right now
+
+    def test_a_tip_goes_along_to_the_next_try(self):
+        guide = {'path': 'hello.mp4', 'available': True}
+        tip = 'Remember: Sweep your right hand further along your other arm, toward the wrist.'
+        def next_round():
+            """The video, the countdown, your turn: the main text of each."""
+            texts = []
+            for step in (self.result(guide=guide), ksl(self.win, 'prepare_started', 'hello', 'preparing', remaining_seconds=3),
+                         ksl(self.win, 'ksl_started', 'hello')):
+                self.win.on_step(step)
+                texts.append(self.screen()[1])
+            return texts
+        self.win.select_word('hello')
+        with patch.object(self.win, '_play_video'):
+            self.assertNotIn('Remember', ' '.join(next_round()))       # the first round: nothing to remember
+            self.hello_try('sweep_short')
+            self.assertEqual(next_round(), [tip] * 3)
+            sweep = {'passed': True, 'issues': [{'code': 'sweep_short', 'hand': 'right', 'value': 0., 'blocking': False}]}
+            self.win.on_step(unclear(self.win, 'hello', 'low_confidence', feedback=sweep))      # still no sweep
+            self.assertEqual(self.screen()[1], tip)
+            self.hello_try()                                           # correct, without a tip
+            self.assertNotIn('Remember', ' '.join(next_round()))
+            self.hello_try('sweep_short')
+            self.win.select_word('hello')                              # a new visit starts clean
+            self.assertNotIn('Remember', ' '.join(next_round()))
+
+    def test_home_panel_keeps_its_page_while_signing(self):
+        panel = self.win.panel
+        self.answer(False)                                             # listening on, but no card is picked
+        signing(self.win, .5)
+        self.assertFalse(panel.meter.isVisibleTo(self.win))
+        self.win.select_word('hello')
+        for page in (panel.ready, panel.result):
+            self.assertIs(panel.stack.currentWidget(), page)
+            signing(self.win, .5)
+            self.assertIs(panel.stack.currentWidget(), page)
+            self.assertTrue(panel.meter.isVisibleTo(self.win))
+            signing(self.win, None)
+            self.assertIs(panel.stack.currentWidget(), page)
+            self.assertFalse(panel.meter.isVisibleTo(self.win))
+            self.win.on_step(self.result(target={'label': 'no'}))      # signed as another word: the result page
+
     def test_settings_pause_home_recognition_and_discard_inflight_results(self):
         observed = []
         def show_settings():
@@ -277,6 +364,71 @@ class HomeRecognitionTests(unittest.TestCase):
 def ksl(win, event, label, state='ksl', **extra):
     return dict(gen=win.gen, event=event, state=state, target={'label': label}, guide=None, feedback=None,
                 remaining_seconds=0, prediction={'recognized': True, 'language': 'ksl', 'label': label}) | extra
+
+
+def unclear(win, label, reason='background_closer', **extra):
+    return ksl(win, 'unrecognized', label, prediction={'recognized': False, 'language': 'ksl', 'label': label,
+                                                       'reason': reason}, **extra)
+
+
+def signing(win, still):
+    """The camera status while a sign is recorded; still: 0..1 of the pause that ends it, None = nothing is recorded."""
+    win.on_status({'recording': still is not None, 'still': (still or 0.) * win.still_sec, 'waiting': False, 'elapsed': 1.,
+                   'fps': 30., 'line': .8, 'hands': True, 'box': None})
+
+
+LOW = {'passed': False, 'issues': [{'code': 'too_low', 'hand': 'right', 'value': .4, 'blocking': True}]}
+SMALL = {'passed': False, 'issues': [{'code': 'too_small', 'hand': 'right', 'value': -.4, 'blocking': True}]}
+
+
+class FixTests(unittest.TestCase):
+    def test_every_form_check_code_has_a_hint(self):
+        from tools.ksl.sign_feedback import ORDER
+        self.assertEqual(set(ORDER), set(ui.FIX))
+
+    def test_name_outside_the_chest_box_says_which_side(self):
+        for hand, side in (('right', 'left'), ('left', 'right')):
+            issue = {'code': 'out_of_chest_box', 'hand': hand, 'value': .2, 'blocking': True}
+            (title, detail), = ui.fix_hints({'passed': False, 'issues': [issue]})
+            self.assertEqual(title, f'At your {side} chest')
+            self.assertIn(f'inside the box on your {side} chest', detail)
+
+
+class TitleTests(unittest.TestCase):
+    """A long result title is made smaller, then wrapped: it is never cut off at the sides of its card."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.app = QApplication.instance() or QApplication([])
+
+    def assert_shown_whole(self, lab):
+        r = lab.contentsRect()
+        need = lab.fontMetrics().boundingRect(QRect(0, 0, r.width(), 10000), int(lab.alignment()) | Qt.TextWordWrap, lab.text())
+        self.assertTrue(need.width() <= r.width() and need.height() <= r.height() + 1, (lab.text(), need, r))
+
+    def test_home_panel_wraps_a_long_title(self):
+        panel = ui.FeedbackPanel(Mock(), Mock())
+        self.addCleanup(panel.deleteLater)
+        panel.resize(380, 640)
+        panel.show()
+        title = panel.result_title
+        for text, px in (('Not quite', 30), ('That looked like a preparation movement', 24), ('Not quite', 30)):
+            panel.show_result('unknown', text, 'Lower your hands, then sign the whole “What” in ASL again.')
+            QApplication.sendPostedEvents()                                         # layout only, no timers
+            self.assertEqual(title.font().pixelSize(), px)
+            self.assert_shown_whole(title)
+        self.assertEqual(panel.width(), 380)
+
+    def test_title_size_follows_the_width(self):
+        lab = ui.TitleLabel((24, 21, 18))
+        self.addCleanup(lab.deleteLater)
+        lab.setText('That looked like a preparation movement')
+        room = {px: QFontMetrics(ui.font(px, 800)).horizontalAdvance(lab.text()) + 1 for px in lab.sizes}
+        lab.show()
+        for width, px in ((room[24], 24), (room[21], 21), (room[18], 18), (room[18] // 2, 18), (room[24], 24)):
+            lab.resize(width, 200)
+            QApplication.sendPostedEvents()
+            self.assertEqual(lab.font().pixelSize(), px)
 
 
 class BonusStageTests(unittest.TestCase):
@@ -448,6 +600,30 @@ class BonusStageTests(unittest.TestCase):
         win.skip_line()
         self.assertEqual(self.requested(win)[-1][1][1], 'yes')
 
+    def test_dialogue_fix_stays_while_signing_and_after_an_unclear_try(self):
+        win = self.make_window([w['word'] for w in ui.WORDS])
+        self.start(win)
+        coach = win.bonus_page.coach
+        screen = lambda: (coach.title.text(), coach.text.text(), coach.detail.text())
+        win.on_step(ksl(win, 'ksl_started', 'hello'))
+        both = {'passed': False, 'issues': [{'code': 'both_hands', 'hand': 'left', 'value': 1., 'blocking': True}]}
+        win.on_step(ksl(win, 'mismatched', 'no', feedback=both))
+        shown = screen()
+        self.assertEqual(shown[0], 'Use both hands')
+        signing(win, .5)
+        self.assertEqual(screen(), shown)
+        self.assertTrue(coach.meter.isVisibleTo(win) and not coach.kicker.isVisibleTo(win))
+        signing(win, None)
+        self.assertEqual(screen(), shown)
+        self.assertTrue(coach.kicker.isVisibleTo(win) and not coach.meter.isVisibleTo(win))
+        win.on_step(unclear(win, 'hello'))
+        self.assertIn('preparation movement', screen()[0])
+        self.assertEqual(screen()[1], 'Remember: ' + shown[1])
+        win.on_step(ksl(win, 'matched', 'hello', state='success'))
+        win._bonus_next(win.gen)                                                       # the next line starts clean
+        win.on_step(unclear(win, 'what_name'))
+        self.assertNotIn('Remember', screen()[1])
+
     def test_a_line_of_two_signs_goes_part_by_part(self):
         win = self.make_window([w['word'] for w in ui.WORDS])
         path = os.path.join(os.path.dirname(self.path), 'script.json')
@@ -519,6 +695,54 @@ class BonusStageTests(unittest.TestCase):
                 json.dump({'lines': [{'who': 'user', 'parts': [{'ko': 'hi', 'sign': 'apple'}]}]}, f)
             with self.assertRaises(ValueError):
                 ui.load_bonus_script('A', bad)
+
+
+class SignBoxTests(unittest.TestCase):
+    """이름 is signed in a box at the left chest: the engine sends it, the camera view draws it."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.app = QApplication.instance() or QApplication([])
+
+    def boxes(self, label='name', state='ksl', mirror=False, shoulders=True):
+        worker, got = engine.Engine(), []
+        worker.pipe = SimpleNamespace(state=state, target={'label': label} if label else None)
+        worker._pipe_done.set()
+        worker.active, worker.mirror_view = True, mirror
+        worker.seg = engine.Segmenter(line_frac=engine.LINE_RATIO)
+        worker.status.connect(lambda st: got.append(st['box']))
+        pose = [[0.0, 0.0, 0.0, 1.0] for _ in range(33)]
+        pose[11], pose[12] = [300.0, 200.0, 0.0, 1.0], [100.0, 200.0, 0.0, 1.0]
+        kp = {'pose': pose if shoulders else None, 'left_hand': None, 'right_hand': None}
+        worker._recent.append(kp)
+        worker._emit(state == 'ksl', (400, 400), kp, [0.0, 0.1])
+        worker._emit(False, (1, 1), None, [])                                    # no camera: no box
+        self.assertIsNone(got[1])
+        return got[0]
+
+    def test_engine_sends_the_box_for_name_only(self):
+        for state in ('preparing', 'ksl'):
+            np.testing.assert_allclose(self.boxes(state=state), (.525, .45, .825, .825))
+        np.testing.assert_allclose(self.boxes(mirror=True), (.175, .45, .475, .825))
+        for other in (dict(label='hello'), dict(label='what_name'), dict(label=None), dict(state='success'),
+                      dict(state='guide'), dict(shoulders=False)):
+            self.assertIsNone(self.boxes(**other), other)
+
+    def test_camera_view_draws_it_only_while_it_counts(self):
+        view = ui.CameraView(Mock(), Mock())
+        self.addCleanup(view.deleteLater)
+        view.resize(804, 604)                                                    # the picture fills 2..802, 2..602
+        view.mode, view.ready, view.target = 'live', True, 'name'
+        view.image = QImage(400, 300, QImage.Format_RGB888)
+        view.image.fill(Qt.black)
+        def edge(stage, box=(.25, .5, .5, .75)):
+            view.stage, view.status = stage, {'box': box}
+            return view.grab().toImage().pixelColor(202, 390).name()             # the middle of the left side
+        primary = ui.qc('primary').name()
+        self.assertEqual([edge(s) == primary for s in ('ksl', 'preparing', 'success', 'guide')],
+                         [True, True, False, False])
+        self.assertNotEqual(edge('ksl', None), primary)
+        self.assertNotEqual(edge('ksl', (.5, .5, .75, .75)), primary)
 
 
 class EngineTests(unittest.TestCase):
@@ -594,6 +818,9 @@ class EngineTests(unittest.TestCase):
                 self.clock(now)
                 return {'event': 'prepare_started', 'state': 'preparing'}
 
+            def keep_listening(self):
+                return {'event': 'kept', 'state': 'ksl'}
+
             def tick(self, now):
                 self.clock(now)
                 return {'event': 'tick', 'state': self.state}
@@ -631,6 +858,10 @@ class EngineTests(unittest.TestCase):
         self.assertGreater(seen.shown, 2 * len(seen.calls))
         self.assertEqual(len(seen.status), len(seen.calls))                      # cues only change with the keypoints
         self.assertEqual(set(seen.calls), {(64, 64, 48)})
+
+    def test_keep_listening_reaches_the_pipeline_only_in_the_same_round(self):
+        seen = self.play({10: ('keep_listening', 0), 20: ('keep_listening', 99)})
+        self.assertEqual((len([s for s in seen.steps if s['event'] == 'kept']), seen.errors), (1, []))
 
     def test_clock_never_goes_back_and_camera_change_drops_old_keypoints(self):
         seen = self.play({10: ('start_ksl', (0, 'hello')), 20: ('start_ksl', (0, 'hello')), 30: ('unmirror', True),

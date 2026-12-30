@@ -60,6 +60,19 @@ class SegmenterTests(unittest.TestCase):
         self.assertLessEqual(i - hold_start, round((L.STILL_SEC + 0.2) * FPS))   # ~0.4 s after the hands stop
         self.assertTrue(seg.waiting())
 
+    def test_a_waving_finger_is_not_still_when_the_tips_count(self):
+        def cut_at(tips, waving):                                               # the wrist never moves
+            seg = L.Segmenter()
+            seg.still_tips = tips
+            for i in range(40):
+                kp = frame(340.0)
+                kp["right_hand"][8] = [300.0 + (60 if waving and i // 3 % 2 else 0), 300.0]
+                if seg.push(i / FPS, kp):
+                    return i / FPS, seg.cut
+        self.assertEqual(cut_at(False, True), cut_at(False, False))             # as before: only the wrist
+        self.assertEqual(cut_at(True, False), cut_at(False, False))
+        self.assertEqual(cut_at(True, True)[1], "max")
+
     def test_no_new_segment_until_the_hands_go_down(self):
         track = [None] * 5 + moving(12) + [(340.0, 300.0)] * 30 + [None] * 6 + moving(12) + [None] * 8
         out, _ = run(track)
@@ -191,6 +204,149 @@ class KslModelTests(unittest.TestCase):
         r = L.cnn_result({"label": "none", "probs": probs}, "ksl_cnn_v1", .5)
         self.assertEqual((r["label"], r["asl"], r["recognized"]), ("none", L.NOT_SIGN, False))
         self.assertEqual(list(r["probs"])[-1], "none")
+
+    def test_name_has_to_be_signed_in_the_chest_box(self):
+        def clip(index_y):                               # shoulders 250-350 at y 300: the box is x 305-365, y 290-365
+            frames = [frame(330.0, 300.0) for _ in range(6)]
+            for f in frames:
+                f["right_hand"][4], f["right_hand"][8] = [330.0, 335.0], [340.0, index_y]
+            return L.to_kp(frames, FPS, 640, 480)
+        probs = {"hello": .1, "no": .05, "what": .1, "name": .7, "yes": .05}
+        name = L.cnn_result({"label": "name", "probs": probs}, "ksl_cnn_v1", .5)
+        inside, outside = L.check_rule(name, clip(315.0)), L.check_rule(name, clip(270.0))
+        self.assertEqual((inside["recognized"], L.broke_rule(inside)), (True, False))
+        self.assertEqual((outside["recognized"], outside["label"], L.broke_rule(outside)), (False, "name", True))
+        self.assertEqual((outside["rule"]["box"], outside["rule"]["note"]), ([305.0, 290.0, 365.0, 365.0], "네모 안 0%"))
+        low = L.cnn_result({"label": "name", "probs": probs}, "ksl_cnn_v1", .8)
+        self.assertFalse(L.check_rule(low, clip(315.0))["recognized"])                # the box does not replace the score
+        yes = L.cnn_result({"label": "yes", "probs": probs | {"yes": .8}}, "ksl_cnn_v1", .5)
+        self.assertEqual(L.check_rule(yes, clip(270.0)), yes)
+
+    def wave(self, xs, hand="right_hand", fps=FPS, right_arm=True):
+        """The wrist stays where it is, the index fingertip goes through xs (shoulders are 100 px apart)."""
+        frames = [frame(330.0, 300.0) for _ in xs]
+        for f, x in zip(frames, xs):
+            f["right_hand"][8] = [float(x), 280.0]
+            f["left_hand"], f["right_hand"] = (f["right_hand"], None) if hand == "left_hand" else (None, f["right_hand"])
+            f["pose"][16] = f["pose"][16] if right_arm else None
+        return L.to_kp(frames, fps, 640, 480)
+
+    def test_what_has_to_be_waved(self):
+        probs = {"hello": .05, "no": .05, "what": .8, "name": .05, "yes": .05}
+        what = L.cnn_result({"label": "what", "probs": probs}, "ksl_cnn_v1", .5)
+        for hand, right_arm in (("right_hand", True), ("left_hand", False), ("left_hand", True)):
+            results = [L.check_rule(what, self.wave(xs, hand, right_arm=right_arm))
+                       for xs in ([300] * 12, [300] * 4 + [320] * 8, [300] * 4 + [320] * 4 + [300] * 4)]
+            self.assertEqual([(r["recognized"], L.broke_rule(r), r["rule"]["note"]) for r in results],
+                             [(False, True, "흔들기 왕복 0번"), (False, True, "흔들기 왕복 0.5번"), (True, False, "흔들기 왕복 1번")])
+        slow = L.check_rule(what, self.wave([300] * 12, fps=3.4))                      # too slow to count: it says so
+        self.assertEqual((slow["recognized"], slow["rule"]["warn"]), (True, True))
+        self.assertIn("초당 3.4장", slow["rule"]["note"])
+        self.assertFalse(L.check_rule(what, self.wave([300] * 12, fps=3.6))["recognized"])
+        low = L.cnn_result({"label": "what", "probs": probs}, "ksl_cnn_v1", .9)
+        self.assertFalse(L.check_rule(low, self.wave([300, 320] * 6))["recognized"])  # waving does not replace the score
+
+    def without_answers(self):
+        """Models whose reference signs could not be read: no form line."""
+        models = L.Models()
+        models.answer_thread = threading.Thread(target=lambda: None)
+        models.answer_thread.start()
+        return models
+
+    def test_every_ksl_model_uses_the_rules_and_asl_does_not(self):
+        models, still = self.without_answers(), self.wave([300] * 12)
+        probs = {"hello": .05, "no": .05, "what": .8, "name": .05, "yes": .05}
+        dtw = {"id": 2, "label": "what", "distances": {"what": 1.0, "no": 2.0}, "ratio": 1.0, "recognized": True, "margin": .5,
+               "nearest": "x"}
+        asl = {"label": "what", "asl": "WHAT", "confidence": .9, "recognized": True, "probs": {}}
+        for name, answer in (("ksl_a", {"label": "what", "probs": probs}), ("ksl", dtw), ("asl", asl)):
+            models.loaded[name] = SimpleNamespace(predict_keypoints=lambda kp, trimmed, answer=answer: answer)
+            models.threshold[name] = .5
+        with patch.object(L, "is_cnn", lambda name: name == "ksl_a"):
+            self.assertEqual([models.predict(n, still)["recognized"] for n in ("ksl_a", "ksl", "asl")], [False, False, True])
+            self.assertTrue(models.predict("ksl", self.wave([300, 320] * 6))["recognized"])
+
+    def test_the_apps_form_check_is_shown_and_never_changes_the_answer(self):
+        from tools.ksl import sign_feedback as fb
+        models, clip = self.without_answers(), self.wave([300, 320] * 6)
+        bad = {"passed": False, "issues": [{"code": "out_of_box", "hand": "right", "value": 0, "blocking": True}]}
+        def answer(word, form=bad, name="ksl_a"):
+            probs = {w: .8 if w == word else .04 for w in ("hello", "no", "what", "name", "yes", "none")}
+            raw = {"label": word, "asl": word, "confidence": .8, "recognized": True, "probs": probs}
+            models.loaded[name] = SimpleNamespace(predict_keypoints=lambda kp, trimmed: raw)
+            models.threshold[name] = .5
+            with patch.object(L, "is_cnn", lambda n: n == "ksl_a"), patch.object(fb, "check", return_value=form) as check:
+                return models.predict(name, clip), check
+        self.assertNotIn("form", answer("yes")[0])                                    # no reference signs
+        models.answers = SimpleNamespace(templates=[{"word": "yes"}], weights="file")
+        r, check = answer("yes")
+        self.assertEqual((r["label"], r["recognized"], r["form"]["line"]), ("yes", True, (False, "불합격 · 손을 얼굴 앞으로")))
+        self.assertEqual((check.call_args.args[0].weights, check.call_args.args[1:]), ("file", (clip, "yes")))
+        self.assertNotIn("form", answer("yes", None)[0])                              # no shoulders
+        for word, name in (("none", "ksl_a"), ("hello", "ksl_a"), ("yes", "asl")):    # not a sign, no reference, ASL
+            r, check = answer(word, name=name)
+            self.assertNotIn("form", r)
+            check.assert_not_called()
+        models.loaded["ksl"] = SimpleNamespace(weights="panel")                       # DTW's weights panel
+        self.assertEqual(answer("yes")[1].call_args.args[0].weights, "panel")
+
+    def test_missing_reference_signs_only_leave_the_form_line_out(self):
+        from tools.ksl import recognize_dtw as rd
+        for error in (SystemExit("no data"), OSError("no data")):
+            models, out = L.Models(), io.StringIO()
+            with patch.object(rd, "load_templates", side_effect=error), contextlib.redirect_stdout(out):
+                r = models.check_form({"label": "yes"}, self.wave([300] * 6))
+            self.assertEqual(r, {"label": "yes"})
+            self.assertIn("no data", out.getvalue())
+
+    def test_only_ksl_waits_for_the_finger(self):
+        from ksl.sign_rules import WAVE_STILL_MIN
+        screen = L.Recognition({"mirror": True}, None, model="asl")
+        screen.models = SimpleNamespace(load=lambda name: None, threshold={"asl": .4, "ksl": 1.0, "ksl_a": .5})
+        now = lambda: (screen.seg.still_tips, screen.seg.still_min)      # noqa: E731
+        asl, ksl = (False, L.STILL_MIN_SEC), (True, WAVE_STILL_MIN)
+        screen.reset()
+        self.assertEqual(now(), asl)
+        screen.st["model"] = "asl"
+        with contextlib.redirect_stdout(io.StringIO()):
+            for name, expected in (("ksl", ksl), ("asl", asl), ("ksl_a", ksl)):
+                screen.switch_model(name)
+                self.assertEqual(now(), expected)
+        screen.reset()
+        self.assertEqual(now(), ksl)
+
+    def test_the_gauge_is_full_only_when_the_sign_ends(self):
+        for model, least in (("asl", L.STILL_MIN_SEC), ("ksl", 1.5)):
+            screen, shown = L.Recognition({"mirror": True}, None), []
+            screen.st["model"], ended = model, []
+            screen.tune()
+            screen.finish = lambda s, mode: ended.append((s, mode))
+            for i in range(40):
+                screen.step(frame(340.0), i / FPS, (640, 480))
+                if ended:
+                    break
+                shown.append(screen.st["still"])
+            self.assertEqual(ended[0][1], "auto-still")
+            self.assertGreaterEqual(ended[0][0]["seconds"], least)
+            self.assertEqual(shown, sorted(shown))
+            self.assertGreater(shown[-1], 0)
+            self.assertLess(shown[-1], L.STILL_SEC)
+
+    def test_box_is_drawn_only_for_models_that_know_the_word(self):
+        screen = L.Recognition({"model": "ksl_a"}, None)
+        screen.models = SimpleNamespace(loaded={"ksl_a": SimpleNamespace(labels=["what", "name"])})
+        box = screen.sign_box(frame())
+        self.assertEqual(box, [305.0, 290.0, 365.0, 365.0])
+        self.assertIsNone(screen.sign_box(frame() | {"pose": None}))
+        for loaded in ({"ksl_a": SimpleNamespace(labels=["what"])}, {}):
+            screen.models = SimpleNamespace(loaded=loaded)
+            self.assertIsNone(screen.sign_box(frame()))
+        for model in ("ksl", "asl"):                     # DTW here and ASL never answer 이름
+            screen.st["model"] = model
+            self.assertIsNone(screen.sign_box(frame()))
+        img, kp = L.np.zeros((480, 640, 3), L.np.uint8), frame() | {"pose": None}
+        view = L.draw_view(img, kp, SimpleNamespace(line_y=lambda: None), True, False, False, box=box, box_col="warn")
+        self.assertEqual(tuple(view[330, 640 - 1 - 305]), L.bgr("warn"))              # mirrored with the picture
 
     def test_broken_model_is_reported_not_raised_as_something_else(self):
         path = self.model("models", "ksl_broken")

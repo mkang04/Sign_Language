@@ -51,6 +51,20 @@ class PipelineTests(unittest.TestCase):
         self.assertIsNone(self.pipeline.reset()['target'])
         self.assertEqual(self.pipeline.state, 'asl')
 
+    def test_some_words_wait_for_the_finger_to_stop(self):
+        from tools.asl.live_demo import STILL_MIN_SEC, Segmenter
+        from tools.ksl.sign_rules import WAVE_STILL_MIN
+        for word, expected in (('what', (True, WAVE_STILL_MIN)), ('hello', (True, WAVE_STILL_MIN)), ('no', (True, WAVE_STILL_MIN)),
+                               ('yes', (False, STILL_MIN_SEC))):
+            self.pipeline.reset()
+            self.recognize(word)
+            with patch.object(c, '_segmenter', Segmenter):
+                self.pipeline.skip_guide(now=1)
+                self.assertFalse(self.pipeline._seg.still_tips)
+                self.assertEqual(self.pipeline.tick(now=4)['event'], 'ksl_started')
+            self.assertEqual((self.pipeline._seg.still_tips, self.pipeline._seg.still_min), expected)
+            self.pipeline._last_now = None
+
     def test_rejected_asl_does_not_set_target(self):
         result = self.recognize(accepted=False)
         self.assertEqual(result['event'], 'unrecognized')
@@ -205,6 +219,18 @@ class PipelineTests(unittest.TestCase):
         self.assertIsNot(self.pipeline._seg, old)
         with self.assertRaises(RuntimeError):
             self.pipeline.replay_guide()                            # already in the guide step
+
+    def test_keep_listening_takes_the_next_sign_after_a_success_the_app_did_not_count(self):
+        self.to_ksl()
+        self.assertEqual(self.recognize(now=5)['state'], 'success')
+        self.assertIsNone(self.recognize(now=6)['event'])           # stopped: this sign is not heard
+        result = self.pipeline.keep_listening()
+        self.assertEqual((result['state'], result['event'], result['matched']), ('ksl', None, False))
+        self.assertEqual(self.recognize('no', now=7)['event'], 'mismatched')
+        self.assertEqual(self.pipeline.keep_listening()['state'], 'ksl')
+        self.assertEqual(self.recognize(now=8)['event'], 'matched')
+        self.pipeline.replay_guide()
+        self.assertEqual(self.pipeline.keep_listening()['state'], 'guide')      # only a success is changed
 
     def test_start_ksl_goes_straight_to_the_countdown_from_any_state(self):
         with self.assertRaises(ValueError):

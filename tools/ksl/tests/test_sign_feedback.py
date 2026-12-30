@@ -103,6 +103,53 @@ class FeedbackTests(unittest.TestCase):
         blocked = [{"code": "too_high", "hand": "right", "value": -.4, "blocking": True}]
         self.assertEqual(fb.form_tips("what", {"right": {"used": True, "dy": -.4, "size": 0.}}, blocked), [])
 
+    def test_one_line_for_live_demo(self):
+        def line(*found):
+            issues = [{"code": c, "hand": h, "value": 0, "blocking": b} for c, h, b in found]
+            return fb.form_line({"passed": not any(i["blocking"] for i in issues), "issues": issues})
+        self.assertEqual(line(), (True, "통과"))
+        self.assertEqual(line(("hand_shape", "right", False)), (True, "통과"))
+        self.assertEqual(line(("few_waves", "right", False)), (True, "통과 · 안내: 두 번 왕복하기"))
+        self.assertEqual(line(("out_of_box", "right", True), ("hand_shape", "right", False)), (False, "불합격 · 손을 얼굴 앞으로"))
+        self.assertEqual(line(("out_of_chest", "left", True), ("out_of_chest", "right", True), ("too_small", "right", True)),
+                         (False, "불합격 · 손목을 가슴 높이로 외 1개"))
+        for code in fb.ORDER:                                      # a new check needs both texts
+            for hand in fb.HANDS:
+                issue = {"code": code, "hand": hand}
+                self.assertTrue(fb.message_ko(issue))
+                self.assertLessEqual(len(fb.short_ko(issue)), 14)
+
+    def test_what_has_to_be_waved(self):
+        ref = {"left": NONE, "right": hand()}
+        def check(xs, word="what", fps=10., attempt=None, left=False):
+            rec = SimpleNamespace(templates=[{"word": word, "name": word, "seq": ref}],
+                                  weights={w: dict(rd.DEFAULT_WEIGHTS) for w in rd.WORDS})
+            pose = [None] * 33
+            pose[11], pose[12] = [200., 0.], [100., 0.]
+            points = [[[0., 0.]] * 8 + [[x, 5.]] + [[0., 0.]] * 12 for x in xs]
+            frames = [{"frame": i, "pose": pose, "left_hand": p if left else None, "right_hand": None if left else p}
+                      for i, p in enumerate(points)]
+            with patch.object(rd, "sequence", return_value=attempt or ref), \
+                    patch.object(rd, "left_only", side_effect=[left, False]), \
+                    patch.object(fb, "chest_band", return_value=None), patch.object(fb, "face_box", return_value=None):
+                result = fb.check(rec, {"fps": fps, "width": 300, "frames": frames}, word)
+            return result["passed"], [(i["code"], i["hand"]) for i in result["issues"]]
+        still, once, twice = [0] * 9, [0, 40, 0], [0, 40, 0, 40, 0]
+        self.assertEqual(check(still), (False, [("no_wave", "right")]))
+        self.assertEqual(check(once), (True, [("few_waves", "right")]))
+        self.assertEqual(check(twice), (True, []))
+        self.assertEqual(check(still, left=True), (False, [("no_wave", "left")]))      # left-handed: mirrored and back
+        self.assertEqual(check(still, "yes"), (True, []))                              # the other words are not waved
+        self.assertEqual(check(still, fps=fb.WAVE_MIN_FPS - .1), (True, []))           # too slow to count
+        small = {"left": NONE, "right": hand(swing=.05)}
+        self.assertEqual(check(still, attempt=small), (False, [("no_wave", "right")]))  # says it once, not "bigger" too
+        self.assertEqual(check(twice, attempt=small), (False, [("too_small", "right")]))
+        wrist_still = {"left": NONE, "right": {**hand(swing=.02), "tip": hand()["tip"]}}
+        self.assertEqual(check(twice, attempt=wrist_still), (True, []))                 # only the finger has to move
+        self.assertEqual(check(still, fps=fb.WAVE_MIN_FPS - .1, attempt=small), (False, [("too_small", "right")]))
+        self.assertIn("흔들어", fb.message_ko({"code": "no_wave", "hand": "right"}))
+        self.assertIn("두 번", fb.message_ko({"code": "few_waves", "hand": "right"}))
+
     def test_hand_shape_alone_does_not_fail(self):
         ref = {"left": NONE, "right": hand()}
         found = fb.issues(fb.measure(ref, {"left": NONE, "right": hand(shape=2.0)}))
@@ -177,13 +224,97 @@ class FaceBoxTests(unittest.TestCase):
         self.assertEqual(no_face["issues"][0]["code"], "too_low")
 
 
+def name_frames(tips, shoulders=((300, 200), (100, 200)), width=400):
+    """Frames with shoulders (left, right) and the right hand's (thumb tip, index tip) at each of tips; None = no hand."""
+    frames = []
+    for i, tip in enumerate(tips):
+        pose, points = [None] * 33, None
+        pose[11], pose[12] = map(list, shoulders)
+        if tip is not None:
+            points = [[0, 0]] * 21
+            points[4], points[8] = map(list, tip)
+        frames.append({"frame": i, "pose": pose, "left_hand": None, "right_hand": points})
+    return {"width": width, "frames": frames}
+
+
+class ChestBoxTests(unittest.TestCase):
+    """이름: shoulders 200 px apart around (200, 200), so the box is x 210-330, y 180-330."""
+    IN, UP = ((260, 270), (280, 230)), ((260, 270), (280, 170))          # UP: the index finger points above the shoulder
+    BOX = [210.0, 180.0, 330.0, 330.0]
+
+    def setUp(self):
+        one = {"left": NONE, "right": hand()}
+        self.rec = SimpleNamespace(templates=[{"word": "name", "name": "name", "seq": one}],
+                                   weights={w: dict(rd.DEFAULT_WEIGHTS) for w in rd.KSL_WORDS})
+
+    def run_check(self, record):
+        with patch.object(rd, "sequence", return_value={"left": NONE, "right": hand(y=0.8)}):      # "too low" by height
+            return fb.check(self.rec, record, "name")
+
+    def test_box_is_at_the_signers_left_chest(self):
+        self.assertEqual(fb.chest_box(name_frames([self.IN])), self.BOX)
+        flipped = name_frames([self.IN], shoulders=((100, 200), (300, 200)))      # a mirrored picture
+        self.assertEqual(fb.chest_box(flipped), [70.0, 180.0, 190.0, 330.0])
+        self.assertIsNone(fb.chest_box({"frames": [{"pose": None}]}))
+
+    def test_half_of_the_frames_with_the_hand_must_be_inside(self):
+        ok = self.run_check(name_frames([None, None, self.UP, self.UP, self.IN, self.IN]))
+        self.assertTrue(ok["passed"])                                             # frames without the hand do not count
+        self.assertEqual((ok["issues"], ok["box"]), ([], self.BOX))
+        passing = self.run_check(name_frames([self.UP] * 5 + [self.IN] * 3))      # only on the way: not enough
+        self.assertFalse(passing["passed"])
+        self.assertEqual([(i["code"], i["hand"], i["value"]) for i in passing["issues"]],
+                         [("out_of_chest_box", "right", .375)])
+        self.assertIn("왼쪽 가슴", fb.message_ko(passing["issues"][0]))
+
+    def test_both_tips_must_be_inside(self):
+        for tips in (self.UP, ((260, 270), (200, 230)), ((400, 270), (280, 230))):      # index up, index right, thumb left
+            self.assertFalse(self.run_check(name_frames([tips] * 4))["passed"], tips)
+
+    def test_left_hand_is_checked_at_the_right_chest(self):
+        left = rd.mirror_record(name_frames([self.UP] * 4))
+        def seq(record, bounds=None):
+            right = record["frames"][0]["right_hand"] is not None
+            return {"left": NONE, "right": hand()} if right else {"left": hand(), "right": NONE}
+        with patch.object(rd, "sequence", side_effect=seq):
+            result, place = fb.check(self.rec, left, "name"), fb.chest_place(left)
+            self.assertTrue(fb.chest_place(rd.mirror_record(name_frames([self.IN] * 4)))["passed"])
+        self.assertEqual([(i["code"], i["hand"]) for i in result["issues"]], [("out_of_chest_box", "left")])
+        self.assertIn("오른쪽 가슴", fb.message_ko(result["issues"][0]))
+        self.assertEqual(result["box"], [70.0, 180.0, 190.0, 330.0])
+        self.assertEqual(place, {"box": result["box"], "share": 0.0, "passed": False})
+
+    def test_guide_box_is_the_judged_box(self):
+        frames = name_frames([self.IN] * 3)["frames"]
+        self.assertEqual(fb.guide_box(frames), self.BOX)
+        self.assertEqual(fb.guide_box(frames + [{"pose": None, "left_hand": None, "right_hand": None}]), self.BOX)
+        self.assertIsNone(fb.guide_box([]))
+        self.assertIsNone(fb.guide_box([{"pose": None, "left_hand": None, "right_hand": None}]))
+        left, right = [[100, 250]] * 21, [[300, 250]] * 21
+        def shown(left_hand, right_hand, line=300):
+            return fb.guide_box([dict(frames[0], left_hand=left_hand, right_hand=right_hand)], line)
+        self.assertEqual(shown(left, None), [70.0, 180.0, 190.0, 330.0])          # only the left hand is up: right chest
+        self.assertEqual(shown(left, [[300, 350]] * 21), [70.0, 180.0, 190.0, 330.0])        # right hand rests below the line
+        self.assertEqual(shown(left, right), self.BOX)
+        self.assertEqual(shown(left, None, line=200), self.BOX)                   # the left hand is still below the line
+
+    def test_no_shoulders_keeps_the_height_check(self):
+        record = name_frames([self.IN] * 4)
+        for frame in record["frames"]:
+            frame["pose"] = None
+        result = self.run_check(record)
+        self.assertEqual((result["box"], result["issues"][0]["code"]), (None, "too_low"))
+        self.assertIsNone(fb.chest_place(record))
+
+
 class ChestBandTests(unittest.TestCase):
     def frames(self, y, n=4):
         frames = face_frames((100, y - 60), n)
-        for frame in frames:
+        for i, frame in enumerate(frames):
             frame['pose'] = [None] * 33
             frame['pose'][11], frame['pose'][12] = [0, 250], [200, 250]
-            frame['right_hand'][0] = [1000, y]  # 좌우 제한 없음
+            frame['right_hand'] = [[1000, y], *frame['right_hand'][1:]]  # 좌우 제한 없음
+            frame['right_hand'][fb.INDEX_TIP] = [100 + i % 2 * 40, y - 60]     # 무엇은 흔들어야 통과
         return frames
 
     def test_chin_to_shoulder_depth_and_two_wrist_frames(self):
