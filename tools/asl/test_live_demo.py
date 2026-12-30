@@ -3,6 +3,7 @@
 Run: .venv/Scripts/python.exe -m unittest tools/asl/test_live_demo.py
 """
 import contextlib
+import csv
 import io
 import json
 import os
@@ -176,6 +177,35 @@ class WindowTests(unittest.TestCase):
             self.assertEqual(len(models), 2 + 11)                                                # ASL / KSL, DTW + 10 models
             self.assertTrue(all(-L.LEFT_W < x0 < x1 < 0 and L.PAD + vh < y0 < y1 for x0, y0, x1, y1, *_ in models))
         self.assertEqual(layouts, {(L.LEFT_W + L.PANEL_W, L.MIN_H)})
+
+    def test_the_capture_screen_keeps_its_text_size_whatever_the_camera_and_the_number_of_signers(self):
+        st = self.state() | {"mode": "capture"}
+        screen = L.Capture(st, L.Text(), None, words=["hello", "no", "what", "yes", "you", "name"], signer="REAL19")
+        screen.cam = SimpleNamespace(recording=False, fps=lambda: 30.0)
+        st["words"], st["classes"] = screen.words, {c: c for c in L.CLASS_INFO} | {"none_paper": "", "none_ok": ""}
+        kp, layouts, heights = {"pose": None, "left_hand": None, "right_hand": None}, set(), []
+        with patch.multiple(L, TAKES="no such folder", TAKE_LOG="no such file"):
+            screen.recount()
+            for signers, (w, h) in ((3, (640, 480)), (3, (1920, 1080)), (3, (720, 1280)), (40, (1920, 1080))):
+                st["signer_ids"] = [f"REAL{i}" for i in range(19, 19 + signers)]
+                img = L.np.full((h, w, 3), 255, L.np.uint8)
+                size = screen.layout(img)
+                layouts.add(size)
+                screen.tick()
+                out = screen.picture(size, img, kp)
+                (box, _), left = L.capture_boxes(screen.text, st), L.CAPTURE_LEFT_W
+                vw, vh, _ = L.view_size(img, box)
+                heights.append(box[1])
+                self.assertGreaterEqual((out[:, :left] == 255).all(axis=2).sum(), .9 * vw * vh)       # the whole picture, but for its label
+                hits = [hit for hit in st["hits"] if hit[4] not in ("classes", "takes")]            # those two: wheel areas
+                self.assertEqual(sum(hit[4] == "signer" for hit in hits), signers + 2)
+                self.assertEqual(sum(hit[4] == "word" for hit in hits), 6)
+                for i, (x0, y0, x1, y1, *_) in enumerate(hits):
+                    self.assertTrue(-left <= x0 < x1 <= L.CAPTURE_PANEL_W and 0 <= y0 < y1 <= size[1])
+                    self.assertTrue(x0 >= 0 or y0 >= L.PAD + vh)                                    # not on the picture
+                    self.assertFalse([b for b in hits[i + 1:] if x0 < b[2] and b[0] < x1 and y0 < b[3] and b[1] < y1])
+        self.assertEqual(layouts, {(L.CAPTURE_LEFT_W + L.CAPTURE_PANEL_W, L.CAPTURE_MIN_H)})
+        self.assertLess(heights[-1], heights[0])
 
     def test_dragging_keeps_the_ratio_and_the_smallest_size(self):
         from ctypes import wintypes
@@ -788,10 +818,27 @@ class ProgramTests(unittest.TestCase):
                           ("click", "play", ...), None, None, " ", None, "t", None, None, " "], mode="capture")
         self.assertEqual(got, [(0, 1)])
         photo = self.takes(".jpg")[0]
-        self.assertRegex(os.path.basename(photo), r"^no_normal_REAL19_\d{8}_\d{6}\.jpg$")
+        self.assertRegex(os.path.basename(photo), r"^no_normal_REAL19_\d{8}_\d{6}(-02)?\.jpg$")
         self.assertEqual(L.cv2.imread(photo).shape, (720, 1280, 3))
         self.assertGreater(seen.reviews, 1)
         self.assertEqual(len(self.takes()), 1)                       # t while recording did not stop the video
+
+    def test_every_quick_press_takes_a_photo_and_a_held_key_is_slowed_down(self):
+        got, listed = [], []
+        with patch.object(L.time, "strftime", lambda f, *_: "20261230_120000"):               # all in one second
+            self.play([None, None, *"ttttt", lambda st: got.append(st["counts"]["no"]["normal"]),
+                       lambda st: listed.extend(h[5] for h in sorted(st["hits"], key=lambda h: h[1]) if h[4] == "play")], mode="capture")
+        self.assertEqual(got, [(0, 5)])
+        ends = ["", "-02", "-03", "-04", "-05"]
+        names = [f"no_normal_REAL19_20261230_120000{end}.jpg" for end in ends]
+        self.assertEqual(sorted(map(os.path.basename, self.takes(".jpg"))), sorted(names))
+        self.assertEqual([os.path.basename(p) for p in listed], names[::-1])                  # newest first
+        self.assertEqual([L.take_signer(p) for p in listed], ["REAL19"] * 5)
+        with open(os.path.join(self.tmp, "data", "example", "capture_log.csv"), encoding="utf-8-sig") as f:
+            self.assertEqual([r["file"] for r in csv.DictReader(f)], [f"no/normal/{n}" for n in names])
+        with patch.object(L, "PHOTO_GAP", 60):
+            self.play([None, None, *"ttttt"], mode="capture")
+        self.assertEqual(len(self.takes(".jpg")), 1)
 
     def test_add_a_class_record_in_it_rename_and_delete(self):
         got = []
