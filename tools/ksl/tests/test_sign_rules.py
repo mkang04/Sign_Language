@@ -25,7 +25,7 @@ def clip(values):
         pose=[None]*33
         pose[13],pose[15]=[0.,0.],[100.,0.]
         hand=[None]*21
-        hand[8]=[x*100,y*100]
+        hand[0]=[x*100,y*100]
         frames.append({'pose':pose,'right_hand':hand})
     return frames
 
@@ -66,6 +66,16 @@ class WaveTests(unittest.TestCase):
 class HelloSweepTests(unittest.TestCase):
     def check(self, values):
         return check_frames(clip(values),lambda f,i:f['pose'][i])['passed']
+
+    def test_wrist_not_fingertip_controls_sweep(self):
+        frames = clip([(.5, .1), (1., .1)])
+        for f in frames:
+            f["right_hand"][8] = [50, 100]
+        self.assertTrue(check_frames(frames, rd.ew.pose_point)["passed"])
+        for f in frames:
+            f["pose"][16] = [50, 100]
+            f["right_hand"][8] = f["right_hand"][0]
+        self.assertFalse(check_frames(frames, rd.ew.pose_point)["passed"])
 
     def test_sweep_and_speed_duplicates_pass(self):
         self.assertTrue(self.check([(.5,.1),(.7,.1),(1.,.1)]))
