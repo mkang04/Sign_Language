@@ -909,6 +909,7 @@ FIX = {   # code -> (title, sentence); {who} = "Your right hand" / "Both hands",
     "too_big": ("Smaller movement", "Your movement was bigger than in the video. Make it smaller."),
     "sweep_short": ("Sweep further", "Sweep your {hand} further along your other arm, toward the wrist."),
     "sweep_far": ("Sweep along your arm", "Bring your {hand} close to your other arm and sweep toward the wrist."),
+    "thumb_inward": ("Turn outward", "Turn {whom} so the thumb points away from your body."),
     "hand_shape": ("Check your hand shape", "{whose} shape looked different. Copy the fingers in the video."),
 }
 
@@ -2230,6 +2231,7 @@ class MainWindow(QWidget):
         self.guide_gen = None          # round whose answer video is playing as the guide step
         self.guide_info = None         # {"path", "available"} of the current word's video
         self.reps = 0                  # correct KSL tries on the word page
+        self.tipped_reps = 0
         self.need = REPS               # how many are needed; a tip on a correct try makes it MAX_REPS, once
         self.pipe_ready, self.pipe_error = False, None
         self.cams, self.cam_src, self.unmirror_on = [], None, False
@@ -2533,6 +2535,7 @@ class MainWindow(QWidget):
         """ASL matched the picked card: the word page, starting at round 1 of REPS."""
         self.guide_info = guide or {}
         self.reps, self.need = 0, REPS
+        self.tipped_reps = 0
         self.word_page.set_total(REPS)
         self.word_page.set_word(self.target, bool(self.guide_info.get("available")))
         self._show_page("word")
@@ -3104,8 +3107,16 @@ class MainWindow(QWidget):
             self._count(False)
             self._show_fix(r)
         elif ev == "matched":
+            tip = tip_hint(r)
+            if tip and self.tipped_reps >= 2:
+                self._set_stage("ksl")
+                self._count(False)
+                self.coach.show_result("almost", tip[0], tip[1], self._detail(r), buttons=("again",))
+                self.camera.update()
+                return
             self.reps += 1
-            tip = tip_hint(r)                            # still correct, but one practice more (only once)
+            if tip:
+                self.tipped_reps += 1
             added = tip is not None and self.need < MAX_REPS
             if added:
                 self.need = MAX_REPS
