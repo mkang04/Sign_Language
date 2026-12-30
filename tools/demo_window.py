@@ -86,8 +86,11 @@ def client_size(win):
     return (w, h) if w > 0 and h > 0 else None
 
 
+FIRST_SCALE = 1.25        # a new window: 13 px text is at most this many times larger, also on a very large screen
+
+
 def fit_window(win, w, h, scale=None):
-    """Size the window for a w x h picture. scale None: as large as fits the screen above the taskbar (at most 1:1),
+    """Size the window for a w x h picture. scale None: as large as fits the screen above the taskbar (at most FIRST_SCALE),
     top left. A number: at that scale (less if the screen is too small), staying where it is but inside the screen;
     a maximized or minimized window is left alone (returns False)."""
     try:
@@ -98,7 +101,7 @@ def fit_window(win, w, h, scale=None):
         u.SystemParametersInfoW(0x30, 0, ctypes.byref(r), 0)       # SPI_GETWORKAREA
         border = u.GetSystemMetrics(32) + u.GetSystemMetrics(92)    # SM_CXFRAME + SM_CXPADDEDBORDER
         fw, fh = 2 * border, u.GetSystemMetrics(4) + 2 * border     # + SM_CYCAPTION
-        s = min(scale or 1.0, (r.right - r.left - fw) / w, (r.bottom - r.top - fh) / h)
+        s = min(scale or FIRST_SCALE, (r.right - r.left - fw) / w, (r.bottom - r.top - fh) / h)
         x, y = r.left, r.top
         if scale:
             hwnd, now = u.FindWindowW(None, win), wintypes.RECT()
