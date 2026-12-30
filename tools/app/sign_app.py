@@ -15,7 +15,9 @@ Two screens, one round per word, run by tools/pipeline (SignPipeline):
           3 KSL    short countdown, then copy it in KSL. It counts when it is recognised as the same word (by the
                    trained model engine.KSL_MODEL; the bonus phrase by DTW) AND
                    the form check passes (hands in view, height, movement size; tools/ksl/sign_feedback.py).
-                   Wrong: the feedback says what to fix; sign again, or "Watch again" (P) first.
+                   Wrong: the feedback says the one thing to fix; sign again, or "Watch again" (P) first.
+                   It stays until the next result, also while you sign (only a "Hold still" bar is added), and goes
+                   along as "Remember: ..." (video, countdown, unclear tries) until a try no longer needs it.
           Do it 3 times (one star each): after each correct try the video plays again, then the next try.
           Some correct tries also show a tip (안녕하세요 without the sweep along the arm, 아니 / 무엇 too high,
           무엇 too big): it still counts, but adds one practice, once per visit (4 at most).
@@ -796,7 +798,7 @@ class CameraView(QWidget):
 
 # ---------------------------------------------------------------- home: coaching panel (ASL step)
 class FeedbackPanel(Card):
-    """Home screen, right of the camera: pick -> ready (ASL) -> watching -> result."""
+    """Home screen, right of the camera: pick -> ready (ASL) -> result. While signing, a "Hold still" bar shows under it."""
 
     def __init__(self, on_retry, on_next):
         super().__init__(pad=24)
@@ -839,21 +841,6 @@ class FeedbackPanel(Card):
         lay.addStretch(1)
         self.ready = w
 
-        # watching
-        w, lay = self._page()
-        lay.addStretch(1)
-        badge = IconBadge(88)
-        badge.set("hand", C["rec"], C["try_soft"])
-        lay.addWidget(badge, 0, Qt.AlignHCenter)
-        lay.addSpacing(8)
-        lay.addWidget(label("I'm watching", 28, 800, align=Qt.AlignHCenter))
-        lay.addWidget(label("When you finish, hold still for a moment.", 17, 500, "muted", True, Qt.AlignHCenter))
-        lay.addSpacing(16)
-        self.meter = MeterRow()
-        lay.addWidget(self.meter)
-        lay.addStretch(1)
-        self.watching = w
-
         # result
         w, lay = self._page()
         lay.addStretch(1)
@@ -881,6 +868,15 @@ class FeedbackPanel(Card):
         lay.addWidget(self.result_buttons)
         self.result = w
 
+        self.meter = HoldBar()                       # in the bottom margin: the pages keep their full height
+        policy = self.meter.sizePolicy()
+        policy.setRetainSizeWhenHidden(True)
+        self.meter.setSizePolicy(policy)
+        self.body.addWidget(self.meter)
+        self.body.setSpacing(0)
+        m = self.body.contentsMargins()
+        m.setBottom(m.bottom() - self.meter.sizeHint().height())
+        self.body.setContentsMargins(m)
         self.stack.setCurrentWidget(self.pick)
 
     def _page(self):
@@ -897,11 +893,6 @@ class FeedbackPanel(Card):
     def show_ready(self, word):
         self.ready_word.setText(WORD_BY_KEY[word]["label"])
         self.stack.setCurrentWidget(self.ready)
-
-    def show_watching(self, still, elapsed, max_sec):
-        self.meter.set(still, elapsed, max_sec)
-        if self.stack.currentWidget() is not self.watching:
-            self.stack.setCurrentWidget(self.watching)
 
     def show_result(self, kind, title, body, detail="", buttons=True):
         icon_name, color, bg = RESULT_STYLE[kind]
@@ -923,29 +914,27 @@ RESULT_STYLE = {"ok": ("check", C["ok"], C["ok_soft"]),
                 "unknown": ("help", C["muted"], C["line"])}
 
 
-class MeterRow(QWidget):
-    """'Hold still' label + bar + signing time, shared by both screens."""
+class HoldBar(QWidget):
+    """'Hold still' + bar on one line, shown only while a sign is recorded. instead_of: the small line over the feedback;
+    the bar takes its place meanwhile, so the feedback itself does not move or go away."""
 
-    def __init__(self):
+    def __init__(self, instead_of=None):
         super().__init__()
-        lay = QVBoxLayout(self)
-        lay.setContentsMargins(0, 0, 0, 0)
-        lay.setSpacing(6)
-        row = QHBoxLayout()
-        row.addWidget(label("Hold still", 15, 700, "ink"))
-        row.addStretch(1)
-        self.state = label("", 15, 700, "ok")
-        row.addWidget(self.state)
-        lay.addLayout(row)
+        self.instead_of = instead_of
+        row = QHBoxLayout(self)
+        row.setContentsMargins(0, 0, 0, 0)
+        row.setSpacing(10)
+        row.addWidget(label("Hold still", 13, 700, "ink"))
         self.bar = PauseMeter()
-        lay.addWidget(self.bar)
-        self.elapsed = label("", 14, 500, "muted")
-        lay.addWidget(self.elapsed)
+        row.addWidget(self.bar, 1)
+        self.hide()
 
-    def set(self, still, elapsed, max_sec):
-        self.bar.set(still)
-        self.state.setText("Done!" if still >= 1 else "")
-        self.elapsed.setText(f"Signing time {elapsed:.1f} s (up to {max_sec:.0f} s)")
+    def set(self, still):
+        """still: 0..1 (1 = the sign is finished), None = nothing is recorded."""
+        self.setVisible(still is not None)
+        if self.instead_of is not None:
+            self.instead_of.setVisible(still is None)
+        self.bar.set(still or 0.0)
 
 
 # ---------------------------------------------------------------- word page: what to fix (KSL form check)
@@ -954,8 +943,7 @@ FIX = {   # code -> (title, sentence); {who} = "Your right hand" / "Both hands",
     "hand_missing": ("Show {whom}", "Keep {whom} up in the picture while you sign."),
     "both_hands": ("Use both hands", "This sign uses both hands. Raise your {hand} too, like your {other}."),
     "extra_hand": ("Use one hand", "This sign uses only your {other}. Keep your {hand} down."),
-    "out_of_box": ("Up to your face", "{who} didn't reach the space between your nose and chin. "
-                                            "Bring {it} up in front of your face."),
+    "out_of_box": ("Up to your face", "Bring {whom} up to your face, between your nose and chin."),
     "out_of_chest_box": ("At your {side} chest", "Keep your thumb and index finger inside the box on your {side} chest."),
     "too_low": ("A little higher", "{who} {was} lower than in the video. Raise {it} a little."),
     "too_high": ("A little lower", "{who} {was} higher than in the video. Lower {it} a little."),
@@ -1003,6 +991,11 @@ def tip_hint(r):
     """(title, sentence) when a correct try could be better (안녕하세요: no sweep along the arm; 아니, 무엇: too high;
     무엇: too big, waved only once), else None."""
     return next(iter(fix_hints(r.get("feedback"), tips=True)), None)
+
+
+def remember(coach, text):
+    """The main line of a message without a fix of its own: the last thing to fix while there is one, else text."""
+    return f"Remember: {coach.last_fix}" if coach.last_fix else text
 
 
 class RoundStars(QWidget):
@@ -1071,6 +1064,7 @@ class CoachBar(Card):
     def __init__(self, on_skip, on_again):
         super().__init__(pad=18)
         self.round, self.total = 1, REPS   # which of the correct tries we are working on, of how many
+        self.last_fix = None               # the last thing to fix (a sentence), until a try no longer needs it
         self.setFixedHeight(2 * SHADOW + 2 * 18 + 4 + 128)
         row = QHBoxLayout()
         row.setSpacing(18)
@@ -1087,16 +1081,18 @@ class CoachBar(Card):
         col = QVBoxLayout()
         col.setSpacing(2)
         col.addStretch(1)
+        top = QHBoxLayout()
         self.kicker = label("", 13, 700, "muted")
-        col.addWidget(self.kicker)
+        top.addWidget(self.kicker)
+        self.meter = HoldBar(self.kicker)
+        top.addWidget(self.meter, 1)
+        col.addLayout(top)
         self.title = TitleLabel((24, 21, 18))           # the bar has no room for a second title line
         col.addWidget(self.title)
         self.text = label("", 16, 500, "ink", True)
         col.addWidget(self.text)
         self.detail = ElideLabel(13, 500, "muted")      # one line, so the fix text keeps its two lines
         col.addWidget(self.detail)
-        self.meter = MeterRow()
-        col.addWidget(self.meter)
         col.addStretch(1)
         row.addLayout(col, 1)
 
@@ -1112,14 +1108,13 @@ class CoachBar(Card):
     def _kicker(self, step):
         return f"ROUND {min(self.round, self.total)} OF {self.total} · {step}"
 
-    def _set(self, kicker, title, text, detail="", badge=None, count=None, meter=False, buttons=()):
+    def _set(self, kicker, title, text, detail="", badge=None, count=None, buttons=()):
         self.kicker.setText(kicker)
         self.title.setText(title)
         self.title.setStyleSheet(f"color: {C['ink']}; background: transparent;")
         self.text.setText(text)
         self.detail.setText(detail)
         self.detail.setVisible(bool(detail))
-        self.meter.setVisible(meter)
         self.text.setVisible(bool(text))
         if badge:
             self.badge.set(*badge)
@@ -1137,7 +1132,7 @@ class CoachBar(Card):
         ko = WORD_BY_KEY[word]["ko"]
         if state == "playing":
             self._set(self._kicker("WATCH"), "Watch the answer video",
-                      f"The video of “{ko}” is playing on the right. Your turn starts when it ends.",
+                      remember(self, f"The video of “{ko}” is playing on the right. Your turn starts when it ends."),
                       badge=("video", C["ok"], C["ok_soft"]))
         elif state == "missing":
             self._set(self._kicker("WATCH"), "No answer video yet",
@@ -1152,21 +1147,12 @@ class CoachBar(Card):
 
     def show_prepare(self, word, seconds):
         self._set(self._kicker("GET READY"), "Get ready",
-                  f"Copy “{WORD_BY_KEY[word]['ko']}” in KSL when the count ends.", count=seconds)
+                  remember(self, f"Copy “{WORD_BY_KEY[word]['ko']}” in KSL when the count ends."), count=seconds)
 
     def show_ready(self, word):
         self._set(self._kicker("YOUR TURN"), f"Now sign “{WORD_BY_KEY[word]['ko']}” in KSL",
-                  "Raise your hands above the yellow line, copy the video, then pause for a moment.",
+                  remember(self, "Raise your hands above the yellow line, copy the video, then pause for a moment."),
                   badge=("hand", C["almost"], C["almost_soft"]))
-
-    def show_watching(self, still, elapsed, max_sec):
-        if not self.meter.isVisible():
-            self._set(self._kicker("YOUR TURN"), "I'm watching", "", badge=("hand", C["rec"], C["try_soft"]),
-                      meter=True)
-        self.meter.set(still, elapsed, max_sec)
-
-    def is_watching(self):
-        return self.meter.isVisible()
 
     def show_result(self, kind, title, text, detail="", buttons=()):
         icon_name, color, bg = RESULT_STYLE[kind]
@@ -2015,6 +2001,7 @@ class DialogueCoach(QFrame):
     def __init__(self, on_skip_line):
         super().__init__()
         self.round, self.total = 1, 1
+        self.last_fix = None                     # the last thing to fix in this part (see CoachBar)
         self.setObjectName("Coach")
         self.setStyleSheet(f"QFrame#Coach {{ background: {C['surface']}; border-radius: 18px; }}")
         self.setFixedWidth(self.WIDTH)
@@ -2032,17 +2019,16 @@ class DialogueCoach(QFrame):
         top.addWidget(self.count)
         self.kicker = label("", 12, 700, "muted", True)
         top.addWidget(self.kicker, 1)
+        self.meter = HoldBar(self.kicker)        # 수어하는 동안 "Hold still" 막대 (CoachBar와 같은 위젯)
+        top.addWidget(self.meter, 1)
         col.addLayout(top)
         col.addSpacing(4)
-        self.title = label("", 19, 800, "ink", True)
+        self.title = TitleLabel((19, 17, 15))    # no room for a second title line here either
         col.addWidget(self.title)
         self.text = label("", 14, 500, "ink", True)
         col.addWidget(self.text)
         self.detail = label("", 13, 500, "muted", True)
         col.addWidget(self.detail)
-        self.meter = MeterRow()                  # 수어하는 동안 "Hold still" 막대 (CoachBar와 같은 위젯)
-        self.meter.setVisible(False)
-        col.addWidget(self.meter)
         col.addStretch(1)
         self.skip_btn = button("Skip this line", "secondary", "skip-forward", "Go on to the next line without answering")
         self.skip_btn.clicked.connect(on_skip_line)
@@ -2051,14 +2037,13 @@ class DialogueCoach(QFrame):
     def _kicker(self, step):
         return f"LINE {min(self.round, self.total)} OF {self.total} · {step}"
 
-    def _set(self, kicker, title, text, detail="", badge=None, count=None, meter=False, buttons=()):
+    def _set(self, kicker, title, text, detail="", badge=None, count=None, buttons=()):
         self.kicker.setText(kicker)
         self.title.setText(title)
         self.text.setText(text)
         self.text.setVisible(bool(text))
         self.detail.setText(detail)
         self.detail.setVisible(bool(detail))
-        self.meter.setVisible(meter)
         if badge:
             self.badge.set(*badge)
         self.badge.setVisible(count is None)
@@ -2090,16 +2075,6 @@ class DialogueCoach(QFrame):
         self._set(self._kicker("YOUR TURN"), f"Sign “{sign_ko(sign)}”" if sign else "Sign your line",
                   f"{which}The grey word turns black when it is right.",
                   badge=("hand", C["almost"], C["almost_soft"]), buttons=("skip",))
-
-    def show_watching(self, still, elapsed, max_sec):
-        """수어하는 중: CoachBar.show_watching과 같은 호출 (on_status가 두 화면에 똑같이 부른다)."""
-        if not self.meter.isVisible():
-            self._set(self._kicker("YOUR TURN"), "I'm watching", "", badge=("hand", C["rec"], C["try_soft"]),
-                      meter=True, buttons=("skip",))
-        self.meter.set(still, elapsed, max_sec)
-
-    def is_watching(self):
-        return self.meter.isVisible()
 
 
 class BonusPage(QWidget):
@@ -2276,9 +2251,9 @@ class MainWindow(QWidget):
     def __init__(self, guides_path=None, phone=False):
         super().__init__()
         from engine import Engine
-        from live_demo import MAX_SEC, STILL_SEC
+        from live_demo import STILL_SEC
         from PySide6.QtMultimedia import QMediaPlayer, QVideoSink
-        self.max_sec, self.still_sec = MAX_SEC, STILL_SEC
+        self.still_sec = STILL_SEC
         self.setObjectName("Root")
         self.setWindowTitle("Sign Practice")
         self.setMinimumSize(1180, 780)
@@ -2294,7 +2269,6 @@ class MainWindow(QWidget):
         self.cams, self.cam_src, self.unmirror_on = [], None, False
         self.stats = {"tries": 0, "correct": 0}
         self.settings_dialog = None
-        self.showing_result = False
 
         self.engine = Engine(guides_path)
         self.engine.phone = phone
@@ -2523,7 +2497,6 @@ class MainWindow(QWidget):
         self.engine.request("reset", self.gen)
         self._stop_video()
         self.camera.countdown = None
-        self.showing_result = False
         self._set_stage("asl")
         self._show_page("home")
 
@@ -2593,6 +2566,7 @@ class MainWindow(QWidget):
         self.guide_info = guide or {}
         self.reps, self.need = 0, REPS
         self.tipped_reps = 0
+        self.coach.last_fix = None
         self.word_page.set_total(REPS)
         self.word_page.set_word(self.target, bool(self.guide_info.get("available")))
         self._show_page("word")
@@ -2635,7 +2609,6 @@ class MainWindow(QWidget):
 
     def _start_watch(self):
         """Guide step of a round: play the answer video from the start (it ends -> countdown -> KSL)."""
-        self.showing_result = False
         self.coach.round = self.reps + 1
         if self.guide_info.get("available"):
             self.guide_gen = self.gen
@@ -2756,7 +2729,6 @@ class MainWindow(QWidget):
             return
         if not self.bonus_unlocked():
             done = sum(w["word"] in self.progress["done"] for w in WORDS)
-            self.showing_result = True
             self.panel.show_result("unknown", "Bonus stage is locked",
                                    f"Practise every word {REPS} times to unlock it. {done} of {len(WORDS)} words "
                                    "are done (a check mark on the card).", buttons=False)
@@ -2830,9 +2802,9 @@ class MainWindow(QWidget):
         sign = b["script"]["lines"][b["i"]]["parts"][b["part"]]["sign"]
         listen = sign
         b["misses"] = 0
+        self.bonus_page.coach.last_fix = None
         b["bubble"].set_done(b["part"])
         self.camera.target = listen
-        self.showing_result = False
         self.engine.active = True
         self.engine.request("start_ksl", (self.gen, listen))
 
@@ -2913,11 +2885,9 @@ class MainWindow(QWidget):
         background = pred.get("reason") == "background_closer"
         finished = ev in ("matched", "mismatched", "form_mismatch", "unrecognized")
         if ev == "ksl_started":
-            self.showing_result = False
             coach.show_ready_line(sign, b["part"] + 1, steps)
         elif finished and (ev in ("matched", "form_mismatch") and pred.get("recognized") and seen == sign
                            and (sign != "what_name" or ev == "matched")):
-            self.showing_result = True
             self.engine.active = False             # nothing counts until the next part / line (form_mismatch
             done = b["part"] + 1                   # keeps the pipeline listening)
             if done < steps:
@@ -2932,25 +2902,23 @@ class MainWindow(QWidget):
                 QTimer.singleShot(NEXT_LINE_MS, lambda gen=self.gen: self._bonus_next(gen))
         elif finished:
             b["misses"] += 1
-            self.showing_result = True
             hint = f"Hint: sign “{sign_ko(sign)}”." if b["misses"] >= 2 else \
                 "Sign the underlined grey word of your line."
-            if both_hands_hint(r):                  # a two-handed sign done with one hand
-                coach.show_result("try", *both_hands_hint(r), hint, buttons=("skip",))
-            elif background:
-                coach.show_result("unknown", "That looked like a preparation movement",
-                                  "Lower your hands, then sign the whole word again.", hint, buttons=("skip",))
-            elif ev == "form_mismatch":
+            fix = both_hands_hint(r)                # a two-handed sign done with one hand
+            if fix is None and ev == "form_mismatch":
                 hints = fix_hints(r.get("feedback"))
-                title, detail = hints[0] if hints else ("Check your hand position", "Keep your wrist in the chest area and try again.")
-                coach.show_result("try", title, detail, hint, buttons=("skip",))
-            elif ev == "unrecognized" and str(pred.get('reason') or '').startswith('phrase_order_'):
-                coach.show_result('try', 'Name first, then what',
-                                  'Sign name first, then what. Both parts must be clear and in this order.',
-                                  hint, buttons=('skip',))
-            elif ev == "unrecognized":
-                coach.show_result("unknown", "Hmm, I couldn't tell",
-                                  "Lower your hands and sign the word again.", hint, buttons=("skip",))
+                fix = hints[0] if hints else ("Check your hand position", "Keep your wrist in the chest area and try again.")
+            elif fix is None and str(pred.get("reason") or "").startswith("phrase_order_"):
+                fix = ("Name first, then what", "Sign name first, then what. Both parts must be clear and in this order.")
+            if fix:
+                coach.last_fix = fix[1]
+                coach.show_result("try", *fix, hint, buttons=("skip",))
+            elif ev == "unrecognized":              # nothing new to fix: the last fix of this part stays
+                title, text = "Hmm, I couldn't tell", "Lower your hands and sign the word again."
+                if background:
+                    title = "That looked like a preparation movement"
+                    text = "Lower your hands, then sign the whole word again."
+                coach.show_result("unknown", title, remember(coach, text), hint, buttons=("skip",))
             else:
                 ko = sign_ko(seen) if seen in WORD_BY_KEY or seen in BONUS_SIGNS else "another word"
                 coach.show_result("try", "Not that word", f"That looked like “{ko}”. Try this word again.", hint,
@@ -3067,46 +3035,24 @@ class MainWindow(QWidget):
         self.camera.set_image(img)
 
     def on_status(self, st):
+        """While a sign is recorded, only the "Hold still" bar appears; the message above it stays until on_step."""
         self.camera.status = st
-        if self.bonus is not None and self.on_bonus_page():
-            coach = self.bonus_page.coach
-            if self.stage == "ksl":
-                if st["recording"]:
-                    self.showing_result = False
-                    coach.show_watching(st["still"] / self.still_sec, st["elapsed"], self.max_sec)
-                elif not self.showing_result and coach.is_watching():   # 수어가 끝나면 원래 안내로 (단어 · 몇 번째)
-                    b = self.bonus
-                    coach.show_ready_line(self._bonus_sign(), b["part"] + 1,
-                                          len(b["script"]["lines"][b["i"]]["parts"]))
-            return
-        if not self.target:
-            return
-        recording = st["recording"]
-        if self.stage == "asl" and not self.on_word_page():
-            if recording:
-                self.showing_result = False
-                self.panel.show_watching(st["still"] / self.still_sec, st["elapsed"], self.max_sec)
-            elif not self.showing_result and self.panel.stack.currentWidget() is self.panel.watching:
-                self.panel.show_ready(self.target)       # the movement was too short to count: back to the steps
-        elif self.stage == "ksl" and self.on_word_page():
-            if recording:
-                self.showing_result = False
-                self.coach.show_watching(st["still"] / self.still_sec, st["elapsed"], self.max_sec)
-            elif not self.showing_result and self.coach.is_watching():
-                self.coach.show_ready(self.target)
+        if self.on_bonus_page():
+            coach, stage = self.bonus_page.coach, "ksl"
+        elif self.on_word_page():
+            coach, stage = self.coach, "ksl"
+        else:
+            coach, stage = self.panel, "asl"
+        signing = st["recording"] and self.stage == stage and (self.target or self.bonus)
+        coach.meter.set(st["still"] / self.still_sec if signing else None)
 
     @staticmethod
     def _detail(r):
-        """Score line for an accepted prediction. confidence: the top score of a trained model
-        (ASL, KSL). ratio: the DTW distance ratio, for the KSL words the model did not learn."""
+        """Score line of a sign accepted in the ASL step. The KSL screens show no score, only what to fix."""
         pred = r.get("prediction") or {}
-        if not pred.get("recognized"):
+        if not pred.get("recognized") or pred.get("confidence") is None:
             return ""
-        if pred.get("language") in ("asl", "ksl") and pred.get("confidence") is not None:
-            return f"{pred['language'].upper()} · confidence {pred['confidence']:.0%}"
-        if pred.get("language") == "ksl" and pred.get("ratio") is not None:
-            return f"KSL · distance ratio {pred['ratio']:.2f} (lower is closer)"
-        return ""
+        return f"ASL · confidence {pred['confidence']:.0%}"
 
     def _count(self, ok, word_done=False):
         self.stats["tries"] += 1
@@ -3115,7 +3061,6 @@ class MainWindow(QWidget):
         if word_done:
             self._mark_done(self.target)
         self._update_score()
-        self.showing_result = True
 
     def on_step(self, r):
         if r["gen"] != self.gen:
@@ -3148,11 +3093,10 @@ class MainWindow(QWidget):
             else:
                 self._open_word_page(r.get("guide"))
         elif ev == "ksl_started":
-            self.showing_result = False
             self.coach.show_ready(self.target)
         elif ev == "unrecognized" and state == "asl" and \
                 (r.get("prediction") or {}).get("reason") == "background_closer":
-            self.showing_result = True                   # raising / lowering the hands only: not counted as a try
+            # raising / lowering the hands only: not counted as a try
             self.panel.show_result("unknown", "That looked like a preparation movement",
                                    f"Lower your hands, then sign the whole “{info['label']}” in ASL again.")
         elif ev == "unrecognized" and state == "asl":
@@ -3165,10 +3109,12 @@ class MainWindow(QWidget):
             self._show_fix(r)
         elif ev == "matched":
             tip = tip_hint(r)
+            self.coach.last_fix = tip[1] if tip else None    # shown through the video and the countdown to the next try
             if tip and self.tipped_reps >= 2:
+                self.engine.request("keep_listening", self.gen)      # the pipeline stopped at "success"
                 self._set_stage("ksl")
                 self._count(False)
-                self.coach.show_result("almost", tip[0], tip[1], self._detail(r), buttons=("again",))
+                self.coach.show_result("almost", *tip, buttons=("again",))
                 self.camera.update()
                 return
             self.reps += 1
@@ -3182,7 +3128,7 @@ class MainWindow(QWidget):
             done = self.reps >= self.need
             self._count(True, word_done=done)
             self.word_page.stars.set(self.reps)
-            detail = "   ·   ".join(t for t in ("1 more practice added" if added else "", self._detail(r)) if t)
+            detail = "1 more practice added" if added else ""
             if done:
                 self.coach.show_result("ok", f"All {self.need} done. Great job!",
                                        f"Tip: {tip[1]}" if tip else
@@ -3214,27 +3160,32 @@ class MainWindow(QWidget):
             sounds.play("tick")
 
     def _show_fix(self, r):
-        """A KSL try that did not count: what to fix (from the form check), and what the recogniser saw."""
-        ev, info = r["event"], WORD_BY_KEY[self.target]
-        if (r.get("prediction") or {}).get("reason") == "background_closer" and not both_hands_hint(r):
-            self.coach.show_result("unknown", "That looked like a preparation movement",
-                                   "Lower your hands, then perform the whole sign again.", buttons=("again",))
-            return
-        hints = fix_hints(r.get("feedback"))
-        title, fix = hints[0] if hints else (None, None)
-        detail = [f"Also: {hints[1][0].lower()}"] if len(hints) > 1 else []
+        """A KSL try that did not count: the one thing to fix (from the form check), and what the recogniser saw.
+        A try without a fix of its own (a preparation movement, not sure) leaves the last one on screen."""
+        coach, ev, pred = self.coach, r["event"], r.get("prediction") or {}
+        ko = WORD_BY_KEY[self.target]["ko"]
+        title, fix = next(iter(fix_hints(r.get("feedback"))), (None, None))
+        if fix:
+            coach.last_fix = fix
+        elif r.get("feedback") and (tip_hint(r) or (None, None))[1] != coach.last_fix:
+            coach.last_fix = None                        # the form check ran and no longer finds it
         if ev == "form_mismatch":
             kind, text = "almost", f"Right word! {fix}"
         elif ev == "mismatched":
-            seen = WORD_BY_KEY.get((r.get("prediction") or {}).get("label"), {}).get("ko", "another word")
+            seen = WORD_BY_KEY.get(pred.get("label"), {}).get("ko", "another word")
             kind, title = "try", title or "Not quite"
-            text = f"That looked like “{seen}”. " + (fix or f"Watch again, or sign “{info['ko']}” once more.")
+            text = f"That looked like “{seen}”. " + \
+                (fix or remember(coach, f"Watch again, or sign “{ko}” once more."))
+        elif fix:
+            kind, text = "unknown", fix
         else:
-            kind, title = "unknown", title or "Hmm, I couldn't tell"
-            text = fix or "Lower your hands and sign again. Keep your hands and shoulders in the picture."
-        if self._detail(r):
-            detail.append(self._detail(r))
-        self.coach.show_result(kind, title, text, "   ·   ".join(detail), buttons=("again",))
+            kind, title = "unknown", "Hmm, I couldn't tell"
+            text = "Lower your hands and sign again. Keep your hands and shoulders in the picture."
+            if pred.get("reason") == "background_closer":
+                title = "That looked like a preparation movement"
+                text = "Lower your hands, then perform the whole sign again."
+            text = remember(coach, text)
+        coach.show_result(kind, title, text, buttons=("again",))
 
     def on_pipeline_ready(self, error):
         self.pipe_ready, self.pipe_error = error is None, error
@@ -3244,21 +3195,18 @@ class MainWindow(QWidget):
         self.camera.update()
 
     def _show_pipe_error(self):
-        self.showing_result = True
         self.panel.show_result("unknown", "Recognition isn't available",
                                "The sign recognisers could not be loaded, so signs can't be checked right now.",
                                self.pipe_error, buttons=False)
 
     def on_pipeline_error(self, message):
         if self.bonus is not None and self.on_bonus_page():
-            self.showing_result = True
             self.bonus_page.coach.show_result("unknown", "Something went wrong",
                                               "Skip this line, or go back to the main screen.", message,
                                               buttons=("skip",))
             return
         if not self.target:
             return
-        self.showing_result = True
         if self.on_word_page():
             self.coach.show_result("unknown", "Something went wrong", "Press R to start this word again.", message)
         else:

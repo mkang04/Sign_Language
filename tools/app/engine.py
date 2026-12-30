@@ -3,8 +3,8 @@
 The GUI owns the camera (opened here, once) and the display; tools/pipeline (SignPipeline) owns segmenting,
 ASL / KSL recognition and the step flow  asl -> guide -> preparing -> ksl -> success.
 
-Every pipeline call (frames, reset, skip_guide, guide_finished, replay_guide, tick, close) runs in this one thread,
-in order. The pipeline runs with form_check: a KSL try must match the word AND the form (hands in view, height,
+Every pipeline call (frames, reset, skip_guide, guide_finished, replay_guide, keep_listening, tick, close) runs in
+this one thread, in order. The pipeline runs with form_check: a KSL try must match the word AND the form (hands in view, height,
 movement size); its "feedback" says what to fix.
 The UI sends commands with request() and gets results through signals. Each result carries the "generation"
 of the last reset, so the UI can drop results that were already on their way when the user started over.
@@ -80,6 +80,7 @@ class Engine(QThread):
     def request(self, cmd, value=None):
         """cmd: "camera" (index or URL), "rescan", "unmirror" (bool),
         "reset" (gen), "skip_guide" (gen), "guide_finished" (gen), "replay_guide" (gen: same word, watch again),
+        "keep_listening" (gen: the app does not count this success, take the next try),
         "start_ksl" ((gen, word): straight to the countdown and KSL for word; the bonus dialogue),
         "start_guide" ((gen, word): straight to the answer video for word, no ASL step; the word 이름)."""
         self._cmds.put((cmd, value))
@@ -190,6 +191,8 @@ class Engine(QThread):
             if self.pipe.state not in ("ksl", "success"):
                 return None
             result = self._call(self.pipe.replay_guide)
+        elif cmd == "keep_listening":
+            result = self._call(self.pipe.keep_listening)
         else:
             if self.pipe.state != "guide":
                 return None                      # not in the guide step any more
@@ -250,7 +253,8 @@ class Engine(QThread):
                         self._recent.clear()
                         settings[camera_key(src, cams)] = {"unmirror": grab.unmirror}
                         save_cam_settings(settings)
-                    elif cmd in ("reset", "skip_guide", "guide_finished", "replay_guide", "start_ksl", "start_guide"):
+                    elif cmd in ("reset", "skip_guide", "guide_finished", "replay_guide", "keep_listening", "start_ksl",
+                                 "start_guide"):
                         self._step(self._pipe_command(cmd, value))
                 if self.phone:
                     msg = self.phone_frames.pop() if self.phone_frames else None

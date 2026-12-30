@@ -152,6 +152,14 @@ class SignPipeline:
         self.prediction, self.matched, self.feedback = None, None, None
         return self._to_guide()
 
+    def keep_listening(self):
+        """앱이 이번 성공을 정답으로 세지 않을 때(같은 안내가 반복됨): 틀린 시도 뒤처럼 KSL 단계에 남아 계속 듣습니다."""
+        self._check_open()
+        if self.state == "success":
+            self.state, self.matched = "ksl", False
+            self.message = "안내와 같은 한국수어를 수행해 주세요."
+        return self._snapshot()
+
     def start_ksl(self, word, now=None):
         """ASL·안내 영상 없이 바로 KSL: word를 목표로 준비(카운트다운) 단계를 시작합니다. 어느 상태에서든 부를 수
         있고(보너스 대화의 다음 문장), 이전 동작 버퍼는 버립니다. 이후 흐름은 guide_finished 뒤와 같습니다."""

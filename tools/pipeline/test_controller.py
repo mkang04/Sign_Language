@@ -220,6 +220,18 @@ class PipelineTests(unittest.TestCase):
         with self.assertRaises(RuntimeError):
             self.pipeline.replay_guide()                            # already in the guide step
 
+    def test_keep_listening_takes_the_next_sign_after_a_success_the_app_did_not_count(self):
+        self.to_ksl()
+        self.assertEqual(self.recognize(now=5)['state'], 'success')
+        self.assertIsNone(self.recognize(now=6)['event'])           # stopped: this sign is not heard
+        result = self.pipeline.keep_listening()
+        self.assertEqual((result['state'], result['event'], result['matched']), ('ksl', None, False))
+        self.assertEqual(self.recognize('no', now=7)['event'], 'mismatched')
+        self.assertEqual(self.pipeline.keep_listening()['state'], 'ksl')
+        self.assertEqual(self.recognize(now=8)['event'], 'matched')
+        self.pipeline.replay_guide()
+        self.assertEqual(self.pipeline.keep_listening()['state'], 'guide')      # only a success is changed
+
     def test_start_ksl_goes_straight_to_the_countdown_from_any_state(self):
         with self.assertRaises(ValueError):
             self.pipeline.start_ksl('apple')
