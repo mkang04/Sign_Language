@@ -7,7 +7,7 @@ Tab 또는 패널 맨 위 버튼으로 두 화면을 오간다. 카메라, 좌�
 ====================================================================== 수어 인식
 두 가지 모드 (k 또는 패널 클릭으로 전환, 기본 KSL):
     ASL  학습된 모델 models/en_v3 (5단어 + none 거절, infer.Recognizer: infer.py와 같은 전처리 + 모델)
-    KSL  학습 없는 DTW 최근접 단어 (tools/ksl/recognize_dtw.DTWRecognizer: KSL 정답 25개와 DTW 비교)
+    KSL  학습 없는 DTW 최근접 단어 (tools/ksl/recognize_dtw.DTWRecognizer: 안녕·아니·무엇·맞다 정답 자료와 비교)
          data/morpheme과 output/keypoints/kr_* (tools/ksl/prepare_reference.py)가 있어야 한다.
          기본은 가장 높은 번호의 학습 모델이며, 없으면 DTW로 시작한다. v 또는 패널 클릭으로 바꿀 수 있다.
          번호는 학습한 순서다: 1 = DTW, 2부터 models/ksl_<번호>_<이름>/model.pt. cnn_baseline.py로 학습하면 다음 번호로
@@ -2930,7 +2930,7 @@ class Capture:
             self.select(wi=st["wi"] + 1)
         elif k in (KEY_UP, ord("w")):
             self.select(ci=st["ci"] - 1)
-ㅇ        elif k in (KEY_DOWN, ord("s")):
+        elif k in (KEY_DOWN, ord("s")):
             self.select(ci=st["ci"] + 1)
         elif ord("1") <= k <= ord("9") and k - ord("1") < len(st["classes"]):
             self.select(ci=k - ord("1"))
