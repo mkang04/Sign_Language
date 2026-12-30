@@ -86,6 +86,8 @@ Segmenter (수동 자르기 규칙의 스트림 버전. 실시간 fps(CPU에서 
 사진 (T 또는 "사진 (T)" 클릭):
     지금 카메라 화면을 그대로 .jpg로 저장한다 (골격 없이, 반전 없이). 영상 도구(evaluate_examples.py, frame_review.py)는
     .mp4만 읽으므로 사진은 평가나 검수 목록에 나오지 않는다.
+    T를 연타하면 누를 때마다 한 장씩 찍힌다. 같은 1초에 찍은 사진은 이름 끝에 -02, -03, ...이 붙는다. 누르고 있으면
+    평균 PHOTO_GAP초마다 한 장씩 이어서 찍힌다.
 
 클래스 추가 / 이름 변경 / 삭제 (클래스 카드의 버튼):
     모든 단어에 한꺼번에 적용되고 data/example/classes.json에 기억된다. 한글 이름도 된다 (예: 무동작).
@@ -160,8 +162,8 @@ Segmenter (수동 자르기 규칙의 스트림 버전. 실시간 fps(CPU에서 
 
 창 크기: 모서리를 끌면 가로세로 비율이 유지된다. 글자는 창 크기에 맞는 글꼴로 매번 새로 그려서 줄여도 흐려지지 않는다.
     글자를 읽을 수 있는 크기(MIN_SCALE)보다 작게는 줄어들지 않는다. 최대화하면 남는 곳은 배경색으로 채운다.
-    인식 화면의 카메라 그림은 카메라 해상도와 관계없이 같은 칸(VIEW_BOX)에 맞춰 그린다. 전에는 해상도가 높은 카메라일수록
-    글자가 작아졌다. 그림만 줄이는 것이고, 인식과 저장에는 카메라가 준 크기 그대로 쓴다.
+    카메라 그림은 카메라 해상도와 관계없이 같은 칸(인식 VIEW_BOX, 촬영 capture_boxes)에 맞춰 그린다. 전에는 해상도가 높은
+    카메라일수록 글자가 작아졌다. 그림만 줄이는 것이고, 인식과 저장에는 카메라가 준 크기 그대로 쓴다.
 
 키 (두 화면 공통):
     Tab  인식 / 촬영 화면 전환      q / Esc  종료 (Esc는 리뷰 중이면 리뷰만 닫음)
@@ -1102,11 +1104,22 @@ def show_weights(st):
     return st["model"] == "ksl" or (is_cnn(st["model"]) and st.get("dtw_check", False))
 
 
-def view_size(img):
-    """(width, height, zoom) of the camera picture on the 인식 screen, in layout units; zoom = units per camera pixel."""
+def view_size(img, box=VIEW_BOX):
+    """(width, height, zoom) of the camera picture fitted into box, in layout units; zoom = units per camera pixel."""
     h, w = img.shape[:2]
-    zoom = min(VIEW_BOX[0] / w, VIEW_BOX[1] / h)
+    zoom = min(box[0] / w, box[1] / h)
     return w * zoom, h * zoom, zoom
+
+
+def left_column(t, camera, hits, st):
+    """The finished left column: the camera picture goes to its top, centred. hits: its buttons, in the column's own
+    units. Click coordinates are relative to the main panel, to the right of this column."""
+    out = t.bgr()
+    width = out.shape[1] / t.scale
+    st["hits"] = [(x0 - width, y0, x1 - width, y1, action, value) for x0, y0, x1, y1, action, value in hits]
+    x, y = (out.shape[1] - camera.shape[1]) // 2, round(PAD * t.scale)
+    out[y:y + camera.shape[0], x:x + camera.shape[1]] = camera
+    return out
 
 
 def picture_size(img, st, text):
@@ -1127,7 +1140,8 @@ def compose(size, layout, text, st, draw_view_at, panels):
     for width, draw in panels:
         parts.append((x, draw(lh)))
         x += width
-    out = np.full((size[1], size[0], 3), bgr("bg"), np.uint8)
+    out = np.empty((size[1], size[0], 3), np.uint8)
+    cv2.rectangle(out, (0, 0), size, bgr("bg"), -1)      # np.full with a colour takes 5 ms
     ox, oy = int((size[0] - lw * s) / 2), int((size[1] - lh * s) / 2)
     st["scale"], st["origin"] = s, (ox, oy)
     for x, part in parts:
@@ -1144,7 +1158,7 @@ def draw_picture(size, img, kp, seg, text, st, rec=None):
     def view(scale):
         busy = st["recording"] or st["manual"]
         rule = (st["last"] or {}).get("rule", {})
-        w, h, zoom = view_size(img)
+        _, h, zoom = view_size(img)
         camera = draw_view(img, kp, seg, st["mirror"], busy, st["manual"], scale * zoom, st.get("box"),
                            "fg" if "box" not in rule else "ok" if rule["passed"] else "warn")
         no_picture_warning(camera, st, busy)
@@ -1152,12 +1166,7 @@ def draw_picture(size, img, kp, seg, text, st, rec=None):
         hits = []
         draw_model_card(t, PAD + round(h) + GAP, PAD, LEFT_W - PAD, st, hits)
         draw_shortcuts(t, layout[1], PAD, LEFT_W - PAD, st)
-        # Click coordinates are relative to the main panel, to the right of this column.
-        st["hits"] = [(x0 - LEFT_W, y0, x1 - LEFT_W, y1, action, value) for x0, y0, x1, y1, action, value in hits]
-        out = t.bgr()
-        x, y = round((LEFT_W - w) / 2 * scale), round(PAD * scale)
-        out[y:y + camera.shape[0], x:x + camera.shape[1]] = camera
-        return out
+        return left_column(t, camera, hits, st)
 
     panels = [(PANEL_W, lambda h: draw_panel(h, text, st))]
     if show_weights(st):
@@ -1497,6 +1506,8 @@ DELETED = "data/example_deleted"    # deleted classes are moved here with their 
 REVIEW_LISTS = [f"{TAKES}/{f}.csv" for f in ("frame_marks", "bad_files", "range_redo")]   # frame_review.py --own
 FIRST_OWN_SIGNER = 19             # NIA signers are REAL01-18
 VIDEO, PHOTO = ".mp4", ".jpg"
+PHOTO_GAP = 0.08                  # s per photo on average at most, to slow down T held down (~30 repeats a second); nobody
+PHOTO_SLACK = 0.3                 # presses faster. Slack: presses that waited for a slow redraw arrive all at once
 KEEP_CLASS = "normal"             # evaluate_recognizer.py / evaluate_examples.py look for this folder by name
 CLASS_INFO = {                    # built-in classes. folder: (short label for the list, what to perform)
     "normal": ("정답", "정답 동작"),
@@ -1509,7 +1520,8 @@ CLASS_INFO = {                    # built-in classes. folder: (short label for t
     "amplitude_small": ("이동 범위 축소", "동작을 소심하게 함"),
 }
 CAPTURE_PANEL_W = 420
-CAPTURE_MIN_H = 1192              # the panel needs this height; smaller camera images are padded below
+CAPTURE_LEFT_W = 840              # camera picture, below it: signer and word | takes
+CAPTURE_MIN_H = 776               # the panel needs this height with CLASS_ROWS classes (as MIN_H: low = large text)
 PAGE = 6                  # takes listed per page
 CLASS_ROWS = 9            # classes listed at once; ↑ ↓ still go through all of them
 TAKE_FIELDS = ["file", "word", "class", "frames", "seconds", "real_fps", "written_fps", "width", "height", "time",
@@ -1647,7 +1659,8 @@ class ReferenceGuide:
 
 
 def take_time(path):
-    """'<word>_<class>[_REAL19]_<YYYYmmdd>_<HHMMSS>.mp4' -> 'YYYYmmdd_HHMMSS' (the signer ID does not change the order)."""
+    """'<word>_<class>[_REAL19]_<YYYYmmdd>_<HHMMSS>.mp4' -> 'YYYYmmdd_HHMMSS' (the signer ID does not change the order);
+    'YYYYmmdd_HHMMSS-02' for the second photo of that second."""
     return "_".join(Path(path).stem.split("_")[-2:])
 
 
@@ -2085,33 +2098,49 @@ def draw_capture_view(img, kp, mirror, recording, rec_secs, review=None, guide=N
     return view
 
 
+def chip_rows(t, labels, x0, x1):
+    """Chips that wrap: rows of (index, x, width) for labels between x0 and x1."""
+    rows, x = [[]], x0
+    for i, label in enumerate(labels):
+        w = int(t.font(FS["body"]).getlength(label)) + 2 * S
+        if rows[-1] and x + w > x1:
+            rows.append([])
+            x = x0
+        rows[-1].append((i, x, w))
+        x += w + S
+    return rows
+
+
+def chip_card_height(t, labels, width):
+    """Height of a card with a caption and these chips."""
+    rows = len(chip_rows(t, labels, CARD_PAD, width - CARD_PAD))
+    return 2 * CARD_PAD + t.height("caption") + S + rows * (t.height("body") + 2 * S) - S
+
+
+def signer_chips(st):
+    return [("미지정", None)] + [(str(int(k[4:])), k) for k in st.get("signer_ids", [])] + [("+ 새 번호", "new")]
+
+
 def draw_signer_card(t, y, x0, x1, st, hits):
-    """수어자 card: one chip per known ID (number only, the name is in the caption). Returns the card's bottom."""
+    """수어자 card: one chip per known ID (미지정, 19, 20, ..., + 새 번호; the name is in the caption). Live: for the next
+    takes. Review: re-tags the reviewed take. Returns the card's bottom."""
     ix0, ix1 = x0 + CARD_PAD, x1 - CARD_PAD
     rec, review = st["recording"], st["review"]
     cap_h, body_h = t.height("caption"), t.height("body")
     current = take_signer(review.path) if review else st.get("signer")
     names = st.get("signers", {})
-    chips = [("미지정", None)] + [(str(int(k[4:])), k) for k in st.get("signer_ids", [])] + [("+ 새 번호", "new")]
-    font, chip_h = t.font(FS["body"]), body_h + S
-    rows, row, rx = [], [], ix0
-    for label, value in chips:
-        cw = int(t.d.textlength(label, font=font)) + 2 * S
-        if row and rx + cw > ix1:
-            rows.append(row)
-            row, rx = [], ix0
-        row.append((label, value, rx, cw))
-        rx += cw + S
-    rows.append(row)
-    h = 2 * CARD_PAD + cap_h + S + len(rows) * (chip_h + S) - S
+    chips, chip_h = signer_chips(st), body_h + S
+    labels = [label for label, _ in chips]
+    h = chip_card_height(t, labels, x1 - x0)
     t.box(x0, y, x1, y + h, outline="warn" if review else None)
     who = f"{current} · {names[current]}" if current and names.get(current) else current or "미지정"
     where = "리뷰 중인 영상 바꾸기" if review else "다음 촬영"
     t.text(ix0, y + CARD_PAD, f"수어자  ({where} · p)", "caption", "muted")
     t.text(ix1, y + CARD_PAD, who, "caption", "warn" if review else "fg", bold=True, anchor="ra")
     yy = y + CARD_PAD + cap_h + S
-    for row in rows:
-        for label, value, cx, cw in row:
+    for row in chip_rows(t, labels, ix0, ix1):
+        for i, cx, cw in row:
+            label, value = chips[i]
             sel = value == current and value != "new"
             t.box(cx, yy, cx + cw, yy + chip_h, fill="rec" if sel and rec else "track" if sel else None,
                   outline=None if sel else "line", r=chip_h // 2)
@@ -2121,10 +2150,98 @@ def draw_signer_card(t, y, x0, x1, st, hits):
     return y + h
 
 
+def draw_word_card(t, y, x0, x1, st, hits):
+    """단어 card: one chip per word. Returns the card's bottom."""
+    ix0, ix1, rec = x0 + CARD_PAD, x1 - CARD_PAD, st["recording"]
+    cap_h, chip_h = t.height("caption"), t.height("body") + S
+    wh = chip_card_height(t, st["words"], x1 - x0)
+    t.box(x0, y, x1, y + wh)
+    t.text(ix0, y + CARD_PAD, "단어  (클릭 또는 ← →)", "caption", "muted")
+    yy = y + CARD_PAD + cap_h + S
+    for row in chip_rows(t, st["words"], ix0, ix1):
+        for i, cx, cw in row:
+            w, sel = st["words"][i], i == st["wi"]
+            t.box(cx, yy, cx + cw, yy + chip_h, fill="rec" if sel and rec else "track" if sel else None,
+                  outline=None if sel else "line", r=chip_h // 2)
+            t.text(cx + cw // 2, yy + chip_h // 2, w, "body", "fg" if sel else "muted", bold=sel, anchor="mm")
+            hits.append((cx, yy, cx + cw, yy + chip_h, "word", i))
+        yy += chip_h + S
+    return y + wh
+
+
+def takes_card_height(t):
+    return 2 * CARD_PAD + 2 * (t.height("caption") + S) + PAGE * (t.height("body") + S)
+
+
+def draw_takes_card(t, y, x0, x1, st, hits):
+    """The takes of the chosen word / class: click = review, 삭제, pages (mouse wheel, too). Returns the card's bottom."""
+    ix0, ix1, review = x0 + CARD_PAD, x1 - CARD_PAD, st["review"]
+    cap_h, lh, cap_font = t.height("caption"), t.height("body") + S, t.font(FS["caption"])
+    word, cls = st["words"][st["wi"]], list(st["classes"])[st["ci"]]
+    takes = list_takes(word, cls)
+    pages = max(1, -(-len(takes) // PAGE))
+    st["page"] = min(st["page"], pages - 1)
+    shown = takes[st["page"] * PAGE:(st["page"] + 1) * PAGE]
+    th = takes_card_height(t)
+    t.box(x0, y, x1, y + th)
+    hits.append((x0, y, x1, y + th, "takes", None))      # mouse-wheel area (checked last)
+    photos = sum(map(is_photo, takes))
+    total = f"영상 {len(takes) - photos}" + (f" · 사진 {photos}" if photos else "")
+    t.text(ix0, y + CARD_PAD, shorten(t, f"{word}/{cls}   {total}" + ("" if review else "   (클릭해서 리뷰)"), cap_font,
+                                      ix1 - ix0 - (90 if review else 0)), "caption", "muted")
+    if review:
+        bw = int(t.d.textlength("■ 라이브", font=t.font(FS["caption"]))) + 2 * S
+        t.box(ix1 - bw, y + CARD_PAD - 3, ix1, y + CARD_PAD + cap_h + 1, fill="warn", r=6)
+        t.text(ix1 - bw // 2, y + CARD_PAD + cap_h // 2 - 1, "■ 라이브", "caption", "bg", bold=True, anchor="mm")
+        hits.insert(0, (ix1 - bw, y + CARD_PAD - 3, ix1, y + CARD_PAD + cap_h + 1, "live", None))
+    yy = y + CARD_PAD + cap_h + S
+    if not takes:
+        t.text(ix0, yy, "아직 없어요. Space로 영상, T로 사진을 찍어 보세요.", "caption", "muted")
+    log = st["log"]
+    for path in shown:
+        name = os.path.basename(path)[:-4]
+        stamp, _, more = take_time(path).partition("-")  # YYYYmmdd_HHMMSS
+        label = f"{stamp[4:6]}/{stamp[6:8]} {stamp[9:11]}:{stamp[11:13]}:{stamp[13:15]}" if len(stamp) == 15 else name
+        label += f"-{more}" if more else ""
+        tag = next((p for p in name.split("_") if p.startswith("REAL") and p[4:].isdigit()), None)
+        label += f"  {tag}" if tag else ""                # the signer of this take (--signer / --name)
+        r = log.get(rel(path))
+        info = "사진" if is_photo(path) else f"{float(r['seconds']):.1f}s · {r['frames']}f" if r else ""
+        playing = review is not None and review.path == path
+        if playing:
+            t.box(ix0 - S, yy - 2, ix1 + S, yy + lh - 6, fill="track", outline="warn", r=6)
+        t.text(ix0, yy, ("▶ " if playing else "") + label, "body", "fg" if playing else "fg", bold=playing)
+        confirm = st["confirm"] and st["confirm"][0] == path and st["confirm"][1] > time.time()
+        dl = "삭제?" if confirm else "삭제"
+        dw = int(t.d.textlength(dl, font=t.font(FS["caption"]))) + 2 * S
+        t.box(ix1 - dw, yy, ix1, yy + lh - 8, fill="rec" if confirm else None, outline=None if confirm else "line", r=6)
+        t.text(ix1 - dw // 2, yy + (lh - 8) // 2, dl, "caption", "fg" if confirm else "muted", anchor="mm")
+        t.text(ix1 - dw - S, yy + 2, info, "caption", "muted", anchor="ra")
+        hits.insert(0, (ix1 - dw, yy, ix1, yy + lh - 8, "delete", path))
+        hits.insert(1, (ix0 - S, yy - 2, ix1 - dw - 2, yy + lh - 6, "play", path))
+        yy += lh
+    py = y + CARD_PAD + cap_h + S + lh * PAGE
+    if pages > 1:
+        t.text((x0 + x1) // 2, py + cap_h // 2, f"◀   {st['page'] + 1} / {pages}   ▶", "caption", "muted", anchor="mm")
+        hits.insert(0, (x0, py - 4, (x0 + x1) // 2 - 30, py + cap_h + 4, "page", -1))
+        hits.insert(0, ((x0 + x1) // 2 + 30, py - 4, x1, py + cap_h + 4, "page", 1))
+    return y + th
+
+
+def capture_boxes(text, st):
+    """((width, height) the camera picture is fitted into, height of the cards below it). The picture gets what the cards
+    leave of CAPTURE_MIN_H: more signers or words make it a little smaller, not the text."""
+    width = CAPTURE_LEFT_W - 2 * PAD
+    half = (width - GAP) // 2
+    cards = max(takes_card_height(text), GAP + chip_card_height(text, [label for label, _ in signer_chips(st)], half)
+                + chip_card_height(text, st["words"], half))
+    return (width, max(CAPTURE_MIN_H - 2 * PAD - GAP - cards, 30 * S)), cards
+
+
 def draw_capture_panel(h, text, st):
-    """Draws the panel and fills st["hits"] with clickable boxes: (x0, y0, x1, y1, action, value)."""
+    """Mode, status, camera and classes. Adds its clickable boxes to st["hits"]: (x0, y0, x1, y1, action, value)."""
     t = text.canvas(CAPTURE_PANEL_W, h)
-    hits = st["hits"] = []
+    hits = st["hits"]
     x0, x1 = PAD, CAPTURE_PANEL_W - PAD
     ix0, ix1 = x0 + CARD_PAD, x1 - CARD_PAD
     y = draw_mode_tabs(t, PAD, x0, x1, st, hits) + GAP
@@ -2157,37 +2274,8 @@ def draw_capture_panel(h, text, st):
     t.text(ix0, ty, shorten(t, note[0] if note else hint, cap_font, right - ix0), "caption", note[2] if note else "muted")
     y += sh + GAP
 
-    # signer: chips (미지정, 19, 20, ..., + 새 번호). Live: for the next takes. Review: re-tags the reviewed take.
-    y = draw_signer_card(t, y, x0, x1, st, hits) + GAP
-
     # camera: the same card as on the 인식 screen
     y = draw_camera_card(t, y, x0, x1, st, hits) + GAP
-
-    # word: chips that wrap
-    font = t.font(FS["body"])
-    chip_h = body_h + S
-    rows, row, rx = [], [], ix0
-    for i, w in enumerate(st["words"]):
-        cw = int(t.d.textlength(w, font=font)) + 2 * S
-        if row and rx + cw > ix1:
-            rows.append(row)
-            row, rx = [], ix0
-        row.append((i, w, rx, cw))
-        rx += cw + S
-    rows.append(row)
-    wh = 2 * CARD_PAD + cap_h + S + len(rows) * (chip_h + S) - S
-    t.box(x0, y, x1, y + wh)
-    t.text(ix0, y + CARD_PAD, "단어  (클릭 또는 ← →)", "caption", "muted")
-    yy = y + CARD_PAD + cap_h + S
-    for row in rows:
-        for i, w, cx, cw in row:
-            sel = i == st["wi"]
-            t.box(cx, yy, cx + cw, yy + chip_h, fill="rec" if sel and rec else "track" if sel else None,
-                  outline=None if sel else "line", r=chip_h // 2)
-            t.text(cx + cw // 2, yy + chip_h // 2, w, "body", "fg" if sel else "muted", bold=sel, anchor="mm")
-            hits.append((cx, yy, cx + cw, yy + chip_h, "word", i))
-        yy += chip_h + S
-    y += wh + GAP
 
     # class
     lh = body_h + S
@@ -2225,58 +2313,8 @@ def draw_capture_panel(h, text, st):
                        "train", None) - S
     t.text(ix0, yy + S // 2, shorten(t, f"→ {info[1]}" if info else "→ 직접 추가한 클래스", t.font(FS["body"], True), right - ix0),
            "body", "warn" if not rec else "rec", bold=True)
-    y += ch + GAP
 
-    # takes of this word / class
-    takes = list_takes(word, cls)
-    pages = max(1, -(-len(takes) // PAGE))
-    st["page"] = min(st["page"], pages - 1)
-    shown = takes[st["page"] * PAGE:(st["page"] + 1) * PAGE]
-    th = 2 * CARD_PAD + cap_h + S + lh * PAGE + cap_h + S
-    t.box(x0, y, x1, y + th)
-    hits.append((x0, y, x1, y + th, "takes", None))      # mouse-wheel area (checked last)
-    photos = sum(map(is_photo, takes))
-    total = f"영상 {len(takes) - photos}" + (f" · 사진 {photos}" if photos else "")
-    t.text(ix0, y + CARD_PAD, shorten(t, f"{word}/{cls}   {total}" + ("" if review else "   (클릭해서 리뷰)"), cap_font,
-                                      ix1 - ix0 - (90 if review else 0)), "caption", "muted")
-    if review:
-        bw = int(t.d.textlength("■ 라이브", font=t.font(FS["caption"]))) + 2 * S
-        t.box(ix1 - bw, y + CARD_PAD - 3, ix1, y + CARD_PAD + cap_h + 1, fill="warn", r=6)
-        t.text(ix1 - bw // 2, y + CARD_PAD + cap_h // 2 - 1, "■ 라이브", "caption", "bg", bold=True, anchor="mm")
-        hits.insert(0, (ix1 - bw, y + CARD_PAD - 3, ix1, y + CARD_PAD + cap_h + 1, "live", None))
-    yy = y + CARD_PAD + cap_h + S
-    if not takes:
-        t.text(ix0, yy, "아직 없어요. Space로 영상, T로 사진을 찍어 보세요.", "caption", "muted")
-    log = st["log"]
-    for path in shown:
-        name = os.path.basename(path)[:-4]
-        stamp = name[-15:]                               # YYYYmmdd_HHMMSS
-        label = f"{stamp[4:6]}/{stamp[6:8]} {stamp[9:11]}:{stamp[11:13]}:{stamp[13:15]}" if len(stamp) == 15 else name
-        tag = next((p for p in name.split("_") if p.startswith("REAL") and p[4:].isdigit()), None)
-        label += f"  {tag}" if tag else ""                # the signer of this take (--signer / --name)
-        r = log.get(rel(path))
-        info = "사진" if is_photo(path) else f"{float(r['seconds']):.1f}s · {r['frames']}f" if r else ""
-        playing = review is not None and review.path == path
-        if playing:
-            t.box(ix0 - S, yy - 2, ix1 + S, yy + lh - 6, fill="track", outline="warn", r=6)
-        t.text(ix0, yy, ("▶ " if playing else "") + label, "body", "fg" if playing else "fg", bold=playing)
-        confirm = st["confirm"] and st["confirm"][0] == path and st["confirm"][1] > time.time()
-        dl = "삭제?" if confirm else "삭제"
-        dw = int(t.d.textlength(dl, font=t.font(FS["caption"]))) + 2 * S
-        t.box(ix1 - dw, yy, ix1, yy + lh - 8, fill="rec" if confirm else None, outline=None if confirm else "line", r=6)
-        t.text(ix1 - dw // 2, yy + (lh - 8) // 2, dl, "caption", "fg" if confirm else "muted", anchor="mm")
-        t.text(ix1 - dw - S, yy + 2, info, "caption", "muted", anchor="ra")
-        hits.insert(0, (ix1 - dw, yy, ix1, yy + lh - 8, "delete", path))
-        hits.insert(1, (ix0 - S, yy - 2, ix1 - dw - 2, yy + lh - 6, "play", path))
-        yy += lh
-    py = y + CARD_PAD + cap_h + S + lh * PAGE
-    if pages > 1:
-        t.text((x0 + x1) // 2, py + cap_h // 2, f"◀   {st['page'] + 1} / {pages}   ▶", "caption", "muted", anchor="mm")
-        hits.insert(0, (x0, py - 4, (x0 + x1) // 2 - 30, py + cap_h + 4, "page", -1))
-        hits.insert(0, ((x0 + x1) // 2 + 30, py - 4, x1, py + cap_h + 4, "page", 1))
-    y += th + GAP
-
-    t.text(x0, max(y, h - PAD - cap_h), "f 반전  m 좌우 보정  c 카메라  p 수어자  Esc 리뷰 닫기  q 끝", "caption", "muted")
+    t.text(x0, h - PAD - cap_h, "f 반전  m 좌우 보정  c 카메라  p 수어자  Esc 리뷰 닫기  q 끝", "caption", "muted")
     return t.bgr()
 
 
@@ -2572,7 +2610,8 @@ class Capture:
         self.st, self.text, self.Extractor, self.cam = st, text, extractor, None
         self.words, self.guides, self.loaded, self.secs = list(words or (*WORDS, "you", "name")), {}, False, 0.0
         signers = signers or {}
-        self.flash, self.trainer = 0.0, Trainer()        # flash: until then "PHOTO SAVED" is shown
+        self.photo_at = self.photo_due = 0.0             # when the last photo was taken; when PHOTO_GAP allows the next
+        self.trainer = Trainer()
         st.update(training=None, wi=0, ci=0, cam_fps=0.0, page=0, review=None, confirm=None, notice=None, classes={}, signer=signer, name=name, signers=signers,
                   signer_ids=sorted(set(known_signers(signers)) | ({signer} if signer else set()), key=lambda k: int(k[4:])))
 
@@ -2642,21 +2681,30 @@ class Capture:
         pass                                             # the skeleton is only drawn
 
     def layout(self, img):
-        return img.shape[1] + CAPTURE_PANEL_W, max(img.shape[0], CAPTURE_MIN_H)
+        (_, view_h), cards = capture_boxes(self.text, self.st)
+        return CAPTURE_LEFT_W + CAPTURE_PANEL_W, 2 * PAD + view_h + GAP + cards
 
     def picture(self, size, img, kp):
-        st = self.st
+        st, layout = self.st, self.layout(img)
 
         def view(scale):
+            box, _ = capture_boxes(self.text, st)
             out = draw_capture_view(img, kp, st["mirror"], st["recording"], self.secs, st["review"],
-                                    self.guide, scale)
+                                    self.guide, scale * view_size(img, box)[2])
             no_picture_warning(out, st, bool(st["review"]) or st["recording"])
-            if time.time() < self.flash:
+            since = time.time() - self.photo_at
+            if since < 0.07:                             # a short blink, so photos taken quickly can be told apart
                 cv2.rectangle(out, (0, 0), (out.shape[1] - 1, out.shape[0] - 1), bgr("fg"), 24)
-                pill(out, 3 * S, 3 * S, "PHOTO SAVED", bgr("ok"))
-            return out
+            if since < 0.6:
+                pill(out, 3 * S, 3 * S, f"PHOTO SAVED  {st['counts'][self.word][self.cls][1]}", bgr("ok"))
+            t, hits = self.text.canvas(CAPTURE_LEFT_W, layout[1]), []
+            y, x0, x1 = PAD + box[1] + GAP, PAD, CAPTURE_LEFT_W - PAD
+            half = (x1 - x0 - GAP) // 2
+            draw_word_card(t, draw_signer_card(t, y, x0, x0 + half, st, hits) + GAP, x0, x0 + half, st, hits)
+            draw_takes_card(t, y, x1 - half, x1, st, hits)
+            return left_column(t, out, hits, st)
 
-        return compose(size, self.layout(img), self.text, st, view,
+        return compose(size, layout, self.text, st, view,
                        [(CAPTURE_PANEL_W, lambda h: draw_capture_panel(h, self.text, st))])
 
     def close_review(self):
@@ -2918,17 +2966,23 @@ class Capture:
         return f"{TAKES}/{self.word}/{self.cls}/{self.word}_{self.cls}{tag}_{time.strftime('%Y%m%d_%H%M%S')}{suffix}"
 
     def photo(self):
-        """Save the newest camera picture (not mirrored, without the skeleton)."""
-        frame, age = self.cam.frame, time.time() - self.cam.t
+        """Save the newest camera picture (not mirrored, without the skeleton): one per key press, however quick."""
+        now = time.time()
+        if self.photo_due - now > PHOTO_SLACK:
+            return
+        frame, age = self.cam.frame, now - self.cam.t
         if frame is None or age > 1:                     # the size is being changed, or the camera stopped
             return self.notice("카메라 화면이 아직 없어요. 잠시 뒤에 다시 눌러 주세요")
         self.close_review()
-        path = self.new_path(PHOTO)
-        if os.path.exists(path):                         # t held down: one photo per second
-            return
+        path = first = self.new_path(PHOTO)
+        n = 1
+        while os.path.exists(path):                      # names go by the second
+            n += 1
+            path = f"{first[:-len(PHOTO)]}-{n:02d}{PHOTO}"
         r = save_photo(frame, path, self.word, self.cls, self.st["signer"], self.st["name"])
         self.refresh()
-        self.st["page"], self.flash = 0, time.time() + 0.6
+        self.st["page"], self.photo_at = 0, time.time()
+        self.photo_due = max(self.photo_due, now) + PHOTO_GAP
         self.notice(f"사진 저장: {self.word}/{self.cls}  {self.st['counts'][self.word][self.cls][1]}장", "ok", 2)
         print(f"saved {r['file']}")
 
