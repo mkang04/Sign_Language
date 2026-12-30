@@ -9,7 +9,7 @@ Tab 또는 패널 맨 위 버튼으로 두 화면을 오간다. 카메라, 좌�
     ASL  학습된 모델 models/en_v3 (5단어 + none 거절, infer.Recognizer: infer.py와 같은 전처리 + 모델)
     KSL  학습 없는 DTW 최근접 단어 (tools/ksl/recognize_dtw.DTWRecognizer: KSL 정답 25개와 DTW 비교)
          data/morpheme과 output/keypoints/kr_* (tools/ksl/prepare_reference.py)가 있어야 한다.
-         KSL은 모델을 고를 수 있다 (v 또는 패널 클릭): DTW, 그리고 학습한 CNN (tools/ksl/cnn_baseline.py).
+         기본은 가장 높은 번호의 학습 모델이며, 없으면 DTW로 시작한다. v 또는 패널 클릭으로 바꿀 수 있다.
          번호는 학습한 순서다: 1 = DTW, 2부터 models/ksl_<번호>_<이름>/model.pt. cnn_baseline.py로 학습하면 다음 번호로
          저장되고, v를 누르면 목록에 나온다. --none으로 학습한 CNN은 준비 동작 등을 "수어 아님"으로
          답하고, 그렇지 않은 CNN은 항상 배운 단어 중 하나를 고른다.
@@ -206,7 +206,6 @@ TRUTH_WORDS = WORDS + ("name",)                   # 정답 기록 키 1..6 (이�
 MODELS = {"asl": "ASL · 학습 모델 en_v3", "ksl": "KSL · DTW (학습 없음)"}
 CNN_THRESHOLD = 0.5       # 임시값: 점수가 정답 확률로 보정되지 않음 (cnn_baseline.py). - / = 로 조절
 NONE, NOT_SIGN = "none", "수어 아님"               # the "not a sign" class of a CNN trained with --none, and its name
-SHOWN_KSL = 6             # KSL model chips drawn at once; v still goes through all of them
 
 RAISE_LINE = 0.9          # shoulder widths below the shoulder centre (image y grows downwards)
 PRE_SEC = 5 / 30          # the trimming margin: 5 frames at 30 fps
@@ -833,6 +832,14 @@ def shorten(t, label, font, width):
     return label + "…"
 
 
+def model_card_height(t, st):
+    cap_h = t.height("caption")
+    rows = (len(st["ksl_models"]) + 2) // 2  # DTW included
+    note_h = S // 2 + cap_h if st.get("model_note") or not st["ksl_models"] else 0
+    return (2 * CARD_PAD + 2 * (cap_h + S // 2) + cap_h + 2 * S
+            + rows * (cap_h + S + S // 2) - S // 2 + note_h)
+
+
 def draw_model_card(t, y, x0, x1, st, hits):
     """인식 모델 card: ASL / KSL (click or k), then one chip per KSL model, two per row (click or v): DTW + every
     trained model found. A model that failed to load shows why, in amber text."""
@@ -841,15 +848,10 @@ def draw_model_card(t, y, x0, x1, st, hits):
     chip_h = cap_h + S
     note = st.get("model_note")
     ksl = ["ksl", *st["ksl_models"]]
-    k = ksl.index(st["ksl_model"]) if st["ksl_model"] in ksl else 0
-    first = max(0, min(k - SHOWN_KSL + 1, len(ksl) - SHOWN_KSL)) if k >= SHOWN_KSL else 0
-    shown = ksl[first:first + SHOWN_KSL]
-    title = "KSL 모델  (클릭 또는 v)" + (f"  {k + 1} / {len(ksl)}" if len(ksl) > SHOWN_KSL else "")
+    title = "KSL 모델  (클릭 또는 v)"
     if len(ksl) == 1:
         note = note or "학습한 KSL 모델 없음 (models/ksl_번호_이름)"
-    rows = (len(shown) + 1) // 2
-    card_h = (2 * CARD_PAD + 2 * (cap_h + S // 2) + chip_h + S + rows * (chip_h + S // 2) - S // 2
-              + (S // 2 + cap_h if note else 0))
+    card_h = model_card_height(t, st)
     t.box(x0, y, x1, y + card_h)
     t.text(ix0, y + CARD_PAD, "인식 모델  (클릭 또는 k)", "caption", "muted")
     yy, cx = y + CARD_PAD + cap_h + S // 2, ix0
@@ -864,7 +866,7 @@ def draw_model_card(t, y, x0, x1, st, hits):
     yy += chip_h + S
     t.text(ix0, yy, title, "caption", "muted")
     yy += cap_h + S // 2
-    for i, key in enumerate(shown):
+    for i, key in enumerate(ksl):
         cx = ix0 + (i % 2) * (cw + S // 2)
         sel = key == st["ksl_model"]
         used = sel and st["model"] == key
@@ -873,7 +875,7 @@ def draw_model_card(t, y, x0, x1, st, hits):
         label = shorten(t, model_label(key)[4:], t.font(FS["caption"], sel), cw - 2 * S)
         t.text(cx + cw // 2, yy + chip_h // 2, label, "caption", "fg" if sel else "muted", bold=sel, anchor="mm")
         hits.append((cx, yy, cx + cw, yy + chip_h, "model", key))
-        if i % 2 or i == len(shown) - 1:
+        if i % 2 or i == len(ksl) - 1:
             yy += chip_h + S // 2
     if note:
         t.text(ix0, yy, note, "caption", "warn" if st.get("model_note") else "muted")
@@ -1057,9 +1059,10 @@ def draw_view(img, kp, seg, mirror, recording, manual, scale=1.0, box=None, box_
     return view
 
 
-def picture_size(img, model):
+def picture_size(img, st, text):
     """(width, height) of the whole window picture in layout units: camera, panel and (DTW) the weights panel."""
-    return img.shape[1] + PANEL_W + (WEIGHT_W if model == "ksl" else 0), max(img.shape[0], MIN_H)
+    width = img.shape[1] + PANEL_W + (WEIGHT_W if st["model"] == "ksl" else 0)
+    return width, max(img.shape[0] + model_card_height(text, st) + 2 * GAP, MIN_H)
 
 
 def compose(size, layout, img, text, st, draw_view_at, panels):
@@ -1091,12 +1094,19 @@ def draw_picture(size, img, kp, seg, text, st, rec=None):
         out = draw_view(img, kp, seg, st["mirror"], busy, st["manual"], scale, st.get("box"),
                         "fg" if "box" not in rule else "ok" if rule["passed"] else "warn")
         no_picture_warning(out, st, busy)
-        return out
+        height, width = img.shape[:2]
+        t = text.canvas(width, model_card_height(text, st) + 2 * GAP)
+        hits = []
+        draw_model_card(t, GAP, PAD, width - PAD, st, hits)
+        # Click coordinates are relative to the main panel, to the right of the camera.
+        st["hits"] = [(x0 - width, y0 + height, x1 - width, y1 + height, action, value)
+                      for x0, y0, x1, y1, action, value in hits]
+        return np.vstack((out, t.bgr()))
 
     panels = [(PANEL_W, lambda h: draw_panel(h, text, st))]
     if st["model"] == "ksl":
         panels.append((WEIGHT_W, lambda h: draw_weights_panel(h, text, st, rec)))
-    return compose(size, picture_size(img, st["model"]), img, text, st, view, panels)
+    return compose(size, picture_size(img, st, text), img, text, st, view, panels)
 
 
 def to_layout(st, x, y):
@@ -1108,7 +1118,7 @@ def draw_panel(h, text, st):
     t = text.canvas(PANEL_W, h)
     x0, x1 = PAD, PANEL_W - PAD                         # card edges
     ix0, ix1 = x0 + CARD_PAD, x1 - CARD_PAD             # content edges inside cards
-    hits = st["hits"] = []
+    hits = st["hits"]
     y = draw_mode_tabs(t, PAD, x0, x1, st, hits) + GAP
 
     # status: dot + state, fps (picture, keypoints) right-aligned, hint below
@@ -1139,7 +1149,6 @@ def draw_panel(h, text, st):
     y += 2 * S + GAP
 
     y = draw_camera_card(t, y, x0, x1, st, hits) + GAP
-    y = draw_model_card(t, y, x0, x1, st, hits) + GAP
 
     # result card
     r = st["last"]
@@ -1147,11 +1156,17 @@ def draw_panel(h, text, st):
     y += CARD_PAD
     rows = r["probs"] if r and r["label"] else {}
     ksl = st["model"] == "ksl"
+    form = r.get("form_target") if r and (st["truth"] or "form" not in r) else None
     card_h = (CARD_PAD * 2 + t.height("caption") + S + t.height("result", True) + S + t.height("body")
-              + (S // 2 + t.height("caption") if "form" in (r or {}) else 0)
+              + (S // 2 + t.height("caption") if not form and "form" in (r or {}) else 0)
               + (GAP + len(rows) * 3 * S - S if rows else 0) + (2 * S + t.height("caption") if st["truth"] else 0))
+    if form:
+        card_h += S + t.height("caption") * 2
     t.box(x0, top, x1, top + card_h)
-    t.text(ix0, y, "결과", "caption", "muted")
+    title = "결과"
+    if is_cnn(st["model"]):
+        title += " · D DTW " + ("ON" if st.get("dtw_check") else "OFF")
+    t.text(ix0, y, title, "caption", "muted")
     t.text(ix1, y, f"기준 거리 비율 ≤ {st['threshold']:.2f}" if ksl else f"기준 {st['threshold']:.2f}",
            "caption", "muted", anchor="ra")
     y += t.height("caption") + S
@@ -1170,12 +1185,22 @@ def draw_panel(h, text, st):
             big, col, sub = "인식 불가", "warn", f"{score} · {r['asl']}, {r['rule']['note']}"
         else:
             big, col, sub = "인식 불가", "warn", f"{score} · 가장 가까운 {r['asl']}"
+            if r.get("cnn_pass"):
+                sub = f"{r['asl']} · DTW 거절 ({r['dtw_label'] or '후보 없음'})"
     t.text(ix0, y, big, "result", col, True)
     y += t.height("result", True) + S
     size = "body" if t.d.textlength(sub, t.font(FS["body"])) <= ix1 - ix0 else "caption"
     t.text(ix0, y, shorten(t, sub, t.font(FS[size]), ix1 - ix0), size, "fg")
     y += t.height("body")
-    if "form" in (r or {}):                             # what the app would say about the form of the word in the answer
+    if form:
+        y += S
+        status = {"": "검사 불가", 0: "실패", 1: "통과"}[r["form_pass"]]
+        target = "목표" if st["truth"] else "후보"
+        t.text(ix0, y, f"{target} {form.upper()} · 자세 {status}", "caption", "ok" if r["form_pass"] else "warn")
+        y += t.height("caption")
+        hint = r["form_hint"] or "숫자 키로 목표 단어 지정"
+        t.text(ix0, y, shorten(t, hint, t.font(FS["caption"]), ix1 - ix0), "caption", "fg")
+    elif "form" in (r or {}):                             # what the app would say about the form of the word in the answer
         good, line = r["form"]["line"]
         y += S // 2
         t.text(ix0, y, "앱 자세 검사", "caption", "muted")
@@ -1248,7 +1273,9 @@ def draw_panel(h, text, st):
 
 class Log:
     FIELDS = ["n", "time", "model", "label", "asl", "confidence", "margin", "recognized", "threshold", "frames",
-              "seconds", "fps", "mode", "truth", "hello", "no", "what", "yes", "you", "name", "none", "keypoints"]
+              "seconds", "fps", "mode", "truth", "hello", "no", "what", "yes", "you", "name", "none", "keypoints",
+              "cnn_pass", "dtw_label", "dtw_ratio", "dtw_margin", "dtw_pass", "combined_pass",
+              "form_target", "form_pass", "form_hint"]
 
     def __init__(self):
         self.dir = os.path.join(ROOT, "output", "live", time.strftime("%Y%m%d_%H%M%S"))
@@ -1265,12 +1292,17 @@ class Log:
                           "frames": len(seg["frames"]), "seconds": round(seg["seconds"], 2),
                           "fps": round(seg["fps"], 1), "mode": mode, "truth": ""}
                          | {w: r.get("values", r["probs"]).get(w, "") for w in (*TRUTH_WORDS, NONE)} | {"keypoints": name})
+        self.rows[-1].update({k: r[k] for k in self.FIELDS if k in r and k not in self.rows[-1]})
         self.save()
 
-    def set_truth(self, truth):
-        if self.rows:
-            self.rows[-1]["truth"] = truth
-            self.save()
+    def update_last(self, result, truth):
+        row = self.rows[-1]
+        row.update(truth=truth or "", recognized=int(result["recognized"]), label=result["label"] or "",
+                   asl=result["asl"] or "", confidence=result["confidence"], margin=result.get("margin", ""))
+        row.update({k: result.get(k, "") for k in self.FIELDS if k.startswith("form_")})
+        row.update({k: result[k] for k in self.FIELDS if k.startswith(("dtw_", "cnn_pass", "combined_pass")) and k in result})
+        row.update({w: result.get("values", result["probs"]).get(w, "") for w in (*TRUTH_WORDS, NONE)})
+        self.save()
 
     def save(self):
         with open(os.path.join(self.dir, "log.csv"), "w", newline="", encoding="utf-8-sig") as f:
@@ -1298,6 +1330,7 @@ class Models:
 
     def __init__(self):
         self.loaded, self.threshold = {}, {}
+        self.dtw_check = False
         self.paths = find_ksl_models()
         self.answers, self.answer_thread = None, None    # what the app's form check compares with (load_answers)
 
@@ -1387,10 +1420,21 @@ class Models:
                 r = rec.predict_keypoints(kp, trimmed=True)
             except ValueError as exc:                    # no shoulders in the clip
                 r = {"label": None, "reason": str(exc)}
-            r = cnn_result(r, name, self.threshold[name])
+            result = cnn_result(r, name, self.threshold[name])
+            if self.dtw_check:
+                dtw = self.predict("ksl", kp)
+                accepted = result["recognized"] and dtw["recognized"] and result["label"] == dtw["label"]
+                result.update(cnn_pass=int(result["recognized"]), dtw_label=dtw["label"],
+                              dtw_ratio=dtw["confidence"] if dtw["label"] else None,
+                              dtw_margin=dtw["margin"] if dtw["label"] else None,
+                              dtw_pass=int(dtw["recognized"]), combined_pass=int(accepted), recognized=accepted)
+            r = result
         else:
             r = ksl_result(rec.predict_keypoints(kp, trimmed=True))
-        return self.check_form(check_rule(r, kp), kp)
+        r = self.check_form(check_rule(r, kp), kp)
+        if "combined_pass" in r:
+            r["combined_pass"] = int(r["recognized"])
+        return r
 
 
 # ---------------------------------------------------------------- 예제 촬영: takes, guides, panel
@@ -2196,10 +2240,11 @@ class Recognition:
     cam_size = None                                      # the camera's own picture size, as in the app
     ANYTIME = ("wword", "wstep", "wreset")               # clicks that also work while busy
 
-    def __init__(self, st, text, model="ksl"):
+    def __init__(self, st, text, model=None):
         """model: "ksl" (DTW), "asl" or a trained KSL model's name to start with (k / v switch)."""
         self.st, self.text, self.cam = st, text, None
-        self.first_model, self.models, self.log = model, None, None
+        self.first_model, self.models, self.log = model or start_model([]), None, None
+        self.form_models = {}
         self.seg, self.manual_frames, self.size = Segmenter(), [], (0, 0)
         st.update(last=None, last_kp=None, weight_word=WORDS[0], history=[], truth=None, manual=False, model_note=None)
 
@@ -2263,7 +2308,7 @@ class Recognition:
         st["still"] = max(0.0, min(seg.still, STILL_SEC - (seg.still_min - st["elapsed"])))   # full = it ends now, not before still_min
 
     def layout(self, img):
-        return picture_size(img, self.st["model"])
+        return picture_size(img, self.st, self.text)
 
     def sign_box(self, kp):
         """Where 이름 has to be signed, for the shoulders in this frame; None if the model does not know the word."""
@@ -2277,11 +2322,42 @@ class Recognition:
         self.st["box"] = self.sign_box(kp)
         return draw_picture(size, img, kp, self.seg, self.text, self.st, self.models.loaded.get("ksl"))
 
+    def check_form(self):
+        st = self.st
+        result = st["last"]
+        target = st["truth"] or result["label"]
+        if st["model"] == "asl" or target not in (*TRUTH_WORDS, "what_name"):
+            result.pop("form_target", None)
+            result.pop("form_pass", None)
+            result.pop("form_hint", None)
+            return
+        result.update(form_target=target, form_pass="", form_hint="어깨를 확인해 주세요.")
+        try:
+            rec = self.models.load("ksl")
+            if rec is None:
+                result["form_hint"] = "정답 자료를 확인해 주세요."
+                return
+            from sign_feedback import check, message_ko
+            if target in ("name", "what_name"):
+                from recognize_dtw import DTWRecognizer
+                if target not in self.form_models:
+                    self.form_models[target] = DTWRecognizer(words=WORDS + (target,))
+                rec = self.form_models[target]
+            feedback = check(rec, st["last_kp"], target)
+        except (RuntimeError, ValueError, OSError, KeyError, SystemExit) as exc:
+            result["form_hint"] = str(exc)
+            return
+        if feedback is not None:
+            result["form_pass"] = int(feedback["passed"])
+            issue = next((i for i in feedback["issues"] if i["blocking"]), None)
+            result["form_hint"] = message_ko(issue) if issue else ""
+
     def finish(self, s, mode):
         st = self.st
         kp = to_kp(s["frames"], s["fps"], *self.size, video=f"live_{mode}")
         r = self.models.predict(st["model"], kp)
         st["last"], st["last_kp"], st["truth"] = r, kp, None
+        self.check_form()
         shown = (r["asl"] if r["recognized"] or r["label"] == NONE else f"인식 불가({r['asl']})") if r["label"] else "인식 불가"
         st["history"].append({"time": time.strftime("%H:%M:%S"), "conf": r["confidence"],
                               "label": (r["asl"] if r["recognized"] or r["label"] == NONE else "인식 불가") + f" · {'ASL' if st['model'] == 'asl' else model_label(st['model'])[4:18] if is_cnn(st['model']) else '1 · DTW'}",
@@ -2357,6 +2433,8 @@ class Recognition:
             print(f"KSL 가중치 {word}.{f} {old:.2f} -> {new:.2f}  (기준 거리 {rec_k.spread[word]:.3f})")
         if st["last"] is not None and st["last"].get("model") == "ksl" and st["last_kp"] is not None:
             st["last"] = self.models.predict("ksl", st["last_kp"])
+            self.check_form()
+            self.log.update_last(st["last"], st["truth"])
             r = st["last"]
             if r["label"]:
                 print(f"  다시 계산: {r['asl'] if r['recognized'] else '인식 불가(' + r['asl'] + ')'}  "
@@ -2373,7 +2451,24 @@ class Recognition:
 
     def key(self, k):
         st = self.st
-        if k == ord("k") and not self.busy():
+        if k == ord("d") and is_cnn(st["model"]) and not self.busy():
+            enabled = not self.models.dtw_check
+            if enabled:
+                try:
+                    self.models.load("ksl")
+                except RuntimeError as exc:
+                    st["model_note"] = "DTW 사용 불가 (이유는 터미널에)"
+                    print(exc)
+                    return
+            self.models.dtw_check = st["dtw_check"] = enabled
+            st["model_note"] = None
+            if st["last"] is not None:
+                r = self.models.predict(st["model"], st["last_kp"])
+                st["last"] = r
+                self.check_form()
+                self.log.update_last(r, st["truth"])
+                st["history"][-1]["label"] = (r["asl"] if r["recognized"] or r["label"] == NONE else "인식 불가") + " · " + model_label(st["model"])[4:18]
+        elif k == ord("k") and not self.busy():
             self.switch_model(st["ksl_model"] if st["model"] == "asl" else "asl")
         elif k == ord("v") and not self.busy():
             self.next_ksl_model()
@@ -2398,7 +2493,8 @@ class Recognition:
             st["threshold"] = v
         elif ord("0") <= k <= ord("0") + len(TRUTH_WORDS) and st["last"] is not None:
             st["truth"] = "not_sign" if k == ord("0") else TRUTH_WORDS[k - ord("1")]
-            self.log.set_truth(st["truth"])
+            self.check_form()
+            self.log.update_last(st["last"], st["truth"])
 
     def escape(self):
         return False
@@ -2835,7 +2931,7 @@ class Capture:
             print(f"학습은 창을 닫아도 계속됩니다 (끝나면 models/ 에 저장). 진행 상황: {os.path.abspath(self.trainer.log)}")
 
 
-def live(src, cams, forced_unmirror=None, model="ksl", mode="recognize", capture=None):
+def live(src, cams, forced_unmirror=None, model=None, mode="recognize", capture=None):
     """The window. src: camera number or URL. cams: cameras.find_cameras(). forced_unmirror: --unmirror / --no-unmirror.
     model: see Recognition. mode: the screen to start with, "recognize" or "capture". capture: capture_options()."""
     from keypoints import Extractor
@@ -3015,9 +3111,11 @@ def live(src, cams, forced_unmirror=None, model="ksl", mode="recognize", capture
 
 
 def start_model(args):
-    """--asl / --ksl-model <number or name> -> the model to start with (DTW by default; --ksl still accepted)."""
+    """Start with the highest numbered KSL model, or DTW if none is trained."""
     if "--ksl-model" not in args:
-        return "asl" if "--asl" in args else "ksl"
+        if "--asl" in args:
+            return "asl"
+        return max(find_ksl_models(), key=lambda name: model_number(name)[0] or 0, default="ksl")
     i = args.index("--ksl-model") + 1
     names = list(find_ksl_models())
     name = args[i] if i < len(args) else ""

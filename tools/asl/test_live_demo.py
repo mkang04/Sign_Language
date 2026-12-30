@@ -122,7 +122,7 @@ class WindowTests(unittest.TestCase):
 
     def test_picture_fills_any_window_exactly_and_clicks_land(self):
         img, st, text = L.np.zeros((720, 1280, 3), L.np.uint8), self.state(), L.Text()
-        lw, lh = L.picture_size(img, "cnn")
+        lw, lh = L.picture_size(img, st, text)
         kp = {"pose": None, "left_hand": None, "right_hand": None}
         for size in ((lw, lh), (1176, 728), (1201, 743), (1920, 1009), (2400, 1486)):
             with self.subTest(size=size):
@@ -183,7 +183,7 @@ class KslModelTests(unittest.TestCase):
 
     def test_start_model(self):
         with patch.object(L, "find_ksl_models", return_value={"ksl_02_a": "x", "ksl_03_b": "x", "ksl_03_c": "x"}):
-            self.assertEqual([L.start_model(a) for a in ([], ["--asl"])], ["ksl", "asl"])
+            self.assertEqual([L.start_model(a) for a in ([], ["--asl"])], ["ksl_03_b", "asl"])
             self.assertEqual([L.start_model(["--ksl-model", v]) for v in ("dtw", "1", "2", "ksl_02_a", "c")],
                              ["ksl", "ksl", "ksl_02_a", "ksl_02_a", "ksl_03_c"])
             for wrong in (["--ksl-model", "none"], ["--ksl-model"], ["--ksl-model", "3"]):     # 3: two of them
