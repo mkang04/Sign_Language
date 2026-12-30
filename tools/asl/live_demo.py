@@ -14,6 +14,9 @@ Tab 또는 패널 맨 위 버튼으로 두 화면을 오간다. 카메라, 좌�
          저장되고, v를 누르면 목록에 나온다. --none으로 학습한 CNN은 준비 동작 등을 "수어 아님"으로
          답하고, 그렇지 않은 CNN은 항상 배운 단어 중 하나를 고른다.
          1등 점수가 기준값(CNN_THRESHOLD, 임시값) 미만이면 인식 불가로 보인다.
+         왼손만 쓴 동작은 좌우를 뒤집어서 CNN에 넣는다 (앱, DTW와 같음). 학습 자료의 한 손 수어는 모두 오른손이고 왼손이
+         올라온 단어는 아니와 안녕하세요뿐이라, 그대로 넣으면 왼손을 펴 보이기만 해도 NO로 답했다. 저장되는 키포인트는
+         뒤집지 않은 것이다.
          단어마다 꼭 지켜야 하는 조건이 있고, 못 지키면 점수가 높아도 인식 불가다. 기준은 앱의 자세 검사와 같은 파일에
          있다 (tools/ksl/sign_feedback.py의 answer_rule):
          NAME(이름)  왼쪽 가슴 앞의 네모 안에서: 엄지 끝과 검지 끝이 손이 보인 프레임의 절반 이상 네모 안에 있어야 한다.
@@ -1416,11 +1419,14 @@ class Models:
         if name == "asl":
             return rec.predict_keypoints(kp, trimmed=True) | {"model": "asl"}
         if is_cnn(name):
-            try:
-                r = rec.predict_keypoints(kp, trimmed=True)
+            from tools.ksl import recognize_dtw as rd
+            mirrored = False
+            try:                                         # it learnt one-handed signs with the right hand only: mirror, as the app and DTW do
+                mirrored = rd.left_only(rd.sequence(kp))
+                r = rec.predict_keypoints(rd.mirror_record(kp) if mirrored else kp, trimmed=True)
             except ValueError as exc:                    # no shoulders in the clip
                 r = {"label": None, "reason": str(exc)}
-            result = cnn_result(r, name, self.threshold[name])
+            result = cnn_result(r, name, self.threshold[name]) | {"mirrored": mirrored}
             if self.dtw_check:
                 dtw = self.predict("ksl", kp)
                 accepted = result["recognized"] and dtw["recognized"] and result["label"] == dtw["label"]
@@ -2366,7 +2372,7 @@ class Recognition:
         score = "ratio" if st["model"] == "ksl" else "conf"
         print(f"[{'KSL DTW' if st['model'] == 'ksl' else st['model']}] {shown:16s} {score} {r['confidence']:.3f}  {len(s['frames'])} frames "
               f"{s['seconds']:.2f}s {s['fps']:.1f} fps  [{mode}]"
-              + (f"  {r['rule']['note']}" if "rule" in r else ""))
+              + (f"  {r['rule']['note']}" if "rule" in r else "") + ("  (왼손: 뒤집어서 인식)" if r.get("mirrored") else ""))
         if "form" in r:
             from tools.ksl.sign_feedback import message_ko
             says = dict.fromkeys(("" if i["blocking"] else "(참고) ") + message_ko(i) for i in r["form"]["issues"])

@@ -266,6 +266,27 @@ class KslModelTests(unittest.TestCase):
             self.assertEqual([models.predict(n, still)["recognized"] for n in ("ksl_a", "ksl", "asl")], [False, False, True])
             self.assertTrue(models.predict("ksl", self.wave([300, 320] * 6))["recognized"])
 
+    def test_a_left_handed_sign_is_mirrored_for_a_trained_model(self):
+        models, got = self.without_answers(), []
+        def predict(kp, trimmed):
+            got.append(kp)
+            return {"label": "yes", "probs": {"yes": .8, "no": .2}}
+        models.loaded["ksl_a"], models.threshold["ksl_a"] = SimpleNamespace(predict_keypoints=predict), .5
+        right, left = self.wave([300] * 6), self.wave([300] * 6, "left_hand", right_arm=False)
+        both = self.wave([300] * 6)
+        for f in both["frames"]:
+            f["left_hand"] = [list(p) for p in f["right_hand"]]
+        no_shoulders = L.to_kp([frame(330.0) | {"pose": None}] * 6, FPS, 640, 480)
+        with patch.object(L, "is_cnn", lambda name: name == "ksl_a"):
+            results = [models.predict("ksl_a", kp) for kp in (right, left, both)]
+            lost = models.predict("ksl_a", no_shoulders)
+        self.assertEqual([r["mirrored"] for r in results], [False, True, False])
+        self.assertIs(got[0], right)
+        self.assertIs(got[2], both)
+        self.assertEqual((got[1]["frames"][0]["left_hand"], got[1]["frames"][0]["right_hand"][0]), (None, [640 - 300.0, 330.0]))
+        self.assertIsNone(left["frames"][0]["right_hand"])                            # what is saved stays as it was
+        self.assertEqual((lost["label"], len(got)), (None, 3))
+
     def test_the_apps_form_check_is_shown_and_never_changes_the_answer(self):
         from tools.ksl import sign_feedback as fb
         models, clip = self.without_answers(), self.wave([300, 320] * 6)
