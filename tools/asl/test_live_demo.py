@@ -156,6 +156,15 @@ class WindowTests(unittest.TestCase):
 
 
 class KslModelTests(unittest.TestCase):
+    def test_you_is_excluded_without_promoting_the_runner_up(self):
+        raw = {"label": "you", "probs": {"you": .6, "yes": .4}, "recognized": True}
+        for result in (L.exclude_you(raw), L.cnn_result(raw, "ksl_example", .5)):
+            self.assertIsNone(result["label"])
+            self.assertFalse(result["recognized"])
+            self.assertNotIn("you", result["probs"])
+        self.assertNotIn("you", L.TRUTH_WORDS)
+        self.assertNotIn("you", L.Log.FIELDS)
+
     """Choosing a trained KSL model (no camera, no real model files)."""
 
     def setUp(self):
