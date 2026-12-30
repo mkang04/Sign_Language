@@ -61,6 +61,16 @@ class FeedbackTests(unittest.TestCase):
         with patch.object(rd, "sequence", side_effect=ValueError("no shoulders in the clip")):
             self.assertIsNone(fb.check(rec, {"frames": []}, "yes"))
 
+    def test_no_inward_thumb_blocks_form(self):
+        ref = {"left": NONE, "right": hand()}
+        rec = SimpleNamespace(templates=[{"word": "no", "name": "no", "seq": ref}],
+                              weights={"no": dict(rd.DEFAULT_WEIGHTS)})
+        frame = {"pose": [None] * 11 + [[200, 0], [100, 0]], "right_hand": [[100, 0]] * 4 + [[130, 0]]}
+        with patch.object(rd, "sequence", return_value=ref), patch.object(fb, "chest_band", return_value=None):
+            result = fb.check(rec, {"frames": [frame] * 9}, "no")
+        self.assertFalse(result["passed"])
+        self.assertIn("thumb_inward", [i["code"] for i in result["issues"] if i["blocking"]])
+
     def test_size_is_not_checked_for_size_free_words(self):
         tiny = {"left": hand(swing=0.01), "right": hand(swing=0.01)}
         ref = {"left": hand(), "right": hand()}
