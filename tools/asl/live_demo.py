@@ -9,6 +9,8 @@ Tab 또는 패널 맨 위 버튼으로 두 화면을 오간다. 카메라, 좌�
     ASL  학습된 모델 models/en_v3 (5단어 + none 거절, infer.Recognizer: infer.py와 같은 전처리 + 모델)
     KSL  학습 없는 DTW 최근접 단어 (tools/ksl/recognize_dtw.DTWRecognizer: 안녕·아니·무엇·맞다 정답 자료와 비교)
          data/morpheme과 output/keypoints/kr_* (tools/ksl/prepare_reference.py)가 있어야 한다.
+         당신은 인식 대상이 아니지만 비교는 한다: 당신에 가장 가까우면 인식 불가다. 비교에서 빼면 당신을 했을 때 남은
+         단어 중 가장 가까운 무엇이나 맞다로 답한다.
          기본은 가장 높은 번호의 학습 모델이며, 없으면 DTW로 시작한다. v 또는 패널 클릭으로 바꿀 수 있다.
          번호는 학습한 순서다: 1 = DTW, 2부터 models/ksl_<번호>_<이름>/model.pt. cnn_baseline.py로 학습하면 다음 번호로
          저장되고, v를 누르면 목록에 나온다. --none으로 학습한 CNN은 준비 동작 등을 "수어 아님"으로
@@ -988,11 +990,12 @@ def ksl_result(r):
         return {"id": None, "label": None, "asl": None, "confidence": 0.0, "recognized": False, "probs": {},
                 "model": "ksl", "margin": 0.0, "reason": r.get("reason", "")}
     d = r["distances"]
-    return {"id": r["id"], "label": r["label"], "asl": r["label"].upper(), "confidence": r["ratio"],
-            "recognized": r["recognized"], "margin": r["margin"], "model": "ksl", "nearest": r["nearest"],
-            "probs": {w: (d[r["label"]] / d[w] if d[w] > 0 else 1.0) for w in WORDS if w in d},
-            "values": {w: d[w] for w in WORDS if w in d},
-            "reason": r.get("reason"), "background_distance": r.get("background_distance")}
+    return exclude_you({
+        "id": r["id"], "label": r["label"], "asl": r["label"].upper(), "confidence": r["ratio"],
+        "recognized": r["recognized"], "margin": r["margin"], "model": "ksl", "nearest": r["nearest"],
+        "probs": {w: (d[r["label"]] / d[w] if d[w] > 0 else 1.0) for w in WORDS if w in d},
+        "values": {w: d[w] for w in WORDS if w in d},
+        "reason": r.get("reason"), "background_distance": r.get("background_distance")})
 
 
 def exclude_you(r):
@@ -1204,7 +1207,7 @@ def draw_panel(h, text, st):
         else:
             big, col, sub = "인식 불가", "warn", f"{score} · 가장 가까운 {r['asl']}"
             if r.get("cnn_pass"):
-                sub = f"{r['asl']} · DTW 거절 ({r['dtw_label'] or '후보 없음'})"
+                sub = f"{r['asl']} · DTW 거절 ({r['dtw_label'] or ('제외된 동작' if r.get('dtw_excluded') else '후보 없음')})"
     t.text(ix0, y, big, "result", col, True)
     y += t.height("result", True) + S
     size = "body" if t.d.textlength(sub, t.font(FS["body"])) <= ix1 - ix0 else "caption"
@@ -1414,7 +1417,7 @@ class Models:
                 sys.path.insert(0, os.path.join(ROOT, "tools", "ksl"))
                 from recognize_dtw import DTWRecognizer
                 try:
-                    rec = DTWRecognizer(words=WORDS)
+                    rec = DTWRecognizer(words=(*WORDS, "you"))   # compared, never the answer: ksl_result
                 except (SystemExit, OSError, ValueError, KeyError) as exc:
                     raise RuntimeError(str(exc)) from exc
                 self.threshold[name] = rec.max_ratio
@@ -1448,7 +1451,8 @@ class Models:
                 result.update(cnn_pass=int(result["recognized"]), dtw_label=dtw["label"],
                               dtw_ratio=dtw["confidence"] if dtw["label"] else None,
                               dtw_margin=dtw["margin"] if dtw["label"] else None,
-                              dtw_pass=int(dtw["recognized"]), combined_pass=int(accepted), recognized=accepted)
+                              dtw_pass=int(dtw["recognized"]), dtw_excluded=dtw.get("reason") == "excluded_word",
+                              combined_pass=int(accepted), recognized=accepted)
             r = result
         else:
             r = ksl_result(rec.predict_keypoints(kp, trimmed=True))
