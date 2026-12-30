@@ -13,7 +13,7 @@ import threading
 import time
 import unittest
 from types import SimpleNamespace
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 sys.path[:0] = [os.path.dirname(os.path.abspath(__file__)), os.path.dirname(os.path.dirname(os.path.abspath(__file__)))]
 import keypoints  # noqa: E402
@@ -119,6 +119,34 @@ class WindowTests(unittest.TestCase):
         return {"last": None, "history": [], "model": "cnn", "ksl_model": "cnn", "ksl_models": ["cnn"], "threshold": 0.5,
                 "mirror": True, "recording": False, "manual": False, "truth": None, "fps": 30.0, "kp_fps": 10.0, "cam_src": 0,
                 "unmirror": False, "cams": [{"index": 0, "name": "cam", "ok": True, "live": True}]}
+
+    def test_cnn_dtw_button_opens_weights_and_rescores(self):
+        from ksl.recognize_dtw import DEFAULT_WEIGHTS
+        sys.path.insert(0, os.path.join(L.ROOT, "tools", "ksl"))
+        self.addCleanup(sys.path.pop, 0)
+        st = self.state()
+        screen = L.Recognition(st, L.Text(), "cnn")
+        screen.models = L.Models()
+        rec = SimpleNamespace(weights={w: DEFAULT_WEIGHTS.copy() for w in L.WORDS},
+                              spread={w: 1.0 for w in L.WORDS}, set_weight=Mock(return_value=1.25))
+        screen.models.loaded["ksl"] = rec
+        img = L.np.zeros((720, 1280, 3), L.np.uint8)
+        kp = {"pose": None, "left_hand": None, "right_hand": None}
+        size = screen.layout(img)
+        screen.picture(size, img, kp)
+        self.assertIn("dtw", [hit[4] for hit in st["hits"]])
+        screen.click("dtw", None)
+        self.assertEqual(screen.layout(img)[0], size[0] + L.WEIGHT_W)
+        screen.picture(screen.layout(img), img, kp)
+        step = next(hit[5] for hit in st["hits"] if hit[4:] == ("wstep", ("shape", L.WEIGHT_STEP)))
+        st.update(last={}, last_kp=kp)
+        with patch.object(screen, "rescore_last") as rescore:
+            screen.click("wstep", step)
+            rescore.assert_called_once()
+        rec.set_weight.assert_called_once_with(L.WORDS[0], "shape", 1.25)
+        st["last"] = None
+        screen.key(ord("d"))
+        self.assertEqual(screen.layout(img), size)
 
     def test_picture_fills_any_window_exactly_and_clicks_land(self):
         img, st, text = L.np.zeros((720, 1280, 3), L.np.uint8), self.state(), L.Text()
