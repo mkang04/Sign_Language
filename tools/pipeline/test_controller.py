@@ -51,6 +51,20 @@ class PipelineTests(unittest.TestCase):
         self.assertIsNone(self.pipeline.reset()['target'])
         self.assertEqual(self.pipeline.state, 'asl')
 
+    def test_some_words_wait_for_the_finger_to_stop(self):
+        from tools.asl.live_demo import STILL_MIN_SEC, Segmenter
+        from tools.ksl.sign_rules import WAVE_STILL_MIN
+        for word, expected in (('what', (True, WAVE_STILL_MIN)), ('hello', (True, WAVE_STILL_MIN)), ('no', (True, WAVE_STILL_MIN)),
+                               ('yes', (False, STILL_MIN_SEC))):
+            self.pipeline.reset()
+            self.recognize(word)
+            with patch.object(c, '_segmenter', Segmenter):
+                self.pipeline.skip_guide(now=1)
+                self.assertFalse(self.pipeline._seg.still_tips)
+                self.assertEqual(self.pipeline.tick(now=4)['event'], 'ksl_started')
+            self.assertEqual((self.pipeline._seg.still_tips, self.pipeline._seg.still_min), expected)
+            self.pipeline._last_now = None
+
     def test_rejected_asl_does_not_set_target(self):
         result = self.recognize(accepted=False)
         self.assertEqual(result['event'], 'unrecognized')

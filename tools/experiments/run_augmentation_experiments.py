@@ -61,6 +61,12 @@ def cases(word, seed):
 
 
 def mask_metrics(record, word):
+    if word in fb.CHEST_BOX_WORDS:                       # 이름: 프레임 수가 아니라 비율로 통과
+        box, total = fb.chest_box(record), len(record['frames'])
+        share = fb.share_in_box(record, box, 'right') if box else None
+        seen = sum(bool(f.get('right_hand')) for f in record['frames'])
+        return {'종류': '왼쪽 가슴', '내부프레임': {'right': round(share * seen)} if box else {}, '전체프레임': total,
+                '통과': share >= fb.CHEST_BOX_SHARE if box else None}
     hands = ('left', 'right') if word in ('hello', 'no') else ('right',)
     if word in fb.CHEST_BAND_WORDS:
         band = fb.chest_band(record)
@@ -143,8 +149,8 @@ def summarize(report):
     outside = [r for r in rows if r['kind'] == '높이' and r['마스크']['통과'] is False]
     lines += ['', '## 마스크와 거절 탐색', '',
               f"- 높이 변형 중 마스크 실패: {len(outside)}건; 그중 최종 거절: {sum(not r['최종통과'] for r in outside)}건.",
-              '- 현재 이름 단독은 가슴 마스크 적용 단어에 포함되지 않습니다. 상대 높이 검사로 판정합니다.',
-              '- 마스크는 2프레임 이상 진입하면 통과합니다. 범위 밖 프레임이 많아도 통과할 수 있습니다.',
+              '- 이름 단독은 왼쪽 가슴 네모로 판정합니다. 손이 보인 프레임의 절반 이상이 네모 안에 있어야 통과합니다.',
+              '- 다른 단어의 마스크는 2프레임 이상 진입하면 통과합니다. 범위 밖 프레임이 많아도 통과할 수 있습니다.',
               '- 손 모양 피드백은 비차단 항목입니다. DTW 인식이 유지되면 모양을 바꿔도 최종 통과할 수 있습니다.', '',
               '|거절 탐색|승인된 후보 / 전체|', '|---|---:|']
     for kind, action in [('손모양', None), ('구간', '앞제거'), ('구간', '뒤제거'),

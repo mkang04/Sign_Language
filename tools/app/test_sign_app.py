@@ -14,7 +14,8 @@ from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
 import numpy as np
-from PySide6.QtCore import QObject, Signal, QTimer, Qt
+from PySide6.QtCore import QObject, QRect, Signal, QTimer, Qt
+from PySide6.QtGui import QFontMetrics, QImage
 from PySide6.QtWidgets import QApplication, QWidget, QLabel
 from PySide6.QtTest import QTest
 
@@ -275,6 +276,56 @@ def ksl(win, event, label, state='ksl', **extra):
                 remaining_seconds=0, prediction={'recognized': True, 'language': 'ksl', 'label': label}) | extra
 
 
+class FixTests(unittest.TestCase):
+    def test_every_form_check_code_has_a_hint(self):
+        from tools.ksl.sign_feedback import ORDER
+        self.assertEqual(set(ORDER), set(ui.FIX))
+
+    def test_name_outside_the_chest_box_says_which_side(self):
+        for hand, side in (('right', 'left'), ('left', 'right')):
+            issue = {'code': 'out_of_chest_box', 'hand': hand, 'value': .2, 'blocking': True}
+            (title, detail), = ui.fix_hints({'passed': False, 'issues': [issue]})
+            self.assertEqual(title, f'At your {side} chest')
+            self.assertIn(f'inside the box on your {side} chest', detail)
+
+
+class TitleTests(unittest.TestCase):
+    """A long result title is made smaller, then wrapped: it is never cut off at the sides of its card."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.app = QApplication.instance() or QApplication([])
+
+    def assert_shown_whole(self, lab):
+        r = lab.contentsRect()
+        need = lab.fontMetrics().boundingRect(QRect(0, 0, r.width(), 10000), int(lab.alignment()) | Qt.TextWordWrap, lab.text())
+        self.assertTrue(need.width() <= r.width() and need.height() <= r.height() + 1, (lab.text(), need, r))
+
+    def test_home_panel_wraps_a_long_title(self):
+        panel = ui.FeedbackPanel(Mock(), Mock())
+        self.addCleanup(panel.deleteLater)
+        panel.resize(380, 640)
+        panel.show()
+        title = panel.result_title
+        for text, px in (('Not quite', 30), ('That looked like a preparation movement', 24), ('Not quite', 30)):
+            panel.show_result('unknown', text, 'Lower your hands, then sign the whole “What” in ASL again.')
+            QApplication.sendPostedEvents()                                         # layout only, no timers
+            self.assertEqual(title.font().pixelSize(), px)
+            self.assert_shown_whole(title)
+        self.assertEqual(panel.width(), 380)
+
+    def test_title_size_follows_the_width(self):
+        lab = ui.TitleLabel((24, 21, 18))
+        self.addCleanup(lab.deleteLater)
+        lab.setText('That looked like a preparation movement')
+        room = {px: QFontMetrics(ui.font(px, 800)).horizontalAdvance(lab.text()) + 1 for px in lab.sizes}
+        lab.show()
+        for width, px in ((room[24], 24), (room[21], 21), (room[18], 18), (room[18] // 2, 18), (room[24], 24)):
+            lab.resize(width, 200)
+            QApplication.sendPostedEvents()
+            self.assertEqual(lab.font().pixelSize(), px)
+
+
 class BonusStageTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -515,6 +566,54 @@ class BonusStageTests(unittest.TestCase):
                 json.dump({'lines': [{'who': 'user', 'parts': [{'ko': 'hi', 'sign': 'apple'}]}]}, f)
             with self.assertRaises(ValueError):
                 ui.load_bonus_script('A', bad)
+
+
+class SignBoxTests(unittest.TestCase):
+    """이름 is signed in a box at the left chest: the engine sends it, the camera view draws it."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.app = QApplication.instance() or QApplication([])
+
+    def boxes(self, label='name', state='ksl', mirror=False, shoulders=True):
+        worker, got = engine.Engine(), []
+        worker.pipe = SimpleNamespace(state=state, target={'label': label} if label else None)
+        worker._pipe_done.set()
+        worker.active, worker.mirror_view = True, mirror
+        worker.seg = engine.Segmenter(line_frac=engine.LINE_RATIO)
+        worker.status.connect(lambda st: got.append(st['box']))
+        pose = [[0.0, 0.0, 0.0, 1.0] for _ in range(33)]
+        pose[11], pose[12] = [300.0, 200.0, 0.0, 1.0], [100.0, 200.0, 0.0, 1.0]
+        kp = {'pose': pose if shoulders else None, 'left_hand': None, 'right_hand': None}
+        worker._recent.append(kp)
+        worker._emit(state == 'ksl', (400, 400), kp, [0.0, 0.1])
+        worker._emit(False, (1, 1), None, [])                                    # no camera: no box
+        self.assertIsNone(got[1])
+        return got[0]
+
+    def test_engine_sends_the_box_for_name_only(self):
+        for state in ('preparing', 'ksl'):
+            np.testing.assert_allclose(self.boxes(state=state), (.525, .45, .825, .825))
+        np.testing.assert_allclose(self.boxes(mirror=True), (.175, .45, .475, .825))
+        for other in (dict(label='hello'), dict(label='what_name'), dict(label=None), dict(state='success'),
+                      dict(state='guide'), dict(shoulders=False)):
+            self.assertIsNone(self.boxes(**other), other)
+
+    def test_camera_view_draws_it_only_while_it_counts(self):
+        view = ui.CameraView(Mock(), Mock())
+        self.addCleanup(view.deleteLater)
+        view.resize(804, 604)                                                    # the picture fills 2..802, 2..602
+        view.mode, view.ready, view.target = 'live', True, 'name'
+        view.image = QImage(400, 300, QImage.Format_RGB888)
+        view.image.fill(Qt.black)
+        def edge(stage, box=(.25, .5, .5, .75)):
+            view.stage, view.status = stage, {'box': box}
+            return view.grab().toImage().pixelColor(202, 390).name()             # the middle of the left side
+        primary = ui.qc('primary').name()
+        self.assertEqual([edge(s) == primary for s in ('ksl', 'preparing', 'success', 'guide')],
+                         [True, True, False, False])
+        self.assertNotEqual(edge('ksl', None), primary)
+        self.assertNotEqual(edge('ksl', (.5, .5, .75, .75)), primary)
 
 
 class EngineTests(unittest.TestCase):

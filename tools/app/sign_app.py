@@ -269,6 +269,36 @@ class ElideLabel(QLabel):
         super().resizeEvent(e)
 
 
+class TitleLabel(QLabel):
+    """Title that is never cut off: the largest of the font sizes that fits on one line; if none does, the smallest,
+    wrapped. Never widens its layout."""
+
+    def __init__(self, sizes, weight=800, color="ink", align=None):
+        super().__init__()
+        self.sizes, self.weight = sizes, weight
+        self.setFont(font(sizes[0], weight))
+        self.setStyleSheet(f"color: {C[color]}; background: transparent;")
+        self.setWordWrap(True)
+        self.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
+        if align is not None:
+            self.setAlignment(align)
+
+    def setText(self, text):
+        super().setText(text)
+        self._fit()
+
+    def _fit(self):
+        fits = (px for px in self.sizes
+                if QFontMetrics(font(px, self.weight)).horizontalAdvance(self.text()) < self.contentsRect().width())
+        px = next(fits, self.sizes[-1])
+        if px != self.font().pixelSize():
+            self.setFont(font(px, self.weight))
+
+    def resizeEvent(self, e):
+        self._fit()
+        super().resizeEvent(e)
+
+
 class IconBadge(QWidget):
     """Round soft-coloured badge with a line icon (decorative: the text next to it says the same)."""
 
@@ -644,6 +674,9 @@ class CameraView(QWidget):
             p.setPen(qc("on_primary"))
             p.drawText(tag, Qt.AlignCenter, t)
 
+        if st.get("box") is not None and self.ready and self.stage in ("preparing", "ksl"):
+            self._paint_box(p, img_r, st["box"])
+
         if st.get("recording") and signing:
             p.setPen(QPen(qc("rec"), 6))
             p.setBrush(Qt.NoBrush)
@@ -680,6 +713,26 @@ class CameraView(QWidget):
 
         text, dot = self._pill_text()
         self._pill(p, outer.left() + 18, outer.top() + 18, text, dot)
+
+    @staticmethod
+    def _paint_box(p, img_r, box):
+        """Where the word has to be signed (이름: the chest box of the form check), with its label above it."""
+        x0, y0, x1, y1 = box
+        r = QRectF(QPointF(img_r.left() + x0 * img_r.width(), img_r.top() + y0 * img_r.height()),
+                   QPointF(img_r.left() + x1 * img_r.width(), img_r.top() + y1 * img_r.height()))
+        p.setPen(QPen(qc("primary"), 4))
+        p.setBrush(Qt.NoBrush)
+        p.drawRoundedRect(r, 14, 14)
+        p.setFont(font(14, 700))
+        t = "Sign inside this box"
+        tw = p.fontMetrics().horizontalAdvance(t) + 24
+        x = min(max(r.center().x() - tw / 2, img_r.left() + 8), img_r.right() - tw - 8)
+        tag = QRectF(x, max(r.top() - 34, img_r.top() + 8), tw, 28)
+        p.setPen(Qt.NoPen)
+        p.setBrush(qc("primary"))
+        p.drawRoundedRect(tag, 14, 14)
+        p.setPen(qc("on_primary"))
+        p.drawText(tag, Qt.AlignCenter, t)
 
     def _pill_text(self):
         st = self.status
@@ -803,7 +856,7 @@ class FeedbackPanel(Card):
         self.result_badge = IconBadge(88)
         lay.addWidget(self.result_badge, 0, Qt.AlignHCenter)
         lay.addSpacing(8)
-        self.result_title = label("", 30, 800, align=Qt.AlignHCenter)
+        self.result_title = TitleLabel((30, 24), align=Qt.AlignHCenter)
         lay.addWidget(self.result_title)
         self.result_body = label("", 17, 500, "ink", True, Qt.AlignHCenter)
         lay.addWidget(self.result_body)
@@ -892,19 +945,22 @@ class MeterRow(QWidget):
 
 
 # ---------------------------------------------------------------- word page: what to fix (KSL form check)
-FIX = {   # code -> (title, sentence); {who} = "Your right hand" / "Both hands", {it} = it / them
+FIX = {   # code -> (title, sentence); {who} = "Your right hand" / "Both hands", {it} = it / them, {side} = across from {hand}
     "out_of_chest": ("Keep your hands near your chest", "Bring {whose} wrists below your chin and into the chest area."),
     "hand_missing": ("Show {whom}", "Keep {whom} up in the picture while you sign."),
     "both_hands": ("Use both hands", "This sign uses both hands. Raise your {hand} too, like your {other}."),
     "extra_hand": ("Use one hand", "This sign uses only your {other}. Keep your {hand} down."),
     "out_of_box": ("Up to your face", "{who} didn't reach the space between your nose and chin. "
                                             "Bring {it} up in front of your face."),
+    "out_of_chest_box": ("At your {side} chest", "Keep your thumb and index finger inside the box on your {side} chest."),
     "too_low": ("A little higher", "{who} {was} lower than in the video. Raise {it} a little."),
     "too_high": ("A little lower", "{who} {was} higher than in the video. Lower {it} a little."),
+    "no_wave": ("Wave your finger", "Wave your {hand}'s index finger left and right, two times."),
     "too_small": ("Bigger movement", "Your movement was smaller than in the video. Make it bigger."),
     "too_big": ("Smaller movement", "Your movement was bigger than in the video. Make it smaller."),
     "sweep_short": ("Sweep further", "Sweep your {hand} further along your other arm, toward the wrist."),
     "sweep_far": ("Sweep along your arm", "Bring your {hand} close to your other arm and sweep toward the wrist."),
+    "few_waves": ("Wave two times", "Wave your {hand}'s index finger left and right two times."),
     "hand_shape": ("Check your hand shape", "{whose} shape looked different. Copy the fingers in the video."),
 }
 
@@ -922,10 +978,11 @@ def fix_hints(feedback, tips=False):
     for code, hands in sorted(merged.items(), key=lambda kv: list(FIX).index(kv[0])):
         both = len(hands) == 2
         hand = f"{hands[0]} hand"
-        words = {"who": "Both hands" if both else f"Your {hand}", "whom": "both hands" if both else f"your {hand}",
+        side = "left" if hands[0] == "right" else "right"
+        words = {"side": side, "who": "Both hands" if both else f"Your {hand}", "whom": "both hands" if both else f"your {hand}",
                  "whose": "Your hand" if both else f"Your {hand}", "was": "were" if both else "was",
                  "it": "them" if both else "it", "hand": hand,
-                 "other": ("left" if hands[0] == "right" else "right") + " hand"}
+                 "other": f"{side} hand"}
         title, sentence = FIX[code]
         hints.append((title.format(**words), sentence.format(**words)))
     return hints
@@ -939,7 +996,7 @@ def both_hands_hint(r):
 
 def tip_hint(r):
     """(title, sentence) when a correct try could be better (안녕하세요: no sweep along the arm; 아니, 무엇: too high;
-    무엇: too big), else None."""
+    무엇: too big, waved only once), else None."""
     return next(iter(fix_hints(r.get("feedback"), tips=True)), None)
 
 
@@ -1027,7 +1084,7 @@ class CoachBar(Card):
         col.addStretch(1)
         self.kicker = label("", 13, 700, "muted")
         col.addWidget(self.kicker)
-        self.title = label("", 24, 800)
+        self.title = TitleLabel((24, 21, 18))           # the bar has no room for a second title line
         col.addWidget(self.title)
         self.text = label("", 16, 500, "ink", True)
         col.addWidget(self.text)

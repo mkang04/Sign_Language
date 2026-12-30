@@ -221,7 +221,8 @@ class SignPipeline:
             remaining = max(0., self._deadline - now)
             if remaining > 0:
                 return self._snapshot(remaining=remaining)
-            self.state, self._seg = "ksl", self._new_segmenter()
+            from tools.ksl.sign_rules import tune_segmenter
+            self.state, self._seg = "ksl", tune_segmenter(self._new_segmenter(), self.target["label"])
             self.message = "안내와 같은 한국수어를 수행해 주세요."
             return self._snapshot("ksl_started")
         return self._snapshot()
