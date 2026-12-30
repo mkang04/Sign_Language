@@ -954,6 +954,7 @@ FIX = {   # code -> (title, sentence); {who} = "Your right hand" / "Both hands",
     "sweep_short": ("Sweep further", "Sweep your {hand} further along your other arm, toward the wrist."),
     "sweep_far": ("Sweep along your arm", "Bring your {hand} close to your other arm and sweep toward the wrist."),
     "few_waves": ("Wave two times", "Wave your {hand}'s index finger left and right two times."),
+    "index_folded": ("Open your index finger", "Keep your thumb and index finger open on both hands while you sign."),
     "thumb_inward": ("Turn outward", "Turn {whom} so the thumb points away from your body."),
     "hand_shape": ("Check your hand shape", "{whose} shape looked different. Copy the fingers in the video."),
 }
