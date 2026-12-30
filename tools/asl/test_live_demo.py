@@ -363,6 +363,15 @@ class KslModelTests(unittest.TestCase):
         models.answer_thread.start()
         return models
 
+    def test_no_rejects_inward_thumb_on_either_hand(self):
+        for side, direction in (("right_hand", -1), ("left_hand", 1)):
+            for offset in (-30, 0, 30):
+                clip = self.wave([300] * 9, side)
+                for f in clip["frames"]:
+                    f[side][4] = [300 + direction * offset, 330]
+                result = L.check_rule({"label": "no", "recognized": True}, clip)
+                self.assertEqual(result["recognized"], offset >= 0)
+
     def test_every_ksl_model_uses_the_rules_and_asl_does_not(self):
         models, still = self.without_answers(), self.wave([300] * 12)
         probs = {"hello": .05, "no": .05, "what": .8, "name": .05, "yes": .05}

@@ -348,9 +348,16 @@ def wave_count(record):
     return None
 
 
+def inward_thumbs(record):
+    offsets = no_thumb_offsets(record["frames"], rd.ew.pose_point)
+    return {hand: value for hand, value in offsets.items() if value < 0}
+
+
 def answer_rule(record, word):
     """모델이 word로 답한 동작이 그 단어의 조건을 지켰는지 -> {"passed", "note", ...}. 조건이 없는 단어거나 잴 수 없으면 None.
     note = 화면에 보일 짧은 설명, warn = True면 통과했어도 보여 준다. live_demo는 이 함수만 부르므로, 새 단어의 조건은 여기와 check()에 같이 넣는다."""
+    if word == "no" and inward_thumbs(record):
+        return {"passed": False, "note": "엄지를 몸 바깥쪽으로 돌려 주세요"}
     if word in CHEST_BOX_WORDS and (place := chest_place(record)) is not None:
         return place | {"note": f"네모 안 {place['share']:.0%}"}
     if word in WAVE_WORDS and (wave := wave_count(record)) is not None:
@@ -431,9 +438,8 @@ def check(recognizer, record, target):
     if target in WAVE_WORDS:
         found = wave_issues(found, measures, record)
     if target == "no":
-        for hand, offset in no_thumb_offsets(record["frames"], rd.ew.pose_point).items():
-            if offset <= -0.20:
-                found.append({"code": "thumb_inward", "hand": hand, "value": round(offset, 3), "blocking": False})
+        for hand, offset in inward_thumbs(record).items():
+            found.append({"code": "thumb_inward", "hand": hand, "value": round(offset, 3), "blocking": True})
     found += form_tips(target, measures, found)
     found.sort(key=lambda i: (ORDER.index(i["code"]), HANDS.index(i["hand"])))
     return {"passed": not any(i["blocking"] for i in found), "issues": found,
