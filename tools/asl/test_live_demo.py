@@ -246,8 +246,15 @@ class KslModelTests(unittest.TestCase):
         low = L.cnn_result({"label": "what", "probs": probs}, "ksl_cnn_v1", .9)
         self.assertFalse(L.check_rule(low, self.wave([300, 320] * 6))["recognized"])  # waving does not replace the score
 
+    def without_answers(self):
+        """Models whose reference signs could not be read: no form line."""
+        models = L.Models()
+        models.answer_thread = threading.Thread(target=lambda: None)
+        models.answer_thread.start()
+        return models
+
     def test_every_ksl_model_uses_the_rules_and_asl_does_not(self):
-        models, still = L.Models(), self.wave([300] * 12)
+        models, still = self.without_answers(), self.wave([300] * 12)
         probs = {"hello": .05, "no": .05, "what": .8, "name": .05, "yes": .05}
         dtw = {"id": 2, "label": "what", "distances": {"what": 1.0, "no": 2.0}, "ratio": 1.0, "recognized": True, "margin": .5,
                "nearest": "x"}
@@ -258,6 +265,39 @@ class KslModelTests(unittest.TestCase):
         with patch.object(L, "is_cnn", lambda name: name == "ksl_a"):
             self.assertEqual([models.predict(n, still)["recognized"] for n in ("ksl_a", "ksl", "asl")], [False, False, True])
             self.assertTrue(models.predict("ksl", self.wave([300, 320] * 6))["recognized"])
+
+    def test_the_apps_form_check_is_shown_and_never_changes_the_answer(self):
+        from tools.ksl import sign_feedback as fb
+        models, clip = self.without_answers(), self.wave([300, 320] * 6)
+        bad = {"passed": False, "issues": [{"code": "out_of_box", "hand": "right", "value": 0, "blocking": True}]}
+        def answer(word, form=bad, name="ksl_a"):
+            probs = {w: .8 if w == word else .04 for w in ("hello", "no", "what", "name", "yes", "none")}
+            raw = {"label": word, "asl": word, "confidence": .8, "recognized": True, "probs": probs}
+            models.loaded[name] = SimpleNamespace(predict_keypoints=lambda kp, trimmed: raw)
+            models.threshold[name] = .5
+            with patch.object(L, "is_cnn", lambda n: n == "ksl_a"), patch.object(fb, "check", return_value=form) as check:
+                return models.predict(name, clip), check
+        self.assertNotIn("form", answer("yes")[0])                                    # no reference signs
+        models.answers = SimpleNamespace(templates=[{"word": "yes"}], weights="file")
+        r, check = answer("yes")
+        self.assertEqual((r["label"], r["recognized"], r["form"]["line"]), ("yes", True, (False, "불합격 · 손을 얼굴 앞으로")))
+        self.assertEqual((check.call_args.args[0].weights, check.call_args.args[1:]), ("file", (clip, "yes")))
+        self.assertNotIn("form", answer("yes", None)[0])                              # no shoulders
+        for word, name in (("none", "ksl_a"), ("hello", "ksl_a"), ("yes", "asl")):    # not a sign, no reference, ASL
+            r, check = answer(word, name=name)
+            self.assertNotIn("form", r)
+            check.assert_not_called()
+        models.loaded["ksl"] = SimpleNamespace(weights="panel")                       # DTW's weights panel
+        self.assertEqual(answer("yes")[1].call_args.args[0].weights, "panel")
+
+    def test_missing_reference_signs_only_leave_the_form_line_out(self):
+        from tools.ksl import recognize_dtw as rd
+        for error in (SystemExit("no data"), OSError("no data")):
+            models, out = L.Models(), io.StringIO()
+            with patch.object(rd, "load_templates", side_effect=error), contextlib.redirect_stdout(out):
+                r = models.check_form({"label": "yes"}, self.wave([300] * 6))
+            self.assertEqual(r, {"label": "yes"})
+            self.assertIn("no data", out.getvalue())
 
     def test_only_ksl_waits_for_the_finger(self):
         from ksl.sign_rules import WAVE_STILL_MIN

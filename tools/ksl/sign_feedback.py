@@ -34,6 +34,7 @@ recognize_dtw와 같은 특징(sequence: 어깨 중심 / 어깨너비 단위)으
 
 live_demo는 정답과 자세를 비교하지 않고 단어만 인식하므로 check() 대신 answer_rule()을 부른다. 단어마다 꼭 지켜야 하는 조건
 (이름: 가슴 네모, 무엇: 흔들기)만 check()와 같은 기준으로 보고, 못 지켰으면 모델이 그 단어로 답해도 인식 불가다.
+나머지 항목은 인식 결과를 바꾸지 않고, 모델이 답한 단어로 check()한 결과를 한 줄로 보여 주기만 한다 (form_line).
 
 hand_shape는 참고용(blocking=False): 웹캠과 정답 영상의 손가락 검출 차이가 커서 정답 영상도 자주 걸린다.
 안내용 too_high / too_big (blocking=False, form_tips): 아니·무엇을 높은 곳에서, 무엇을 너무 크게 하면 정답으로 세면서
@@ -437,3 +438,26 @@ def message_ko(issue):
         "thumb_inward": f"{hand} 엄지가 몸 바깥쪽을 향하도록 손을 돌려 주세요.",
         "hand_shape": f"{hand} 모양을 영상과 맞춰 주세요.",
     }[issue["code"]]
+
+
+def short_ko(issue):
+    """message_ko를 몇 글자로 줄인 것 (live_demo의 한 줄 표시용)."""
+    hand, side = KO_HAND[issue["hand"]], "왼쪽" if issue["hand"] == "right" else "오른쪽"
+    return {
+        "hand_missing": f"{hand} 보이게", "both_hands": "양손으로", "extra_hand": f"{hand} 내리기",
+        "out_of_box": "손을 얼굴 앞으로", "out_of_chest_box": f"손을 {side} 가슴 앞으로",
+        "out_of_chest": "손목을 가슴 높이로", "too_low": "더 높게", "too_high": "더 낮게",
+        "no_wave": "검지 흔들기", "too_small": "더 크게", "too_big": "더 작게",
+        "sweep_short": "팔을 더 길게 쓸기", "sweep_far": "팔 가까이 대고 쓸기", "few_waves": "두 번 왕복하기",
+        "thumb_inward": "엄지를 바깥으로", "hand_shape": "손 모양",
+    }[issue["code"]]
+
+
+def form_line(result):
+    """check()의 결과 한 줄 -> (통과했는지, "불합격 · 손을 얼굴 앞으로 외 1개" / "통과 · 안내: 두 번 왕복하기" / "통과").
+    앱과 같이 가장 중요한 것 하나만 쓰고, 통과했을 때 hand_shape(참고용)는 말하지 않는다."""
+    if not result["passed"]:
+        found = list(dict.fromkeys(short_ko(i) for i in result["issues"] if i["blocking"]))      # 양손이 같으면 한 번만
+        return False, f"불합격 · {found[0]}" + (f" 외 {len(found) - 1}개" if found[1:] else "")
+    tips = [short_ko(i) for i in result["issues"] if i["code"] != "hand_shape"]
+    return True, f"통과 · 안내: {tips[0]}" if tips else "통과"
