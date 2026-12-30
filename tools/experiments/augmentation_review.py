@@ -48,7 +48,8 @@ def animation(original, changed, word, speed=.5, zoom='상체', labels=('원본'
     masks=[]
     for rec in (original,changed):
         band=fb.chest_band(rec) if word in fb.CHEST_BAND_WORDS else None
-        face=fb.face_box(rec) if word in fb.FACE_BOX_WORDS else None
+        face=(fb.face_box(rec) if word in fb.FACE_BOX_WORDS else
+              fb.chest_box(rec) if word in fb.CHEST_BOX_WORDS else None)
         masks.append((band,face))
     frames=[]
     for i in range(max(len(original['frames']),len(changed['frames']))):

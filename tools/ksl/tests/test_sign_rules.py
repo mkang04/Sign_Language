@@ -3,7 +3,8 @@ from unittest.mock import patch
 import numpy as np
 
 from tools.ksl import recognize_dtw as rd
-from tools.ksl.sign_rules import MIN_SEEN, PhraseOrder, check_frames, no_thumb_offsets, sweep_hint
+from tools.ksl.sign_rules import (MIN_SEEN, WAVE_STILL_MIN, PhraseOrder, check_frames, no_thumb_offsets, sweep_hint,
+                                  tune_segmenter, wave_moves)
 
 
 class NoThumbTests(unittest.TestCase):
@@ -27,6 +28,39 @@ def clip(values):
         hand[8]=[x*100,y*100]
         frames.append({'pose':pose,'right_hand':hand})
     return frames
+
+
+class WaveTests(unittest.TestCase):
+    def moves(self, xs, side='right', scale=1.):
+        """xs: index fingertip per frame in % of the shoulder width (None: no hand)."""
+        pose = [None] * 33
+        pose[11], pose[12] = [100. * scale, 0.], [0., 0.]
+        frames = [{'pose': pose, f'{side}_hand': None if x is None else [[0., 0.]] * 8 + [[x * scale, 5.]] + [[0., 0.]] * 12}
+                  for x in xs]
+        return wave_moves(frames, lambda f, i: f['pose'][i], side)
+
+    def test_every_change_of_direction_is_one_move(self):
+        once = [15, -10, -44, -10, 24]
+        self.assertEqual(self.moves(once), 2)                          # there and back
+        self.assertEqual(self.moves(once + [0, -37, -10, 11]), 4)      # twice
+        self.assertEqual(self.moves(once + [0, -37, -10, 11], 'left', 3.), 4)
+        self.assertEqual(self.moves([15, None, -44, None, None, 24]), 2)
+
+    def test_still_jitter_and_one_way_do_not_count_as_a_wave(self):
+        self.assertEqual(self.moves([0, 2, -2, 1, -1, 2] * 5), 0)
+        self.assertEqual(self.moves([0, 10, 20, 40, 41, 39, 40]), 1)
+        self.assertIsNone(self.moves([]))
+        self.assertIsNone(self.moves([None, None]))
+
+    def test_only_the_waiting_words_change_the_segmenter(self):
+        from live_demo import Segmenter
+        plain = Segmenter()
+        for word in ('name', 'yes', 'you', 'what_name'):
+            seg = tune_segmenter(Segmenter(), word)
+            self.assertEqual((seg.still_tips, seg.still_min), (plain.still_tips, plain.still_min), word)
+        for word in ('what', 'hello', 'no'):
+            seg = tune_segmenter(Segmenter(), word)
+            self.assertEqual((seg.still_tips, seg.still_min), (True, WAVE_STILL_MIN), word)
 
 
 class HelloSweepTests(unittest.TestCase):

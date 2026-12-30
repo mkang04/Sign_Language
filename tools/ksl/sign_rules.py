@@ -1,4 +1,4 @@
-"""KSL motion checks for hello and what_name."""
+"""KSL motion checks for hello, what and what_name."""
 import json
 import math
 from pathlib import Path
@@ -84,6 +84,59 @@ def sweep_hint(frames, pose_point):
     side = max(tries, key=lambda s: (tries[s]['progress'], tries[s]['near_frames']))      # 같으면 오른손
     best = tries[side]
     return ('sweep_short' if best['near_frames'] >= 2 else 'sweep_far'), side, best['progress']
+
+
+WAVE_WORDS = ("what",)   # 검지를 좌우로 흔들어야 하는 단어 (무엇: 두 번 왕복)
+WAVE_MIN = .05           # 검지 끝이 한쪽으로 이만큼(어깨너비 단위) 움직이면 1번. 왕복 한 번 = 2번
+WAVE_PASS, WAVE_FULL = 2, 3   # 2번 미만 = 흔들지 않음, 3번부터 두 번 왕복으로 인정 (초당 10장이면 4번 중 하나를 놓칠 수 있음)
+# 이보다 느리면 흔들어도 셀 수 없어서 판단하지 않음. 2026-12-30, 제대로 한 무엇이 2번 이상 세어진 비율: 천천히 흔든 우리 촬영
+# 12개는 초당 3장까지 98% 이상, 보통 속도인 NIA 18개는 10장 89%, 5장 73%, 3.8장 68%, 3장 51%. 전에는 5장이었는데,
+# 웹캠이 초당 3.6~4.9장일 때(2026-12-29 기록) 멈춘 손이 검사 없이 통과해서 낮췄다.
+WAVE_MIN_FPS = 3.5
+WAIT_WORDS = ("what", "hello", "no")   # 검지 끝까지 멈춰야, 그리고 WAVE_STILL_MIN초가 지나야 구간을 끝내는 단어
+WAVE_STILL_MIN = 1.5     # 위 단어의 구간은 시작 후 이 시간(초) 전에는 "멈춤"으로 끝내지 않음
+
+
+def tune_segmenter(seg, word):
+    """live_demo.Segmenter가 동작 도중에 구간을 끝내지 않게 한다 (WAIT_WORDS가 아니면 그대로). 무엇은 손목이 거의 그대로라
+    손목만 보면 멈춘 것으로 보이고, 손을 올린 뒤 잠깐 쉬었다가 흔드는 사람도 많다. 2026-12-30 우리 촬영 12개(4명)를 앱처럼
+    초당 10장으로 자른 36번 중 3번 이상 세어진 것: 그대로 16, 검지 끝까지 보면 28, 1.5초까지 기다리면 36.
+    live_demo는 어떤 단어를 할지 미리 모르므로 KSL이면 늘 켠다. 다른 단어도 나빠지지 않는다: 우리 촬영 60개를 그 사람의 자료를
+    빼고 학습한 모델(3번과 같은 방식, 시드 5개 평균)로 단어마다 36번 인식해서 맞힌 수가 안녕하세요 22 -> 28, 아니 22 -> 25,
+    이름 34 -> 34, 맞다 31 -> 31. 대신 결과가 늦어진다 (이름은 0.5초).
+    앱은 할 단어를 알므로 도움이 되는 단어(WAIT_WORDS)에만 켠다. 같은 모델들로 앱의 판정(자세 검사 포함)을 60번씩 해서 통과한
+    수가 안녕하세요 26 -> 42, 아니 35 -> 44이고, 다른 단어를 했을 때나 손을 멈췄을 때 통과한 것은 없다. 아니는 결과가 보통
+    0.7초, 길면 1.4초 늦어진다."""
+    if word in WAIT_WORDS:
+        seg.still_tips, seg.still_min = True, WAVE_STILL_MIN
+    return seg
+
+
+def wave_moves(frames, pose_point, side="right"):
+    """검지 끝이 좌우로 방향을 바꿔 가며 움직인 횟수. 한쪽으로 WAVE_MIN 넘게 갈 때마다 1번이라 작은 떨림은 세지 않는다.
+    어깨나 손이 안 보여 셀 수 없으면 None. 손을 올릴 때의 흔들림도 1번으로 세어질 때가 많다."""
+    widths, xs = [], []
+    for frame in frames:
+        left, right = pose_point(frame, 11), pose_point(frame, 12)
+        if left is not None and right is not None:
+            widths.append(math.dist(left[:2], right[:2]))
+        hand = frame.get(f"{side}_hand")
+        if hand and len(hand) > 8 and hand[8] is not None and math.isfinite(hand[8][0]):
+            xs.append(hand[8][0])
+    step = WAVE_MIN * float(np.median(widths)) if widths else 0.
+    if step <= 0 or not xs:
+        return None
+    moves, way, turn, low, high = 0, 0, xs[0], xs[0], xs[0]    # way: 지금 가는 쪽(+1 / -1), turn: 그쪽으로 가장 멀리 간 곳
+    for x in xs[1:]:
+        if way == 0:
+            low, high = min(low, x), max(high, x)
+            if x - low >= step or high - x >= step:
+                moves, way, turn = 1, 1 if x - low >= step else -1, x
+        elif way * (x - turn) > 0:
+            turn = x
+        elif way * (turn - x) >= step:
+            moves, way, turn = moves + 1, -way, x
+    return moves
 
 
 MIN_PHASE = 4       # 32개 정규화 샘플 중 각 동작에 최소 4개 필요

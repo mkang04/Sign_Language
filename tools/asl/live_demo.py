@@ -13,7 +13,14 @@ Tab 또는 패널 맨 위 버튼으로 두 화면을 오간다. 카메라, 좌�
          번호는 학습한 순서다: 1 = DTW, 2부터 models/ksl_<번호>_<이름>/model.pt. cnn_baseline.py로 학습하면 다음 번호로
          저장되고, v를 누르면 목록에 나온다. --none으로 학습한 CNN은 준비 동작 등을 "수어 아님"으로
          답하고, 그렇지 않은 CNN은 항상 배운 단어 중 하나를 고른다.
-         1등 점수가 기준값(CNN_THRESHOLD, 임시값) 미만일 때만 인식 불가로 보인다.
+         1등 점수가 기준값(CNN_THRESHOLD, 임시값) 미만이면 인식 불가로 보인다.
+         단어마다 꼭 지켜야 하는 조건이 있고, 못 지키면 점수가 높아도 인식 불가다. 기준은 앱의 자세 검사와 같은 파일에
+         있다 (tools/ksl/sign_feedback.py의 answer_rule):
+         NAME(이름)  왼쪽 가슴 앞의 네모 안에서: 엄지 끝과 검지 끝이 손이 보인 프레임의 절반 이상 네모 안에 있어야 한다.
+                     이름을 배운 CNN을 고르면 카메라 화면에 네모가 보인다. 이름으로 답한 뒤에는 통과하면 초록, 네모
+                     밖이면 주황이 된다.
+         WHAT(무엇)  검지를 좌우로 흔들어서: 왕복 1번 이상. 인식이 초당 3.5장보다 느리면 셀 수 없어서 통과시키고
+                     "확인 못 함"으로 보여 준다.
 
 프레임마다: keypoints.Extractor (학습과 같은 MediaPipe 설정) -> Segmenter (스트림에서 수어 하나씩 잘라냄)
 -> 현재 모드의 인식기. 두 모드는 같은 Segmenter, 같은 키포인트를 쓴다.
@@ -40,6 +47,8 @@ Segmenter (수동 자르기 규칙의 스트림 버전. 실시간 fps(CPU에서 
                  지금 프레임에서 끝난다. 손을 들고 기다릴 필요 없이 동작 끝에 잠깐 멈추면 결과가 나온다.
                  동작 중간에 잠깐 멈춰도 끊기지 않게 시작 후 STILL_MIN_SEC 이전에는 보지 않는다.
                  순간 속도 대신 범위를 보는 이유: 손 검출이 떨려서 가만히 있어도 순간 속도가 튄다.
+                 KSL에서는 손목뿐 아니라 검지 끝도 멈춰야 하고, 시작 후 1.5초부터 본다: 무엇은 손목을 두고 검지만
+                 흔들어서 흔드는 도중에 끊겼다 (sign_rules.tune_segmenter). 짧은 단어는 결과가 0.5초쯤 늦게 나온다.
       - 손 내림: END_SEC 동안 올라간 손이 없으면, 마지막으로 손이 올라가 있던 프레임에서 끝난다 (내리는 동작 제외).
     너무 짧으면 (< MIN_SEC) 무시하고, MAX_SEC보다 길면 잘라낸다.
     손 멈춤 / MAX_SEC로 끝난 뒤에는 손을 선 아래로 내려야 다음 수어가 시작된다 (같은 동작이 반복 인식되지 않게).
@@ -216,6 +225,7 @@ class Segmenter:
                  max_sec=MAX_SEC, still_sec=STILL_SEC, still_range=STILL_RANGE, still_min=STILL_MIN_SEC, line_frac=None):
         self.raise_line, self.pre, self.back, self.end, self.min, self.max = raise_line, pre, back, end, min_sec, max_sec
         self.still_sec, self.still_range, self.still_min = still_sec, still_range, still_min
+        self.still_tips = False              # True: a hand is still only while its index fingertip is, too (무엇: only the finger waves)
         self.line_frac = line_frac           # fixed raise line as a fraction of the frame height (None: follow shoulders)
         self.height = None                   # frame height in px, given to push() (needed for line_frac)
         self.still = 0.0                     # seconds the raised hands have not moved (for the panel gauge)
@@ -251,7 +261,10 @@ class Segmenter:
         wrists = {}                                      # raised wrists in shoulder widths (for the stillness test)
         if line is not None and self.ref:                # shoulder width is still the unit for "still"
             sw = float(np.median([w for _, w in self.ref]))
-            wrists = {h: (kp[h][0][0] / sw, kp[h][0][1] / sw) for h in HANDS if kp[h] and kp[h][0][1] < line}
+            up = [h for h in HANDS if kp[h] and kp[h][0][1] < line]
+            wrists = {h: (kp[h][0][0] / sw, kp[h][0][1] / sw) for h in up}
+            if self.still_tips:
+                wrists |= {f"{h}_tip": (kp[h][8][0] / sw, kp[h][8][1] / sw) for h in up if len(kp[h]) > 8 and kp[h][8]}
         self.buf.append({"t": t, "kp": kp, "hand": bool(hands), "raised": raised, "wrists": wrists})
         i, out = len(self.buf) - 1, None
         if self.wait_lower:                      # after a forced cut: wait until the hands go down
@@ -984,6 +997,22 @@ def cnn_result(r, name, threshold):
             "confidence": conf, "recognized": r["label"] != NONE and conf >= threshold, "probs": {w: r["probs"][w] for w in order}, "model": name}
 
 
+def check_rule(r, kp):
+    """A KSL answer whose word has a condition of its own (이름: in the chest box, 무엇: the finger waved) is not recognized
+    when the condition was not met. r["rule"] = sign_feedback.answer_rule(): {"passed", "note", ...}; no key for the other
+    words or when it cannot be measured."""
+    if ROOT not in sys.path:
+        sys.path.insert(0, ROOT)
+    from tools.ksl.sign_feedback import answer_rule
+    rule = answer_rule(kp, r["label"])
+    return r if rule is None else r | {"rule": rule, "recognized": r["recognized"] and rule["passed"]}
+
+
+def broke_rule(r):
+    """True when the answer did not meet its word's condition."""
+    return not r.get("rule", {"passed": True})["passed"]
+
+
 def draw_person(img, kp, mirror, scale, extra):
     """Camera image at `scale` with the skeleton, whatever extra(view) draws (mirrored with the picture) and the L / R
     labels. All of it is drawn after resizing, so lines and labels stay sharp."""
@@ -1007,12 +1036,15 @@ def draw_person(img, kp, mirror, scale, extra):
     return view
 
 
-def draw_view(img, kp, seg, mirror, recording, manual, scale=1.0):
-    """The 인식 camera picture: skeleton + the dashed start line."""
+def draw_view(img, kp, seg, mirror, recording, manual, scale=1.0, box=None, box_col="fg"):
+    """The 인식 camera picture: skeleton + the dashed start line + box (px), where 이름 has to be signed."""
     def line(view):
         ly = seg.line_y()
         if ly is not None and 0 < ly * scale < view.shape[0]:
             dashed(view, int(ly * scale), bgr("warn"))
+        if box is not None:
+            x0, y0, x1, y1 = (int(v * scale) for v in box)
+            cv2.rectangle(view, (x0, y0), (x1, y1), bgr(box_col), 2, cv2.LINE_AA)
 
     view = draw_person(img, kp, mirror, scale, line)
     if recording:
@@ -1051,7 +1083,9 @@ def draw_picture(size, img, kp, seg, text, st, rec=None):
     """The 인식 screen at `size` px (compose)."""
     def view(scale):
         busy = st["recording"] or st["manual"]
-        out = draw_view(img, kp, seg, st["mirror"], busy, st["manual"], scale)
+        rule = (st["last"] or {}).get("rule", {})
+        out = draw_view(img, kp, seg, st["mirror"], busy, st["manual"], scale, st.get("box"),
+                        "fg" if "box" not in rule else "ok" if rule["passed"] else "warn")
         no_picture_warning(out, st, busy)
         return out
 
@@ -1124,9 +1158,11 @@ def draw_panel(h, text, st):
         score = (f"거리 비율 {r['confidence']:.2f} · 2등과 차이 {r['margin']:.0%}" if r.get("model") == "ksl"
                  else f"신뢰도 {r['confidence']:.2f}")
         if r["recognized"]:
-            big, col, sub = r["asl"], "ok", score
+            big, col, sub = r["asl"], "ok", f"{score} · {r['rule']['note']}" if r.get("rule", {}).get("warn") else score
         elif r["label"] == NONE:
             big, col, sub = NOT_SIGN, "muted", f"{score} · 배운 단어가 아닌 동작"
+        elif broke_rule(r):
+            big, col, sub = "인식 불가", "warn", f"{score} · {r['asl']}, {r['rule']['note']}"
         else:
             big, col, sub = "인식 불가", "warn", f"{score} · 가장 가까운 {r['asl']}"
     t.text(ix0, y, big, "result", col, True)
@@ -1304,8 +1340,8 @@ class Models:
                 r = rec.predict_keypoints(kp, trimmed=True)
             except ValueError as exc:                    # no shoulders in the clip
                 r = {"label": None, "reason": str(exc)}
-            return cnn_result(r, name, self.threshold[name])
-        return ksl_result(rec.predict_keypoints(kp, trimmed=True))
+            return check_rule(cnn_result(r, name, self.threshold[name]), kp)
+        return check_rule(ksl_result(rec.predict_keypoints(kp, trimmed=True)), kp)
 
 
 # ---------------------------------------------------------------- 예제 촬영: takes, guides, panel
@@ -2136,12 +2172,21 @@ class Recognition:
         self.st.update(model=model, model_note=note, ksl_model="ksl" if model == "asl" else model,
                        ksl_models=list(models.paths), threshold=models.threshold[model])
         self.models, self.log = models, Log()
+        self.tune()
         print(f"log: {self.log.dir}")
 
     def reset(self):
         """Drop a half-cut sign."""
         self.seg, self.manual_frames = Segmenter(), []
+        self.tune()
         self.st.update(manual=False, recording=False, still=0.0, waiting=False, elapsed=0.0)
+
+    def tune(self):
+        """KSL: any sign may turn out to be 무엇, so none of them ends while the finger still waves. ASL as before."""
+        from ksl.sign_rules import WAIT_WORDS, tune_segmenter
+        self.seg.still_tips, self.seg.still_min = False, STILL_MIN_SEC
+        if self.st.get("model", self.first_model) != "asl":
+            tune_segmenter(self.seg, WAIT_WORDS[0])
 
     def busy(self):
         return self.st["recording"] or self.st["manual"]
@@ -2164,13 +2209,23 @@ class Recognition:
         elif (s := seg.push(t, kp)) is not None:
             self.finish(s, f"auto-{seg.cut}")            # auto-still / auto-lower / auto-max
         st["recording"] = seg.recording()
-        st["still"], st["waiting"] = seg.still, seg.waiting()
+        st["waiting"] = seg.waiting()
         st["elapsed"] = t - seg.buf[seg.start]["t"] if st["recording"] and seg.start is not None else 0.0
+        st["still"] = max(0.0, min(seg.still, STILL_SEC - (seg.still_min - st["elapsed"])))   # full = it ends now, not before still_min
 
     def layout(self, img):
         return picture_size(img, self.st["model"])
 
+    def sign_box(self, kp):
+        """Where 이름 has to be signed, for the shoulders in this frame; None if the model does not know the word."""
+        rec = self.models.loaded.get(self.st["model"]) if is_cnn(self.st["model"]) else None
+        if rec is None:
+            return None
+        from tools.ksl.sign_feedback import CHEST_BOX_WORDS, guide_box
+        return guide_box([kp], self.seg.line_y()) if set(CHEST_BOX_WORDS) & set(rec.labels) else None
+
     def picture(self, size, img, kp):
+        self.st["box"] = self.sign_box(kp)
         return draw_picture(size, img, kp, self.seg, self.text, self.st, self.models.loaded.get("ksl"))
 
     def finish(self, s, mode):
@@ -2185,7 +2240,8 @@ class Recognition:
         self.log.add(r, s, kp, mode, st["threshold"])
         score = "ratio" if st["model"] == "ksl" else "conf"
         print(f"[{'KSL DTW' if st['model'] == 'ksl' else st['model']}] {shown:16s} {score} {r['confidence']:.3f}  {len(s['frames'])} frames "
-              f"{s['seconds']:.2f}s {s['fps']:.1f} fps  [{mode}]")
+              f"{s['seconds']:.2f}s {s['fps']:.1f} fps  [{mode}]"
+              + (f"  {r['rule']['note']}" if "rule" in r else ""))
 
     def switch_model(self, name):
         """ASL, DTW or a trained KSL model. One that cannot load (e.g. DTW without data/morpheme) keeps the current."""
@@ -2199,6 +2255,7 @@ class Recognition:
             print(f"{model_label(name)} 모드를 쓸 수 없습니다: {exc}")
             return False
         st["model"], st["model_note"], st["threshold"] = name, None, self.models.threshold[name]
+        self.tune()
         if name != "asl":
             st["ksl_model"] = name                       # k comes back to this one
         st["last"], st["truth"] = None, None

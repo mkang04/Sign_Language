@@ -3,8 +3,8 @@
 The GUI owns the camera (opened here, once) and the display; tools/pipeline (SignPipeline) owns segmenting,
 ASL / KSL recognition and the step flow  asl -> guide -> preparing -> ksl -> success.
 
-Every pipeline call (frames, reset, skip_guide, guide_finished, replay_guide, tick, close) runs in this one thread,
-in order. The pipeline runs with form_check: a KSL try must match the word AND the form (hands in view, height,
+Every pipeline call (frames, reset, skip_guide, guide_finished, replay_guide, keep_listening, tick, close) runs in
+this one thread, in order. The pipeline runs with form_check: a KSL try must match the word AND the form (hands in view, height,
 movement size); its "feedback" says what to fix.
 The UI sends commands with request() and gets results through signals. Each result carries the "generation"
 of the last reset, so the UI can drop results that were already on their way when the user started over.
@@ -20,6 +20,7 @@ import queue
 import sys
 import threading
 import time
+from collections import deque
 
 import cv2
 import numpy as np
@@ -31,6 +32,7 @@ sys.path[:0] = [ROOT, os.path.join(ROOT, "tools", "asl"), os.path.join(ROOT, "to
 
 from cameras import camera_key, default_camera, find_cameras, load_cam_settings, save_cam_settings  # noqa: E402
 from live_demo import NO_KP, Grabber, Segmenter, Tracker, rate  # noqa: E402
+from tools.ksl.sign_rules import tune_segmenter  # noqa: E402
 
 # 21-point hand skeleton (MediaPipe HAND_CONNECTIONS), written out so the UI does not need mediapipe.solutions
 HAND_PAIRS = ((0, 1), (1, 2), (2, 3), (3, 4), (0, 5), (5, 6), (6, 7), (7, 8), (5, 9), (9, 10), (10, 11), (11, 12),
@@ -43,7 +45,8 @@ LINE_RATIO = 0.8   # the yellow hand line: fixed 20 % above the bottom of the ca
 
 class Engine(QThread):
     frame_ready = Signal(QImage)
-    status = Signal(dict)          # on-screen cues: recording, still, elapsed, waiting, fps, line (0..1) or None, hands
+    status = Signal(dict)          # on-screen cues: recording, still, elapsed, waiting, fps, line (0..1) or None, hands,
+                                   # box: where 이름 has to be signed, (x0, y0, x1, y1) 0..1 of the shown picture, or None
     step = Signal(dict)            # every SignPipeline result (frame, tick or command) + "gen"; events arrive once
     cameras_found = Signal(list, object)     # cameras.find_cameras(), the camera in use (or None)
     camera_state = Signal(str, str)          # "searching" / "open" / "failed", message
@@ -71,11 +74,13 @@ class Engine(QThread):
         self._pipe_done = threading.Event()
         self.gen = 0
         self._last_now = 0.0
+        self._recent = deque(maxlen=5)           # last keypoints (half a second): a steady box, no gap when one misses
 
     # ------------------------------------------------------------ commands from the UI thread
     def request(self, cmd, value=None):
         """cmd: "camera" (index or URL), "rescan", "unmirror" (bool),
         "reset" (gen), "skip_guide" (gen), "guide_finished" (gen), "replay_guide" (gen: same word, watch again),
+        "keep_listening" (gen: the app does not count this success, take the next try),
         "start_ksl" ((gen, word): straight to the countdown and KSL for word; the bonus dialogue),
         "start_guide" ((gen, word): straight to the answer video for word, no ASL step; the word 이름)."""
         self._cmds.put((cmd, value))
@@ -186,6 +191,8 @@ class Engine(QThread):
             if self.pipe.state not in ("ksl", "success"):
                 return None
             result = self._call(self.pipe.replay_guide)
+        elif cmd == "keep_listening":
+            result = self._call(self.pipe.keep_listening)
         else:
             if self.pipe.state != "guide":
                 return None                      # not in the guide step any more
@@ -238,13 +245,16 @@ class Engine(QThread):
                         if src is None:
                             self.camera_state.emit("failed", "no camera")
                         tracker.watch(grab)
+                        self._recent.clear()
                         n, times = -1, []
                     elif cmd == "unmirror" and grab is not None:
                         grab.unmirror = bool(value)
                         tracker.watch(grab)
+                        self._recent.clear()
                         settings[camera_key(src, cams)] = {"unmirror": grab.unmirror}
                         save_cam_settings(settings)
-                    elif cmd in ("reset", "skip_guide", "guide_finished", "replay_guide", "start_ksl", "start_guide"):
+                    elif cmd in ("reset", "skip_guide", "guide_finished", "replay_guide", "keep_listening", "start_ksl",
+                                 "start_guide"):
                         self._step(self._pipe_command(cmd, value))
                 if self.phone:
                     msg = self.phone_frames.pop() if self.phone_frames else None
@@ -267,7 +277,7 @@ class Engine(QThread):
                     if self._ready():
                         self._step(self._call(self.pipe.tick, now=self._now()))
                     if not self.phone or not times:
-                        self._emit(False, 1, None, times)
+                        self._emit(False, (1, 1), None, times)
                     time.sleep(0.05)
                     continue
 
@@ -284,7 +294,7 @@ class Engine(QThread):
                         if pipe is not None:
                             ev = pipe["event"]
                             if ev == "ksl_started":
-                                self.seg = Segmenter(line_frac=LINE_RATIO)
+                                self.seg = tune_segmenter(Segmenter(line_frac=LINE_RATIO), pipe["target"]["label"])
                             if before in ("asl", "ksl") or ev == "ksl_started":
                                 masked = kp
                                 if any(pose_point(kp, j) is None for j in (11, 12)):     # same rule as the pipeline
@@ -294,7 +304,8 @@ class Engine(QThread):
                                 self.seg = Segmenter(line_frac=LINE_RATIO)
                             live = pipe["state"] in ("asl", "ksl")
                             self._step(pipe)
-                    self._emit(live, h, kp, times)
+                    self._recent.append(kp)
+                    self._emit(live, (w, h), kp, times)
                 self.frame_ready.emit(self._view(img, tracker.kp or NO_KP) if tracker else img)
         if grab is not None:
             grab.close()
@@ -308,18 +319,34 @@ class Engine(QThread):
                     self.phone_session = Session(self.pipe)
                 self.phone_results.append(self.phone_session.view(result) | {"desktop": True})
 
-    def _emit(self, live, h, kp, times):
-        """Cues for the camera view and the hold-still meter (live = the pipeline is watching for a sign; h = picture
-        height)."""
-        seg = self.seg
+    def _box(self, w, h, line):
+        """The chest box of the target word (이름) while it is its turn (countdown and KSL), as the picture is shown."""
+        if not (self._ready() and self.active and self.pipe.state in ("preparing", "ksl")):
+            return None
+        from tools.ksl.sign_feedback import CHEST_BOX_WORDS, guide_box
+        if (self.pipe.target or {}).get("label") not in CHEST_BOX_WORDS:
+            return None
+        box = guide_box(list(self._recent), line)
+        if box is None:
+            return None
+        x0, y0, x1, y1 = box[0] / w, box[1] / h, box[2] / w, box[3] / h
+        return (1 - x1, y0, 1 - x0, y1) if self.mirror_view else (x0, y0, x1, y1)
+
+    def _emit(self, live, size, kp, times):
+        """Cues for the camera view and the hold-still meter (live = the pipeline is watching for a sign; size = picture
+        width and height)."""
+        seg, (w, h) = self.seg, size
         line = seg.line_y() if live else None
+        elapsed = seg.buf[-1]["t"] - seg.buf[seg.start]["t"] if live and seg.recording() and seg.start is not None else 0.0
+        early = seg.still_tips and elapsed < seg.still_min       # WAIT_WORDS: a pause this early does not end it, so no "Done!"
         self.status.emit({
             "recording": live and seg.recording(),
-            "still": seg.still if live else 0.0, "waiting": live and seg.waiting(),
-            "elapsed": seg.buf[-1]["t"] - seg.buf[seg.start]["t"] if live and seg.recording() and seg.start is not None else 0.0,
+            "still": seg.still if live and not early else 0.0, "waiting": live and seg.waiting(),
+            "elapsed": elapsed,
             "fps": rate(times),
             "line": line / h if line is not None and 0 < line < h else None,
             "hands": bool(kp and (kp["left_hand"] or kp["right_hand"])),
+            "box": self._box(w, h, LINE_RATIO * h) if kp else None,
         })
 
     def _display_points(self, kp, w, h, now):
